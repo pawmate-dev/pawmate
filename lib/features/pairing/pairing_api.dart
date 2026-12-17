@@ -88,6 +88,15 @@ class PairingSession {
     this.partner,
   });
 
+  /// Caches identity and pairing status only; never includes authorization secrets.
+  Map<String, dynamic> toJson() => {
+    'role': role,
+    'status': status,
+    'pair_id': pairID,
+    'profile': profile?.toJson(),
+    'partner': partner?.toJson(),
+  };
+
   factory PairingSession.fromJson(Map<String, dynamic> json) {
     return PairingSession(
       pairID: json['pair_id'] as String?,
@@ -412,12 +421,9 @@ class PairingApi {
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
-  /// Validates URLs, requiring HTTPS in release builds.
+  /// Validates and normalizes HTTP or HTTPS instance URLs in every build mode.
   static Uri _parseServerURL(String rawServerURL) {
     final uri = Uri.tryParse(rawServerURL.trim());
-    if (kReleaseMode && uri?.scheme == 'http') {
-      throw const PairingApiException('https_required');
-    }
     if (uri == null ||
         uri.host.isEmpty ||
         (uri.scheme != 'http' && uri.scheme != 'https') ||

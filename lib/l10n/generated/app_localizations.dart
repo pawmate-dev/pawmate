@@ -98,6 +98,78 @@ abstract class AppLocalizations {
     Locale('zh'),
   ];
 
+  /// No description provided for @chatAttachments.
+  ///
+  /// In en, this message translates to:
+  /// **'More chat features'**
+  String get chatAttachments;
+
+  /// No description provided for @sendFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Send file'**
+  String get sendFile;
+
+  /// No description provided for @sendPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Send image'**
+  String get sendPhoto;
+
+  /// No description provided for @chatStickers.
+  ///
+  /// In en, this message translates to:
+  /// **'Stickers'**
+  String get chatStickers;
+
+  /// No description provided for @saveAttachment.
+  ///
+  /// In en, this message translates to:
+  /// **'Save attachment'**
+  String get saveAttachment;
+
+  /// No description provided for @openImagePreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Open image preview'**
+  String get openImagePreview;
+
+  /// No description provided for @closeImagePreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Close image preview'**
+  String get closeImagePreview;
+
+  /// No description provided for @imagePreviewHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinch or scroll to zoom, then drag to move the image'**
+  String get imagePreviewHint;
+
+  /// No description provided for @attachmentSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Attachment saved'**
+  String get attachmentSaved;
+
+  /// No description provided for @attachmentUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Attachment unavailable. Check your connection and retry'**
+  String get attachmentUnavailable;
+
+  /// No description provided for @attachmentPickError.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a non-empty file up to 20 MiB. Pictures must be valid PNG, JPEG or GIF images up to 25 megapixels'**
+  String get attachmentPickError;
+
+  /// No description provided for @chatStickersPlanned.
+  ///
+  /// In en, this message translates to:
+  /// **'Your shared sticker collection is coming later.'**
+  String get chatStickersPlanned;
+
   /// No description provided for @chooseLanguage.
   ///
   /// In en, this message translates to:
@@ -491,7 +563,7 @@ abstract class AppLocalizations {
   /// No description provided for @restoreAccess.
   ///
   /// In en, this message translates to:
-  /// **'Restore access'**
+  /// **'Restore access with a recovery code'**
   String get restoreAccess;
 
   /// No description provided for @invalidRecoveryCode.
@@ -728,6 +800,126 @@ abstract class AppLocalizations {
   /// **'Chat'**
   String get chat;
 
+  /// No description provided for @onlineGames.
+  ///
+  /// In en, this message translates to:
+  /// **'Games together'**
+  String get onlineGames;
+
+  /// No description provided for @life.
+  ///
+  /// In en, this message translates to:
+  /// **'Life'**
+  String get life;
+
+  /// No description provided for @settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get settings;
+
+  /// No description provided for @checkingConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking the server connection'**
+  String get checkingConnection;
+
+  /// No description provided for @connectionOnline.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected to your private server'**
+  String get connectionOnline;
+
+  /// No description provided for @connectionOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot connect to your server. Local conversations remain available'**
+  String get connectionOffline;
+
+  /// No description provided for @connectionUnauthorized.
+  ///
+  /// In en, this message translates to:
+  /// **'This device\'s access has expired. Restore access in Settings'**
+  String get connectionUnauthorized;
+
+  /// No description provided for @localChatStorageError.
+  ///
+  /// In en, this message translates to:
+  /// **'Local chat storage is unavailable. New messages may not survive a restart'**
+  String get localChatStorageError;
+
+  /// No description provided for @serverConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'Server connection'**
+  String get serverConnection;
+
+  /// No description provided for @revalidateConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'Check connection and access again'**
+  String get revalidateConnection;
+
+  /// No description provided for @accessAndRecovery.
+  ///
+  /// In en, this message translates to:
+  /// **'Access and recovery'**
+  String get accessAndRecovery;
+
+  /// No description provided for @recoverySettingsHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery signs out your other devices and replaces your recovery code. To add a device, use a device login code instead'**
+  String get recoverySettingsHelp;
+
+  /// No description provided for @languageSaveError.
+  ///
+  /// In en, this message translates to:
+  /// **'The language changed, but could not be saved for the next launch'**
+  String get languageSaveError;
+
+  /// No description provided for @languageUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Language preferences are unavailable in this preview'**
+  String get languageUnavailable;
+
+  /// No description provided for @coupleDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Couple details'**
+  String get coupleDetails;
+
+  /// No description provided for @openCoupleDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Open couple details'**
+  String get openCoupleDetails;
+
+  /// No description provided for @saveRecoveryCodeDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Open couple details to save your recovery code before leaving.'**
+  String get saveRecoveryCodeDetails;
+
+  /// No description provided for @lifeSpace.
+  ///
+  /// In en, this message translates to:
+  /// **'Our everyday life'**
+  String get lifeSpace;
+
+  /// No description provided for @viewLife.
+  ///
+  /// In en, this message translates to:
+  /// **'View Life'**
+  String get viewLife;
+
+  /// No description provided for @saveRecoveryCodeLife.
+  ///
+  /// In en, this message translates to:
+  /// **'Save your recovery code in Life before leaving.'**
+  String get saveRecoveryCodeLife;
+
   /// No description provided for @play.
   ///
   /// In en, this message translates to:
@@ -935,7 +1127,7 @@ abstract class AppLocalizations {
   /// No description provided for @invalidServerAddress.
   ///
   /// In en, this message translates to:
-  /// **'Enter a valid HTTPS server address. HTTP is available in debug builds only.'**
+  /// **'Enter a valid HTTP or HTTPS server address.'**
   String get invalidServerAddress;
 
   /// No description provided for @invitationLinkHint.
@@ -1015,54 +1207,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your partner'**
   String get partnerProfile;
-
-  /// No description provided for @roomMove.
-  ///
-  /// In en, this message translates to:
-  /// **'Tap or drag to move closer to your partner'**
-  String get roomMove;
-
-  /// No description provided for @roomOffline.
-  ///
-  /// In en, this message translates to:
-  /// **'Room offline · playing locally'**
-  String get roomOffline;
-
-  /// No description provided for @memoryGame.
-  ///
-  /// In en, this message translates to:
-  /// **'Play matching pairs'**
-  String get memoryGame;
-
-  /// No description provided for @memoryWon.
-  ///
-  /// In en, this message translates to:
-  /// **'All pairs found'**
-  String get memoryWon;
-
-  /// No description provided for @playAgain.
-  ///
-  /// In en, this message translates to:
-  /// **'Play again'**
-  String get playAgain;
-
-  /// No description provided for @hiddenCard.
-  ///
-  /// In en, this message translates to:
-  /// **'Hidden card'**
-  String get hiddenCard;
-
-  /// No description provided for @memorySymbols.
-  ///
-  /// In en, this message translates to:
-  /// **'Sun,Leaf,Moon'**
-  String get memorySymbols;
-
-  /// No description provided for @roomClose.
-  ///
-  /// In en, this message translates to:
-  /// **'Close'**
-  String get roomClose;
 }
 
 class _AppLocalizationsDelegate

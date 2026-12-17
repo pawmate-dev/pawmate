@@ -106,11 +106,9 @@ void main() {
           final image = await boundary.toImage();
           final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
           image.dispose();
-          final file = File(
-            'build/previews/${entry.key}.png',
-          );
-          await file.parent.create(recursive: true);
-          await file.writeAsBytes(bytes!.buffer.asUint8List());
+          await File(
+            'books/src/images/${entry.key}.png',
+          ).writeAsBytes(bytes!.buffer.asUint8List());
         });
       }
     },

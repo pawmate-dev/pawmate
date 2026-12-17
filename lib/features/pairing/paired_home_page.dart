@@ -3,28 +3,22 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../design/components/handdrawn_card.dart';
-import '../../design/components/couple_avatar.dart';
+import '../../design/components/crayon_navigation_bar.dart';
+import '../../design/components/couple_header_avatars.dart';
+import '../../design/theme/spacing.dart';
 import '../../design/layouts/handdrawn_scaffold.dart';
-import '../../design/theme/colors.dart';
 import 'pairing_api.dart';
+import 'couple_details_page.dart';
 import 'pairing_credentials.dart';
-import 'widgets/pairing_error_note.dart';
-import 'widgets/recovery_code_note.dart';
-import 'widgets/devices_card.dart';
 import '../chat/chat_api.dart';
-import '../home/room_view.dart';
-import '../home/room_sync.dart';
-import '../home/room_game.dart';
-import '../home/memory_game.dart';
-import '../../design/icons/home/home_icon.dart';
-import '../../design/components/handdrawn_panel.dart';
 import '../chat/chat_controller.dart';
 import '../chat/chat_page.dart';
-import 'pairing_recovery_page.dart';
+import '../chat/storage/chat_store.dart';
+import '../chat/storage/chat_store_factory.dart';
+import 'connection_status.dart';
 import '../../l10n/generated/app_localizations.dart';
 
-enum _Panel { chat, details, play }
-
+/// Opens the couple space on chat, retaining drafts and scroll state between tabs.
 class PairedHomePage extends StatefulWidget {
   const PairedHomePage({
     required this.credentials,
@@ -33,7 +27,9 @@ class PairedHomePage extends StatefulWidget {
     this.recoveryCodeToSave,
     this.storageWarning = false,
     this.chatApi,
-    this.initialRoom,
+    this.chatStore,
+    this.pairingApi,
+    this.verifySession = true,
   });
 
   final SavedPairingCredentials credentials;
@@ -41,7 +37,9 @@ class PairedHomePage extends StatefulWidget {
   final String? recoveryCodeToSave;
   final bool storageWarning;
   final ChatApi? chatApi;
-  final RoomSnapshot? initialRoom;
+  final Future<ChatStore>? chatStore;
+  final PairingApi? pairingApi;
+  final bool verifySession;
 
   @override
   State<PairedHomePage> createState() => _PairedHomePageState();
@@ -50,100 +48,138 @@ class PairedHomePage extends StatefulWidget {
 class _PairedHomePageState extends State<PairedHomePage>
     with WidgetsBindingObserver {
   late final ChatController _chat;
-  final _profileApi = PairingApi();
-  late PairingSession _profileSession;
-  _Panel? _panel;
-  final _focus = FocusNode();
-  late final RoomGame _game;
-  late final RoomSync _sync;
+  late final PairingApi _profileApi;
+  final _connection = ValueNotifier(ConnectionStatus.checking);
+  Timer? _connectionTimer;
+  bool _checking = false;
+  late final ValueNotifier<PairingSession> _profileSession;
+  int _tab = 0;
   int _lastUnread = 0;
   bool _loaded = false;
-  bool _redirecting = false;
-  bool _homeNotice = true;
+  bool _detailsNotice = true;
+  bool _viewingDetails = false;
 
   @override
   void initState() {
     super.initState();
-    _game = RoomGame(
-      inviter: widget.session.role == 'inviter',
-      initial: widget.initialRoom,
-    );
-    _sync = RoomSync(
-      widget.credentials,
-      () => _game.snapshot,
-      (position) => _game.partner = position,
-      _revoke,
-    );
-    _sync.start();
-    _profileSession = widget.session;
-    if (widget.session.profile == null || widget.session.partner == null) {
-      unawaited(_loadProfiles());
-    }
+    _profileSession = ValueNotifier(widget.session);
+    _profileApi = widget.pairingApi ?? PairingApi();
     WidgetsBinding.instance.addObserver(this);
-    _chat = ChatController(widget.chatApi ?? ChatApi(widget.credentials))
-      ..setChatVisible(false)
-      ..addListener(_changed);
+    final scope = ChatScope(
+      serverURL: widget.credentials.serverURL,
+      pairID: widget.credentials.pairID,
+      role: widget.credentials.role,
+    );
+    _chat = ChatController(
+      widget.chatApi ?? ChatApi(widget.credentials),
+      store: widget.chatStore ?? openChatStore(scope),
+      requireVerification: widget.verifySession,
+    )..addListener(_changed);
     _chat.setForeground(
       WidgetsBinding.instance.lifecycleState == null ||
           WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
     );
     _chat.start();
+    unawaited(_restoreProfiles());
+    if (widget.verifySession) {
+      unawaited(_checkServer());
+      _connectionTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+        if (_chat.foreground && _connection.value == ConnectionStatus.offline) {
+          unawaited(_checkServer());
+        }
+      });
+    } else {
+      _connection.value = ConnectionStatus.online;
+    }
   }
 
-  /// Reads server-owned identities after invitation, recovery or device login.
-  Future<void> _loadProfiles() async {
+  /// Restores identity asynchronously without overwriting a newer server response.
+  Future<void> _restoreProfiles() async {
+    await _chat.initialize();
+    if (!mounted || _connection.value == ConnectionStatus.online) return;
+    final cached = _chat.savedProfile;
+    if (cached != null) {
+      try {
+        final session = PairingSession.fromJson(cached);
+        if (session.pairID == widget.credentials.pairID &&
+            session.role == widget.credentials.role) {
+          _profileSession.value = session;
+          setState(() {});
+        }
+      } on Object {
+        /* Malformed cached profiles must not block the space. */
+      }
+    }
+  }
+
+  /// Checks both connectivity and access in the background, never blocking cached UI.
+  Future<void> _checkServer() async {
+    if (_checking || !mounted) return;
+    _checking = true;
+    _connection.value = ConnectionStatus.checking;
     try {
       final session = await _profileApi.validateSession(
         widget.credentials.serverURL,
         widget.credentials.accessToken,
       );
-      if (mounted) setState(() => _profileSession = session);
+      if (!mounted) return;
+      if (session.status != 'paired' ||
+          session.pairID != widget.credentials.pairID ||
+          session.role != widget.credentials.role) {
+        _connection.value = ConnectionStatus.unauthorized;
+        _chat.rejectAccess();
+        return;
+      }
+      _profileSession.value = session;
+      _connection.value = ConnectionStatus.online;
+      _chat.allowNetwork(true);
+      unawaited(_chat.saveProfile(session.toJson()));
+    } on PairingApiException catch (error) {
+      if (!mounted) return;
+      _connection.value = error.statusCode == 401
+          ? ConnectionStatus.unauthorized
+          : ConnectionStatus.offline;
+      if (error.statusCode == 401) {
+        _chat.rejectAccess();
+      } else {
+        _chat.allowNetwork(false);
+      }
     } on Object {
-      // A profile lookup must not interrupt an otherwise usable chat session.
+      if (mounted) {
+        _connection.value = ConnectionStatus.offline;
+        _chat.allowNetwork(false);
+      }
+    } finally {
+      _checking = false;
+      if (mounted) setState(() {});
     }
   }
 
   /// Pauses polling and read receipts when the application leaves the foreground.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    final active = state == AppLifecycleState.resumed;
-    _sync.active = active;
-    if (!active) {
-      _game.stop();
-      _sync.save();
+    _chat.setForeground(state == AppLifecycleState.resumed);
+    if (state == AppLifecycleState.resumed && widget.verifySession) {
+      unawaited(_checkServer());
     }
-    _chat.setForeground(active);
   }
 
-  void _revoke() {
-    if (_redirecting || !mounted) return;
-    _redirecting = true;
-    _sync.invalidate();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        Navigator.of(context).pushAndRemoveUntil<void>(
-          MaterialPageRoute<void>(
-            builder: (_) => PairingRecoveryPage(
-              initialServerURL: widget.credentials.serverURL,
-            ),
-          ),
-          (_) => false,
-        );
-      }
-    });
-    setState(() {});
-  }
-
-  /// Shows content-free unread reminders and redirects revoked device sessions.
+  /// Keeps offline/revoked sessions local; recovery is an explicit settings action.
   void _changed() {
     if (!mounted) return;
     if (_chat.unauthorized) {
-      _revoke();
-      return;
+      _connection.value = ConnectionStatus.unauthorized;
+    } else if (_chat.error != null && !_checking) {
+      _connection.value = ConnectionStatus.offline;
+    } else if (_chat.error == null &&
+        _connection.value == ConnectionStatus.offline &&
+        !_checking) {
+      // Only successful server sync, not cache hydration, can restore online status.
+      if (_chat.caughtUp) _connection.value = ConnectionStatus.online;
     }
     if (_loaded &&
         _chat.foreground &&
-        _panel != _Panel.chat &&
+        (_tab != 0 || _viewingDetails) &&
         _chat.unreadCount > _lastUnread) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
@@ -156,7 +192,7 @@ class _PairedHomePageState extends State<PairedHomePage>
             ),
             action: SnackBarAction(
               label: AppLocalizations.of(context)!.openChat,
-              onPressed: () => _show(_Panel.chat),
+              onPressed: _openChat,
             ),
           ),
         );
@@ -166,25 +202,57 @@ class _PairedHomePageState extends State<PairedHomePage>
     setState(() {});
   }
 
-  void _show(_Panel? panel) {
-    FocusManager.instance.primaryFocus?.unfocus();
-    _game.stop();
-    _chat.setChatVisible(panel == _Panel.chat);
+  /// Changes the active tab without acknowledging unseen messages.
+  void _selectTab(int index) {
+    _chat.setChatVisible(index == 0 && !_viewingDetails);
     setState(() {
-      _panel = panel;
-      if (panel == _Panel.details) _homeNotice = false;
+      _tab = index;
     });
-    if (panel == null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _panel == null) _focus.requestFocus();
-      });
+  }
+
+  /// Covers chat without marking messages read, then restores the selected tab.
+  Future<void> _openDetails() async {
+    if (_viewingDetails) return;
+    _chat.setChatVisible(false);
+    setState(() {
+      _viewingDetails = true;
+      _detailsNotice = false;
+    });
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => ValueListenableBuilder<PairingSession>(
+            valueListenable: _profileSession,
+            builder: (_, session, _) => CoupleDetailsPage(
+              credentials: widget.credentials,
+              session: session,
+              recoveryCodeToSave: widget.recoveryCodeToSave,
+              storageWarning: widget.storageWarning,
+              connection: _connection,
+              onRetry: _checkServer,
+            ),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _viewingDetails = false);
+        _chat.setChatVisible(_tab == 0);
+      }
     }
+  }
+
+  /// An unread reminder returns to chat even when the details route is on top.
+  void _openChat() {
+    _selectTab(0);
+    if (_viewingDetails) Navigator.of(context).pop();
   }
 
   @override
   void dispose() {
-    _focus.dispose();
-    _sync.dispose();
+    _profileSession.dispose();
+    _connectionTimer?.cancel();
+    _connection.dispose();
     _profileApi.close();
     WidgetsBinding.instance.removeObserver(this);
     _chat.removeListener(_changed);
@@ -195,232 +263,99 @@ class _PairedHomePageState extends State<PairedHomePage>
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final open = _panel != null;
-    return PopScope(
-      canPop: !open,
-      onPopInvokedWithResult: (popped, result) {
-        if (!popped && open) _show(null);
-      },
-      child: HanddrawnScaffold(
-        title: l10n.ourLittleHome,
-        actions: open
-            ? []
-            : [
-                Badge(
-                  isLabelVisible: _chat.unreadCount > 0,
-                  label: Text(
-                    _chat.unreadCount > 99 ? '99+' : '${_chat.unreadCount}',
-                  ),
-                  child: HomeIconButton(
-                    icon: HomeIcon.chat,
-                    label: l10n.chat,
-                    onPressed: () => _show(_Panel.chat),
-                  ),
-                ),
-                HomeIconButton(
-                  icon: HomeIcon.details,
-                  label: l10n.home,
-                  onPressed: () => _show(_Panel.details),
-                ),
-              ],
-        body: SafeArea(
-          child: Stack(
-            children: [
-              ExcludeFocus(
-                excluding: open,
-                child: Column(
-                  children: [
-                    ValueListenableBuilder(
-                      valueListenable: _sync.offline,
-                      builder: (_, offline, child) => offline
-                          ? Text(l10n.roomOffline)
-                          : const SizedBox.shrink(),
-                    ),
-                    if (_homeNotice &&
-                        (widget.recoveryCodeToSave != null ||
-                            widget.storageWarning))
-                      MaterialBanner(
-                        content: Text(
-                          widget.storageWarning
-                              ? l10n.loginNotSaved
-                              : l10n.saveRecoveryCodeHome,
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: () => _show(_Panel.details),
-                            child: Text(l10n.viewHome),
-                          ),
-                        ],
-                      ),
-                    Expanded(
-                      child: RoomView(
-                        game: _game,
-                        focus: _focus,
-                        play: () => _show(_Panel.play),
-                      ),
-                    ),
-                  ],
-                ),
+    return HanddrawnScaffold(
+      title: null,
+      actions: [
+        Padding(
+          padding: const EdgeInsets.only(right: PawmateSpace.large),
+          child: Center(
+            child: CoupleHeaderButton(
+              label: l10n.openCoupleDetails,
+              onPressed: _openDetails,
+              child: CoupleHeaderAvatars(
+                memberAvatar: _profileSession.value.profile?.avatar,
+                partnerAvatar: _profileSession.value.partner?.avatar,
+                memberNickname: _profileSession.value.profile?.nickname,
+                partnerNickname: _profileSession.value.partner?.nickname,
+                memberLabel: l10n.yourProfile,
+                partnerLabel: l10n.partnerProfile,
               ),
-              if (open)
-                const ModalBarrier(
-                  dismissible: false,
-                  color: Color(0x443C3530),
-                ),
-              HanddrawnPanel(
-                visible: open,
-                title: switch (_panel) {
-                  _Panel.details => l10n.home,
-                  _Panel.play => l10n.memoryGame,
-                  _ => l10n.ourConversation,
-                },
-                closeLabel: l10n.roomClose,
-                onClose: () => _show(null),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Visibility(
-                      visible: _panel == _Panel.chat,
-                      maintainState: true,
-                      child: ChatPage(
-                        controller: _chat,
-                        active: _panel == _Panel.chat,
-                      ),
-                    ),
-                    if (_panel == _Panel.play) const MemoryGame(),
-                    if (_panel == _Panel.details)
-                      _HomeDetails(
-                        credentials: widget.credentials,
-                        session: _profileSession,
-                        recoveryCodeToSave: widget.recoveryCodeToSave,
-                        storageWarning: widget.storageWarning,
-                      ),
-                  ],
-                ),
-              ),
-            ],
+            ),
           ),
         ),
+      ],
+      bottomNavigationBar: CrayonNavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: _selectTab,
+        chatLabel: _chat.unreadCount > 0
+            ? l10n.chatUnread(_chat.unreadCount)
+            : l10n.chat,
+        gamesLabel: l10n.onlineGames,
+        lifeLabel: l10n.life,
+        unreadCount: _chat.unreadCount,
       ),
-    );
-  }
-}
-
-/// Keeps pairing details, device management and recovery notes in the home panel.
-class _HomeDetails extends StatelessWidget {
-  const _HomeDetails({
-    required this.credentials,
-    required this.session,
-    this.recoveryCodeToSave,
-    this.storageWarning = false,
-  });
-
-  final SavedPairingCredentials credentials;
-  final PairingSession session;
-  final String? recoveryCodeToSave;
-  final bool storageWarning;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    return SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+      body: Column(
         children: [
-          HanddrawnCard(
-            color: const Color(0xFFF4F0FF),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (session.profile != null || session.partner != null) ...[
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (session.profile case final profile?)
-                        Expanded(
-                          child: CoupleAvatar(
-                            avatar: profile.avatar,
-                            nickname: profile.nickname,
-                            label: l10n.yourProfile,
-                          ),
-                        ),
-                      const SizedBox(width: 16),
-                      if (session.partner case final partner?)
-                        Expanded(
-                          child: CoupleAvatar(
-                            avatar: partner.avatar,
-                            nickname: partner.nickname,
-                            label: l10n.partnerProfile,
-                          ),
-                        ),
+          ValueListenableBuilder<ConnectionStatus>(
+            valueListenable: _connection,
+            builder: (_, status, _) =>
+                status == ConnectionStatus.offline ||
+                    status == ConnectionStatus.unauthorized
+                ? MaterialBanner(
+                    content: Text(connectionLabel(l10n, status)),
+                    actions: [
+                      TextButton(
+                        onPressed: _openDetails,
+                        child: Text(l10n.openCoupleDetails),
+                      ),
                     ],
-                  ),
-                  const SizedBox(height: 16),
-                ],
-                const Icon(
-                  Icons.home_rounded,
-                  size: 36,
-                  color: PawmateColors.rose,
+                  )
+                : const SizedBox.shrink(),
+          ),
+          if (_chat.storageError)
+            MaterialBanner(
+              content: Text(l10n.localChatStorageError),
+              actions: [
+                TextButton(
+                  onPressed: _openDetails,
+                  child: Text(l10n.openCoupleDetails),
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  l10n.youAreHome,
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    color: PawmateColors.ink,
-                    fontWeight: FontWeight.w700,
+              ],
+            ),
+          if (_tab != 2 &&
+              _detailsNotice &&
+              (widget.recoveryCodeToSave != null || widget.storageWarning))
+            MaterialBanner(
+              content: Text(
+                widget.storageWarning
+                    ? l10n.loginNotSaved
+                    : l10n.saveRecoveryCodeDetails,
+              ),
+              actions: [
+                TextButton(
+                  onPressed: _openDetails,
+                  child: Text(l10n.openCoupleDetails),
+                ),
+              ],
+            ),
+          Expanded(
+            child: IndexedStack(
+              index: _tab,
+              children: [
+                ChatPage(
+                  controller: _chat,
+                  active: _tab == 0 && !_viewingDetails,
+                ),
+                Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: HanddrawnCard(child: Text(l10n.gamesComing)),
                   ),
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  l10n.connectedAsRole(session.role),
-                  style: const TextStyle(
-                    color: PawmateColors.softBrown,
-                    height: 1.4,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  l10n.privateServer,
-                  style: TextStyle(
-                    color: PawmateColors.softBrown,
-                    fontSize: 12,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                SelectableText(
-                  credentials.serverURL,
-                  style: const TextStyle(
-                    color: PawmateColors.ink,
-                    fontFamily: 'monospace',
-                  ),
-                ),
-                if (session.pairID != null) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    l10n.homeId(session.pairID!),
-                    style: const TextStyle(
-                      color: PawmateColors.softBrown,
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
+                const SizedBox.expand(key: ValueKey('life-empty-content')),
               ],
             ),
           ),
-          if (storageWarning) ...[
-            const SizedBox(height: 18),
-            PairingErrorNote(
-              message: recoveryCodeToSave != null
-                  ? l10n.storageWarningRecovery
-                  : l10n.storageWarningDevice,
-            ),
-          ],
-          if (recoveryCodeToSave != null) ...[
-            const SizedBox(height: 18),
-            RecoveryCodeNote(recoveryCode: recoveryCodeToSave!),
-          ],
-          const SizedBox(height: 18),
-          DevicesCard(credentials: credentials),
         ],
       ),
     );

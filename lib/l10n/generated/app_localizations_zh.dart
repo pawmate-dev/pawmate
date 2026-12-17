@@ -9,6 +9,43 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get chatAttachments => '更多聊天功能';
+
+  @override
+  String get sendFile => '发送文件';
+
+  @override
+  String get sendPhoto => '发送图片';
+
+  @override
+  String get chatStickers => '表情包';
+
+  @override
+  String get saveAttachment => '保存附件';
+
+  @override
+  String get openImagePreview => '打开图片预览';
+
+  @override
+  String get closeImagePreview => '关闭图片预览';
+
+  @override
+  String get imagePreviewHint => '双指缩放或滚动放大，拖动查看图片';
+
+  @override
+  String get attachmentSaved => '附件已保存';
+
+  @override
+  String get attachmentUnavailable => '附件暂不可用，请检查连接后重试';
+
+  @override
+  String get attachmentPickError =>
+      '请选择不超过 20 MiB 的非空文件，图片须为有效的 PNG、JPEG 或 GIF，且不超过 2500 万像素';
+
+  @override
+  String get chatStickersPlanned => '双人表情包收藏将在后续开放';
+
+  @override
   String get chooseLanguage => '选择语言';
 
   @override
@@ -208,7 +245,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get restoringAccess => '正在恢复访问…';
 
   @override
-  String get restoreAccess => '恢复访问';
+  String get restoreAccess => '使用恢复码恢复访问';
 
   @override
   String get invalidRecoveryCode => '恢复码已失效';
@@ -335,6 +372,66 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chat => '聊天';
 
   @override
+  String get onlineGames => '联机小游戏';
+
+  @override
+  String get life => '生活';
+
+  @override
+  String get settings => '设置';
+
+  @override
+  String get checkingConnection => '正在检查服务器连接';
+
+  @override
+  String get connectionOnline => '已连接私人服务器';
+
+  @override
+  String get connectionOffline => '无法连接服务器，仍可查看本地聊天记录';
+
+  @override
+  String get connectionUnauthorized => '此设备的登录凭证已失效，请前往设置恢复访问';
+
+  @override
+  String get localChatStorageError => '本地聊天存储不可用，新消息可能无法在重启后保留';
+
+  @override
+  String get serverConnection => '服务器连接';
+
+  @override
+  String get revalidateConnection => '重新检查连接和凭证';
+
+  @override
+  String get accessAndRecovery => '登录与恢复';
+
+  @override
+  String get recoverySettingsHelp => '恢复访问会退出你的其他设备并更换恢复码，添加设备请使用设备登录码';
+
+  @override
+  String get languageSaveError => '语言已切换，但无法保存到下次启动';
+
+  @override
+  String get languageUnavailable => '当前预览无法调整语言偏好';
+
+  @override
+  String get coupleDetails => '双人信息';
+
+  @override
+  String get openCoupleDetails => '查看双人信息';
+
+  @override
+  String get saveRecoveryCodeDetails => '离开前请打开双人信息保存恢复码';
+
+  @override
+  String get lifeSpace => '我们的生活';
+
+  @override
+  String get viewLife => '查看生活';
+
+  @override
+  String get saveRecoveryCodeLife => '离开前请在生活中保存恢复码';
+
+  @override
   String get play => '游戏';
 
   @override
@@ -449,7 +546,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get requestFailed => '服务器暂时无法完成请求，请重试';
 
   @override
-  String get invalidServerAddress => '请输入有效的 HTTPS 服务器地址。HTTP 仅在调试版本中可用。';
+  String get invalidServerAddress => '请输入有效的 HTTP 或 HTTPS 服务器地址';
 
   @override
   String get invitationLinkHint => 'pawmate://pair?server=…&code=…';
@@ -489,28 +586,4 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get partnerProfile => '你的伴侣';
-
-  @override
-  String get roomMove => '点击或拖动，走近对方';
-
-  @override
-  String get roomOffline => '小屋离线 · 可以继续玩';
-
-  @override
-  String get memoryGame => '一起翻牌';
-
-  @override
-  String get memoryWon => '全部配对成功';
-
-  @override
-  String get playAgain => '再玩一次';
-
-  @override
-  String get hiddenCard => '未翻开的牌';
-
-  @override
-  String get memorySymbols => '太阳,叶子,月亮';
-
-  @override
-  String get roomClose => '关闭';
 }

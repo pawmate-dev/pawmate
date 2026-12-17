@@ -9,6 +9,46 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get chatAttachments => 'More chat features';
+
+  @override
+  String get sendFile => 'Send file';
+
+  @override
+  String get sendPhoto => 'Send image';
+
+  @override
+  String get chatStickers => 'Stickers';
+
+  @override
+  String get saveAttachment => 'Save attachment';
+
+  @override
+  String get openImagePreview => 'Open image preview';
+
+  @override
+  String get closeImagePreview => 'Close image preview';
+
+  @override
+  String get imagePreviewHint =>
+      'Pinch or scroll to zoom, then drag to move the image';
+
+  @override
+  String get attachmentSaved => 'Attachment saved';
+
+  @override
+  String get attachmentUnavailable =>
+      'Attachment unavailable. Check your connection and retry';
+
+  @override
+  String get attachmentPickError =>
+      'Choose a non-empty file up to 20 MiB. Pictures must be valid PNG, JPEG or GIF images up to 25 megapixels';
+
+  @override
+  String get chatStickersPlanned =>
+      'Your shared sticker collection is coming later.';
+
+  @override
   String get chooseLanguage => 'Language';
 
   @override
@@ -220,7 +260,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get restoringAccess => 'Restoring access…';
 
   @override
-  String get restoreAccess => 'Restore access';
+  String get restoreAccess => 'Restore access with a recovery code';
 
   @override
   String get invalidRecoveryCode => 'That recovery code is not valid anymore.';
@@ -350,6 +390,74 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chat => 'Chat';
 
   @override
+  String get onlineGames => 'Games together';
+
+  @override
+  String get life => 'Life';
+
+  @override
+  String get settings => 'Settings';
+
+  @override
+  String get checkingConnection => 'Checking the server connection';
+
+  @override
+  String get connectionOnline => 'Connected to your private server';
+
+  @override
+  String get connectionOffline =>
+      'Cannot connect to your server. Local conversations remain available';
+
+  @override
+  String get connectionUnauthorized =>
+      'This device\'s access has expired. Restore access in Settings';
+
+  @override
+  String get localChatStorageError =>
+      'Local chat storage is unavailable. New messages may not survive a restart';
+
+  @override
+  String get serverConnection => 'Server connection';
+
+  @override
+  String get revalidateConnection => 'Check connection and access again';
+
+  @override
+  String get accessAndRecovery => 'Access and recovery';
+
+  @override
+  String get recoverySettingsHelp =>
+      'Recovery signs out your other devices and replaces your recovery code. To add a device, use a device login code instead';
+
+  @override
+  String get languageSaveError =>
+      'The language changed, but could not be saved for the next launch';
+
+  @override
+  String get languageUnavailable =>
+      'Language preferences are unavailable in this preview';
+
+  @override
+  String get coupleDetails => 'Couple details';
+
+  @override
+  String get openCoupleDetails => 'Open couple details';
+
+  @override
+  String get saveRecoveryCodeDetails =>
+      'Open couple details to save your recovery code before leaving.';
+
+  @override
+  String get lifeSpace => 'Our everyday life';
+
+  @override
+  String get viewLife => 'View Life';
+
+  @override
+  String get saveRecoveryCodeLife =>
+      'Save your recovery code in Life before leaving.';
+
+  @override
   String get play => 'Play';
 
   @override
@@ -476,7 +584,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get invalidServerAddress =>
-      'Enter a valid HTTPS server address. HTTP is available in debug builds only.';
+      'Enter a valid HTTP or HTTPS server address.';
 
   @override
   String get invitationLinkHint => 'pawmate://pair?server=…&code=…';
@@ -519,28 +627,4 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get partnerProfile => 'Your partner';
-
-  @override
-  String get roomMove => 'Tap or drag to move closer to your partner';
-
-  @override
-  String get roomOffline => 'Room offline · playing locally';
-
-  @override
-  String get memoryGame => 'Play matching pairs';
-
-  @override
-  String get memoryWon => 'All pairs found';
-
-  @override
-  String get playAgain => 'Play again';
-
-  @override
-  String get hiddenCard => 'Hidden card';
-
-  @override
-  String get memorySymbols => 'Sun,Leaf,Moon';
-
-  @override
-  String get roomClose => 'Close';
 }

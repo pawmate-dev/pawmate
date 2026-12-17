@@ -17,43 +17,6 @@ class PairingCredentials {
 
   final FlutterSecureStorage _storage;
 
-  static const _roomKey = 'pawmate.room.v1';
-
-  Future<void> forgetRoom() async {
-    try {
-      await _storage.delete(key: _roomKey);
-    } on Object {
-      // Recovery must remain available even if platform storage fails.
-    }
-  }
-
-  Future<Map<String, dynamic>?> readRoom(SavedPairingCredentials user) async {
-    final value = await _storage.read(key: _roomKey);
-    if (value == null) return null;
-    final data = jsonDecode(value) as Map<String, dynamic>;
-    if (data['server'] != user.serverURL ||
-        data['pair'] != user.pairID ||
-        data['role'] != user.role ||
-        data['device'] != user.accessToken) {
-      return null;
-    }
-    return data;
-  }
-
-  Future<void> saveRoom(
-    SavedPairingCredentials user,
-    Map<String, dynamic> positions,
-  ) => _storage.write(
-    key: _roomKey,
-    value: jsonEncode({
-      'server': user.serverURL,
-      'pair': user.pairID,
-      'role': user.role,
-      'device': user.accessToken,
-      ...positions,
-    }),
-  );
-
   /// Reads credentials saved by this installation, if any.
   Future<SavedPairingCredentials?> read() async {
     final value = await _storage.read(key: _storageKey);

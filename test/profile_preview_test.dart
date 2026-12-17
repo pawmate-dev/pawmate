@@ -83,11 +83,9 @@ void main() {
               final data = await image.toByteData(
                 format: ui.ImageByteFormat.png,
               );
-              final file = File(
-                'build/previews/profile-${entry.key}-$language.png',
-              );
-              await file.parent.create(recursive: true);
-              await file.writeAsBytes(data!.buffer.asUint8List());
+              await File(
+                'books/src/images/profile-${entry.key}-$language.png',
+              ).writeAsBytes(data!.buffer.asUint8List());
             } finally {
               image.dispose();
             }
