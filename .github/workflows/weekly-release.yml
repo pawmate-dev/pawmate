@@ -198,7 +198,7 @@ jobs:
           package="pawmate-server-${RELEASE_TAG}-${os}-${arch}"
           mkdir -p "stage/$package" dist
           (cd server && go build -trimpath -ldflags='-s -w' -o "../stage/$package/$binary" ./cmd/pawmate-server)
-          cp server/README.md server/.env.example "stage/$package/"
+          cp server/.env.example "stage/$package/"
           # Never bundle a developer's SQLite database or real environment file.
           if [[ "$os" == windows ]]; then
             (cd stage && zip -r "../dist/$package.zip" "$package")

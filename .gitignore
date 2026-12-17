@@ -33,7 +33,6 @@ migrate_working_dir/
 .pub/
 /build/
 /coverage/
-/books/book/
 
 # Symbolication related
 app.*.symbols

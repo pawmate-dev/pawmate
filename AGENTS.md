@@ -79,7 +79,7 @@ Import color and spacing tokens directly from their `theme/` modules. Keep
 networking, credentials, message delivery and other business state in
 `lib/features/`; the design layer must not depend on feature implementations.
 Future Sticker, PaperNote and CoupleAvatar widgets belong in `components/`,
-not new top-level categories. See `lib/design/README.md` for the directory contract.
+not new top-level categories.
 
 ## Stable hand-drawn rendering
 
