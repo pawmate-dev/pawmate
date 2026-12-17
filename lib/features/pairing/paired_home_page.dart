@@ -12,12 +12,19 @@ import 'widgets/pairing_error_note.dart';
 import 'widgets/recovery_code_note.dart';
 import 'widgets/devices_card.dart';
 import '../chat/chat_api.dart';
+import '../home/room_view.dart';
+import '../home/room_sync.dart';
+import '../home/room_game.dart';
+import '../home/memory_game.dart';
+import '../../design/icons/home/home_icon.dart';
+import '../../design/components/handdrawn_panel.dart';
 import '../chat/chat_controller.dart';
 import '../chat/chat_page.dart';
-import 'pairing_session_gate.dart';
+import 'pairing_recovery_page.dart';
 import '../../l10n/generated/app_localizations.dart';
 
-/// Opens the couple space on chat, retaining drafts and scroll state between tabs.
+enum _Panel { chat, details, play }
+
 class PairedHomePage extends StatefulWidget {
   const PairedHomePage({
     required this.credentials,
@@ -26,6 +33,7 @@ class PairedHomePage extends StatefulWidget {
     this.recoveryCodeToSave,
     this.storageWarning = false,
     this.chatApi,
+    this.initialRoom,
   });
 
   final SavedPairingCredentials credentials;
@@ -33,6 +41,7 @@ class PairedHomePage extends StatefulWidget {
   final String? recoveryCodeToSave;
   final bool storageWarning;
   final ChatApi? chatApi;
+  final RoomSnapshot? initialRoom;
 
   @override
   State<PairedHomePage> createState() => _PairedHomePageState();
@@ -43,7 +52,10 @@ class _PairedHomePageState extends State<PairedHomePage>
   late final ChatController _chat;
   final _profileApi = PairingApi();
   late PairingSession _profileSession;
-  int _tab = 0;
+  _Panel? _panel;
+  final _focus = FocusNode();
+  late final RoomGame _game;
+  late final RoomSync _sync;
   int _lastUnread = 0;
   bool _loaded = false;
   bool _redirecting = false;
@@ -52,12 +64,24 @@ class _PairedHomePageState extends State<PairedHomePage>
   @override
   void initState() {
     super.initState();
+    _game = RoomGame(
+      inviter: widget.session.role == 'inviter',
+      initial: widget.initialRoom,
+    );
+    _sync = RoomSync(
+      widget.credentials,
+      () => _game.snapshot,
+      (position) => _game.partner = position,
+      _revoke,
+    );
+    _sync.start();
     _profileSession = widget.session;
     if (widget.session.profile == null || widget.session.partner == null) {
       unawaited(_loadProfiles());
     }
     WidgetsBinding.instance.addObserver(this);
     _chat = ChatController(widget.chatApi ?? ChatApi(widget.credentials))
+      ..setChatVisible(false)
       ..addListener(_changed);
     _chat.setForeground(
       WidgetsBinding.instance.lifecycleState == null ||
@@ -81,25 +105,45 @@ class _PairedHomePageState extends State<PairedHomePage>
 
   /// Pauses polling and read receipts when the application leaves the foreground.
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) =>
-      _chat.setForeground(state == AppLifecycleState.resumed);
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final active = state == AppLifecycleState.resumed;
+    _sync.active = active;
+    if (!active) {
+      _game.stop();
+      _sync.save();
+    }
+    _chat.setForeground(active);
+  }
+
+  void _revoke() {
+    if (_redirecting || !mounted) return;
+    _redirecting = true;
+    _sync.invalidate();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        Navigator.of(context).pushAndRemoveUntil<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => PairingRecoveryPage(
+              initialServerURL: widget.credentials.serverURL,
+            ),
+          ),
+          (_) => false,
+        );
+      }
+    });
+    setState(() {});
+  }
 
   /// Shows content-free unread reminders and redirects revoked device sessions.
   void _changed() {
     if (!mounted) return;
-    if (_chat.unauthorized && !_redirecting) {
-      _redirecting = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        Navigator.of(context).pushAndRemoveUntil<void>(
-          MaterialPageRoute<void>(builder: (_) => const PairingSessionGate()),
-          (_) => false,
-        );
-      });
+    if (_chat.unauthorized) {
+      _revoke();
+      return;
     }
     if (_loaded &&
         _chat.foreground &&
-        _tab != 0 &&
+        _panel != _Panel.chat &&
         _chat.unreadCount > _lastUnread) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
@@ -112,7 +156,7 @@ class _PairedHomePageState extends State<PairedHomePage>
             ),
             action: SnackBarAction(
               label: AppLocalizations.of(context)!.openChat,
-              onPressed: () => _selectTab(0),
+              onPressed: () => _show(_Panel.chat),
             ),
           ),
         );
@@ -122,17 +166,25 @@ class _PairedHomePageState extends State<PairedHomePage>
     setState(() {});
   }
 
-  /// Changes the active tab without acknowledging unseen messages.
-  void _selectTab(int index) {
-    _chat.setChatVisible(index == 0);
+  void _show(_Panel? panel) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    _game.stop();
+    _chat.setChatVisible(panel == _Panel.chat);
     setState(() {
-      _tab = index;
-      if (index == 2) _homeNotice = false;
+      _panel = panel;
+      if (panel == _Panel.details) _homeNotice = false;
     });
+    if (panel == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _panel == null) _focus.requestFocus();
+      });
+    }
   }
 
   @override
   void dispose() {
+    _focus.dispose();
+    _sync.dispose();
     _profileApi.close();
     WidgetsBinding.instance.removeObserver(this);
     _chat.removeListener(_changed);
@@ -143,77 +195,118 @@ class _PairedHomePageState extends State<PairedHomePage>
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return HanddrawnScaffold(
-      title: [l10n.ourConversation, l10n.playCorner, l10n.ourLittleHome][_tab],
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: _selectTab,
-        destinations: [
-          NavigationDestination(
-            icon: Badge(
-              isLabelVisible: _chat.unreadCount > 0,
-              label: Text(
-                _chat.unreadCount > 99 ? '99+' : '${_chat.unreadCount}',
-              ),
-              child: const Icon(Icons.chat_bubble_outline),
-            ),
-            label: l10n.chat,
-            tooltip: l10n.chatUnread(_chat.unreadCount),
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.sports_esports_outlined),
-            label: l10n.play,
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            label: l10n.home,
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          if (_homeNotice &&
-              (widget.recoveryCodeToSave != null || widget.storageWarning))
-            MaterialBanner(
-              content: Text(
-                widget.storageWarning
-                    ? l10n.loginNotSaved
-                    : l10n.saveRecoveryCodeHome,
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => _selectTab(2),
-                  child: Text(l10n.viewHome),
-                ),
-              ],
-            ),
-          Expanded(
-            child: IndexedStack(
-              index: _tab,
-              children: [
-                ChatPage(controller: _chat, active: _tab == 0),
-                Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: HanddrawnCard(child: Text(l10n.gamesComing)),
+    final open = _panel != null;
+    return PopScope(
+      canPop: !open,
+      onPopInvokedWithResult: (popped, result) {
+        if (!popped && open) _show(null);
+      },
+      child: HanddrawnScaffold(
+        title: l10n.ourLittleHome,
+        actions: open
+            ? []
+            : [
+                Badge(
+                  isLabelVisible: _chat.unreadCount > 0,
+                  label: Text(
+                    _chat.unreadCount > 99 ? '99+' : '${_chat.unreadCount}',
+                  ),
+                  child: HomeIconButton(
+                    icon: HomeIcon.chat,
+                    label: l10n.chat,
+                    onPressed: () => _show(_Panel.chat),
                   ),
                 ),
-                _HomeDetails(
-                  credentials: widget.credentials,
-                  session: _profileSession,
-                  recoveryCodeToSave: widget.recoveryCodeToSave,
-                  storageWarning: widget.storageWarning,
+                HomeIconButton(
+                  icon: HomeIcon.details,
+                  label: l10n.home,
+                  onPressed: () => _show(_Panel.details),
                 ),
               ],
-            ),
+        body: SafeArea(
+          child: Stack(
+            children: [
+              ExcludeFocus(
+                excluding: open,
+                child: Column(
+                  children: [
+                    ValueListenableBuilder(
+                      valueListenable: _sync.offline,
+                      builder: (_, offline, child) => offline
+                          ? Text(l10n.roomOffline)
+                          : const SizedBox.shrink(),
+                    ),
+                    if (_homeNotice &&
+                        (widget.recoveryCodeToSave != null ||
+                            widget.storageWarning))
+                      MaterialBanner(
+                        content: Text(
+                          widget.storageWarning
+                              ? l10n.loginNotSaved
+                              : l10n.saveRecoveryCodeHome,
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => _show(_Panel.details),
+                            child: Text(l10n.viewHome),
+                          ),
+                        ],
+                      ),
+                    Expanded(
+                      child: RoomView(
+                        game: _game,
+                        focus: _focus,
+                        play: () => _show(_Panel.play),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (open)
+                const ModalBarrier(
+                  dismissible: false,
+                  color: Color(0x443C3530),
+                ),
+              HanddrawnPanel(
+                visible: open,
+                title: switch (_panel) {
+                  _Panel.details => l10n.home,
+                  _Panel.play => l10n.memoryGame,
+                  _ => l10n.ourConversation,
+                },
+                closeLabel: l10n.roomClose,
+                onClose: () => _show(null),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Visibility(
+                      visible: _panel == _Panel.chat,
+                      maintainState: true,
+                      child: ChatPage(
+                        controller: _chat,
+                        active: _panel == _Panel.chat,
+                      ),
+                    ),
+                    if (_panel == _Panel.play) const MemoryGame(),
+                    if (_panel == _Panel.details)
+                      _HomeDetails(
+                        credentials: widget.credentials,
+                        session: _profileSession,
+                        recoveryCodeToSave: widget.recoveryCodeToSave,
+                        storageWarning: widget.storageWarning,
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
-/// Keeps pairing details, device management and recovery notes in the Home tab.
+/// Keeps pairing details, device management and recovery notes in the home panel.
 class _HomeDetails extends StatelessWidget {
   const _HomeDetails({
     required this.credentials,

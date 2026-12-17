@@ -489,4 +489,28 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get partnerProfile => '你的伴侣';
+
+  @override
+  String get roomMove => '点击或拖动，走近对方';
+
+  @override
+  String get roomOffline => '小屋离线 · 可以继续玩';
+
+  @override
+  String get memoryGame => '一起翻牌';
+
+  @override
+  String get memoryWon => '全部配对成功';
+
+  @override
+  String get playAgain => '再玩一次';
+
+  @override
+  String get hiddenCard => '未翻开的牌';
+
+  @override
+  String get memorySymbols => '太阳,叶子,月亮';
+
+  @override
+  String get roomClose => '关闭';
 }

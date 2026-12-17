@@ -1015,6 +1015,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your partner'**
   String get partnerProfile;
+
+  /// No description provided for @roomMove.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap or drag to move closer to your partner'**
+  String get roomMove;
+
+  /// No description provided for @roomOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Room offline · playing locally'**
+  String get roomOffline;
+
+  /// No description provided for @memoryGame.
+  ///
+  /// In en, this message translates to:
+  /// **'Play matching pairs'**
+  String get memoryGame;
+
+  /// No description provided for @memoryWon.
+  ///
+  /// In en, this message translates to:
+  /// **'All pairs found'**
+  String get memoryWon;
+
+  /// No description provided for @playAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Play again'**
+  String get playAgain;
+
+  /// No description provided for @hiddenCard.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden card'**
+  String get hiddenCard;
+
+  /// No description provided for @memorySymbols.
+  ///
+  /// In en, this message translates to:
+  /// **'Sun,Leaf,Moon'**
+  String get memorySymbols;
+
+  /// No description provided for @roomClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get roomClose;
 }
 
 class _AppLocalizationsDelegate

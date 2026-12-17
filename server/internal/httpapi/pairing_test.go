@@ -66,6 +66,15 @@ func TestPairingHTTPFlow(t *testing.T) {
 		Token string `json:"invitee_token"`
 	}
 	decodeJSON(t, redeemResponse, &partner)
+	room := func(token, body string) *httptest.ResponseRecorder {
+		return performJSONRequest(t, router, http.MethodPost, "/api/v1/room", body, "Bearer "+token)
+	}
+	if room("", "{}").Code != http.StatusUnauthorized || room(partner.Token, `{"position":{"x":100,"y":2}}`).Code != http.StatusBadRequest {
+		t.Fatal("room accepted an invalid session or position")
+	}
+	if room(invite.InviterToken, `{"position":{"x":4,"y":2}}`).Code != http.StatusOK || room(partner.Token, "{}").Body.String() != `{"partner":{"x":4,"y":2}}` {
+		t.Fatal("partner position was not shared")
+	}
 	unauthorized := performJSONRequest(t, router, http.MethodPost, "/api/v1/pairing/devices/login-codes", "", "")
 	if unauthorized.Code != http.StatusUnauthorized {
 		t.Fatal("unauthenticated device can issue a login code")

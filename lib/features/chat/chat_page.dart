@@ -7,7 +7,7 @@ import '../../design/components/handdrawn_card.dart';
 import 'chat_controller.dart';
 import '../../l10n/generated/app_localizations.dart';
 
-/// The default couple-space tab, with text history and visibility-based receipts.
+/// The chat panel, with text history and visibility-based receipts.
 class ChatPage extends StatefulWidget {
   const ChatPage({required this.controller, required this.active, super.key});
 

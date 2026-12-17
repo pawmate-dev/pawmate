@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:http/http.dart' as http;
 import 'package:flutter/material.dart';
 
 import '../../design/components/handdrawn_button.dart';
@@ -6,6 +8,7 @@ import '../../design/layouts/handdrawn_scaffold.dart';
 import '../../design/theme/colors.dart';
 import 'inviter_setup_page.dart';
 import 'login_methods_page.dart';
+import '../home/room_sync.dart';
 import 'paired_home_page.dart';
 import 'pairing_api.dart';
 import 'pairing_credentials.dart';
@@ -28,6 +31,7 @@ class _PairingSessionGateState extends State<PairingSessionGate> {
   _GateView _view = _GateView.loading;
   SavedPairingCredentials? _saved;
   PairingSession? _session;
+  RoomSnapshot? _room;
   String? _errorMessage;
 
   @override
@@ -56,10 +60,27 @@ class _PairingSessionGateState extends State<PairingSessionGate> {
       }
       _saved = credentials;
 
-      final session = await _api.validateSession(
-        credentials.serverURL,
-        credentials.accessToken,
-      );
+      _room = await RoomSnapshot.read(credentials);
+      if (!mounted) return;
+      late final PairingSession session;
+      try {
+        session = await _api
+            .validateSession(credentials.serverURL, credentials.accessToken)
+            .timeout(Duration(seconds: _room == null ? 10 : 3));
+      } on Object catch (error) {
+        if (_room == null ||
+            !(error is TimeoutException ||
+                error is http.ClientException ||
+                error is PairingApiException &&
+                    (error.statusCode ?? 0) >= 500)) {
+          rethrow;
+        }
+        session = PairingSession(
+          role: credentials.role,
+          pairID: credentials.pairID,
+          status: 'paired',
+        );
+      }
       if (!mounted) return;
       if (session.status == 'paired' && session.pairID != null) {
         final saved = SavedPairingCredentials(
@@ -95,6 +116,7 @@ class _PairingSessionGateState extends State<PairingSessionGate> {
     } on PairingApiException catch (error) {
       if (!mounted) return;
       if (error.statusCode == 401) {
+        unawaited(_credentials.forgetRoom());
         setState(() => _view = _GateView.recovery);
       } else {
         setState(() {
@@ -134,6 +156,7 @@ class _PairingSessionGateState extends State<PairingSessionGate> {
       _GateView.home => PairedHomePage(
         credentials: _saved!,
         session: _session!,
+        initialRoom: _room,
       ),
       _GateView.error => _SessionErrorPage(
         message:

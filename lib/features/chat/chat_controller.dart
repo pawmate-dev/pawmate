@@ -14,7 +14,7 @@ class OutgoingMessage {
   bool sending = true;
 }
 
-/// Shares messages, receipts and an in-memory outbox across the couple-space tabs.
+/// Shares messages, receipts and an in-memory outbox across the couple space.
 class ChatController extends ChangeNotifier {
   ChatController(this.api);
 
@@ -47,7 +47,7 @@ class ChatController extends ChangeNotifier {
   bool get foreground => _foreground;
   bool get caughtUp => loaded && _syncAfter >= _knownLatestID;
 
-  /// Stops queued read advances as soon as another tab becomes visible.
+  /// Stops queued read advances as soon as the chat panel closes.
   void setChatVisible(bool visible) {
     _chatVisible = visible;
   }

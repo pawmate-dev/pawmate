@@ -266,9 +266,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('couple space opens on Chat and alerts without reading on Home', (
-    tester,
-  ) async {
+  testWidgets('room alerts without reading until chat opens', (tester) async {
     var newMessage = false;
     var read = 0;
     final api = ChatApi(
@@ -311,21 +309,30 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
-    expect(find.text('Our conversation'), findsOneWidget);
-    await tester.tap(find.text('Home'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 160));
+    await tester.pump();
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.byTooltip('Chat'), findsOneWidget);
     newMessage = true;
     await tester.pump(const Duration(seconds: 2));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 160));
+    await tester.pump();
     expect(read, 0);
     expect(find.text('1'), findsOneWidget);
     expect(find.text('1 unread messages from your partner'), findsOneWidget);
-    await tester.tap(find.text('Chat'));
-    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Chat'));
+    await tester.pump(const Duration(milliseconds: 160));
+    await tester.pump();
     expect(read, 2);
     expect(find.text('1'), findsNothing);
+    await tester.enterText(find.byType(TextField), 'draft');
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Chat'));
+    await tester.pump();
+    expect(find.text('draft'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 160));
+    await tester.pump();
   });
 }

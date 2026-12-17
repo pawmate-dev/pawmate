@@ -161,5 +161,13 @@
   "nicknameInvalid": "Use a nickname between 1 and 32 characters, without control characters.",
   "profileRejected": "The server could not save your profile. Check your nickname and avatar.",
   "yourProfile": "You",
-  "partnerProfile": "Your partner"
+  "partnerProfile": "Your partner",
+  "roomMove": "Tap or drag to move closer to your partner",
+  "roomOffline": "Room offline · playing locally",
+  "memoryGame": "Play matching pairs",
+  "memoryWon": "All pairs found",
+  "playAgain": "Play again",
+  "hiddenCard": "Hidden card",
+  "memorySymbols": "Sun,Leaf,Moon",
+  "roomClose": "Close"
 }

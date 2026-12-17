@@ -519,4 +519,28 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get partnerProfile => 'Your partner';
+
+  @override
+  String get roomMove => 'Tap or drag to move closer to your partner';
+
+  @override
+  String get roomOffline => 'Room offline · playing locally';
+
+  @override
+  String get memoryGame => 'Play matching pairs';
+
+  @override
+  String get memoryWon => 'All pairs found';
+
+  @override
+  String get playAgain => 'Play again';
+
+  @override
+  String get hiddenCard => 'Hidden card';
+
+  @override
+  String get memorySymbols => 'Sun,Leaf,Moon';
+
+  @override
+  String get roomClose => 'Close';
 }

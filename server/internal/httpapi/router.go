@@ -41,6 +41,7 @@ func NewRouter(cfg config.Config, logger *slog.Logger, pairingService *pairing.S
 	api.DELETE("/pairing/devices/:id", revokeDeviceHandler(pairingService))
 	api.POST("/pairing/devices/login-codes", deviceLoginCodeHandler(pairingService))
 	api.POST("/pairing/devices/login-codes/redeem", redeemDeviceLoginCodeHandler(pairingService))
+	api.POST("/room", roomHandler(pairingService))
 	chat := api.Group("/chat")
 	chat.Use(func(c *gin.Context) { c.Header("Cache-Control", "no-store"); c.Next() })
 	chat.GET("/messages", chatMessagesHandler(pairingService))

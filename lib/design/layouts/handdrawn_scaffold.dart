@@ -8,13 +8,11 @@ class HanddrawnScaffold extends StatelessWidget {
     required this.title,
     required this.body,
     super.key,
-    this.bottomNavigationBar,
     this.actions,
   });
 
   final String? title;
   final Widget body;
-  final Widget? bottomNavigationBar;
   final List<Widget>? actions;
 
   @override
@@ -33,7 +31,6 @@ class HanddrawnScaffold extends StatelessWidget {
         actions: actions,
       ),
       body: body,
-      bottomNavigationBar: bottomNavigationBar,
     );
   }
 }

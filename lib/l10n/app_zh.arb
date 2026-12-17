@@ -161,5 +161,13 @@
   "nicknameInvalid": "请输入 1 到 32 个字符的昵称，不要包含控制字符",
   "profileRejected": "服务器未能保存个人资料，请检查昵称和头像",
   "yourProfile": "你",
-  "partnerProfile": "你的伴侣"
+  "partnerProfile": "你的伴侣",
+  "roomMove": "点击或拖动，走近对方",
+  "roomOffline": "小屋离线 · 可以继续玩",
+  "memoryGame": "一起翻牌",
+  "memoryWon": "全部配对成功",
+  "playAgain": "再玩一次",
+  "hiddenCard": "未翻开的牌",
+  "memorySymbols": "太阳,叶子,月亮",
+  "roomClose": "关闭"
 }
