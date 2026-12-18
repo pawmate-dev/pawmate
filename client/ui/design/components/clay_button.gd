@@ -66,12 +66,6 @@ func _apply_style():
 	_label.add_theme_color_override("font_color", _foreground())
 
 
-## Overrides the child label font size (used by card tiles in the matching game).
-func set_font_size(pixels: int):
-	if _label:
-		_label.add_theme_font_size_override("font_size", pixels)
-
-
 ## Updates the localized label, accessibility name and tooltip together.
 func set_label(value: String):
 	label_text = value

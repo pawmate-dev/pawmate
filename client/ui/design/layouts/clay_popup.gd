@@ -75,9 +75,8 @@ func update_keyboard(keyboard: int):
 func layout():
 	var available := maxf(0, size.y - inset)
 	var width := minf(size.x * .88, 520)
-	var desired: float = (
-		{"guest_details": 362, "playPairs": 444, "mailbox": 636, "chat": 660, "settings": 630}
-		. get(kind, 608)
+	var desired: float = {"guest_details": 362, "mailbox": 636, "chat": 660, "settings": 630}.get(
+		kind, 608
 	)
 	var side := maxi(12, roundi((size.x - width) * .5))
 	var vertical := (

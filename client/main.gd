@@ -767,7 +767,7 @@ func home(snapshot: Dictionary = {}):
 	room.add_child(interactions)
 	var actions := {
 		"mailbox": login,
-		"playPairs": pairs,
+		"games": func(): notify(l10n.t("actionPending")),
 		"openCoupleDetails": open_details_modal,
 		"build_open": builder_panel.open
 	}
@@ -924,65 +924,6 @@ func settings():
 ## Legacy alias opening the ported CoupleDetailsPage modal.
 func details():
 	open_details_modal()
-
-
-## Builds the local two-player matching game modal with clay card buttons.
-func pairs():
-	_modal_canvas("playPairs", func(): return null, true)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 10)
-	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	column.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	modal_card.add_child(column)
-	var bar := HBoxContainer.new()
-	bar.custom_minimum_size.y = 48
-	column.add_child(bar)
-	var title_margin := MarginContainer.new()
-	title_margin.add_theme_constant_override("margin_left", 12)
-	title_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar.add_child(title_margin)
-	var title := Label.new()
-	title.text = l10n.t("playPairs")
-	title.add_theme_font_override("font", PawmateTheme.font(700))
-	title.add_theme_font_size_override("font_size", 22)
-	title.add_theme_color_override("font_color", PawmateColors.INK)
-	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	title_margin.add_child(title)
-	bar.add_child(ClayIconButton.new(l10n.t("back"), ClayIcon.new("close", true, 28), close_modal))
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 12)
-	column.add_child(grid)
-	var deck := ["♡", "☆", "☀", "♡", "☆", "☀"]
-	deck.shuffle()
-	var chosen := []
-	for mark in deck:
-		var card := ClayButton.new("？", func(): pass, false)
-		card.custom_minimum_size.y = 86
-		card.set_font_size(30)
-		card.pressed.connect(
-			func():
-				if chosen.size() == 2:
-					for previous in chosen:
-						previous.set_label("？")
-						previous.set_enabled(true)
-					chosen.clear()
-				card.set_label(mark)
-				card.set_enabled(false)
-				chosen.append(card)
-				if chosen.size() == 2 and chosen[0].label_text == mark:
-					chosen.clear()
-		)
-		grid.add_child(card)
-	column.add_child(ClayButton.new(l10n.t("again"), Callable(self, "_play_pairs_again")))
-
-
-## Closes and reopens the matching game with a freshly shuffled deck.
-func _play_pairs_again():
-	close_modal()
-	pairs()
 
 
 ## Opens a native image picker, validates/decodes/crops to 256px PNG and returns base64.

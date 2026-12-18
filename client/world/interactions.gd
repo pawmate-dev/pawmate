@@ -62,17 +62,14 @@ func register():
 	if is_instance_valid(world.mailbox):
 		add_target(world.mailbox, ["mailbox"], 1.64, "mail")
 	if is_instance_valid(world.partner):
-		var options := ["playPairs", "openCoupleDetails"]
+		var options := ["games", "openCoupleDetails"]
 		if callbacks.has("chat"):
 			options.insert(1, "chat")
 		add_target(world.partner, options, HEIGHT, "game")
 	if world.building:
 		for item in world.building.get_children():
 			if item.has_meta("furnishing"):
-				var list := ["build_open"]
-				if item.get_meta("furnishing") == "table":
-					list.push_front("playPairs")
-				add_target(item, list, 1.12)
+				add_target(item, ["build_open"], 1.12)
 
 
 func add_target(node: Node3D, options: Array, height: float, icon := ""):
@@ -146,7 +143,7 @@ func activate(node: Node3D):
 		target = node
 		actions = entry.options
 		for key in actions:
-			var button := ClayButton.new(locale.t(key), perform.bind(key), key == "playPairs")
+			var button := ClayButton.new(locale.t(key), perform.bind(key), key == "games")
 			var font := PawmateTheme.font(500)
 			var width := font.get_string_size(locale.t(key), HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 			button.custom_minimum_size.x = maxf(156, width + 32)

@@ -2,7 +2,7 @@
 #
 # Drives the real main scene through login, invite form, demo room,
 # joystick and pinch gestures, chat draft persistence and the local
-# matching game. In graphical mode it also saves reference screenshots
+# interaction menu. In graphical mode it also saves reference screenshots
 # to /tmp (never into the repository).
 extends SceneTree
 
@@ -71,8 +71,8 @@ func check():
 	assert(app.interactions.global_basis.is_equal_approx(room.camera.global_basis))
 	var choice: Button = app.interactions.choices.get_child(0)
 	click_button(choice)
-	assert(app.modal_kind == "playPairs")
-	app.back()
+	assert(not is_instance_valid(app.modal) and app.toast_label.text == app.l10n.t("actionPending"))
+	app.toast_panel.hide()
 	room.player.position = Vector3(0, 0, -12)
 	app.interactions.activate(room.partner)
 	assert(not app.interactions.choices.visible)
@@ -192,9 +192,6 @@ func check():
 	app.conversation()
 	assert(app.chat.composer.text == "draft")
 	app.close_panel()
-	app.pairs()
-	await capture("game")
-	app.close_modal()
 	app.open_details_modal()
 	await capture("details")
 	app.open_settings_modal()
@@ -296,28 +293,21 @@ func tap_at(point: Vector2):
 		root.push_input(event, true)
 
 
-## The same object menu works after a house rebuild. Moving away invalidates
-## the current choices even if the player still has a pending click.
+## A table has a single action. Opening its editor must not leave a menu
+## attached to the furnishing that was destroyed by the rebuild.
 func check_furniture(app):
 	var room = app.room
 	var origin: Vector3 = room.player.position
 	room.player.position = Vector3(2.5, 0, .4)
 	room.adjust_camera()
-	var table := false
 	for entry in app.interactions.targets:
 		if entry.node.get_meta("furnishing", "") == "table":
 			app.interactions.activate(entry.node)
-			assert(
-				(
-					app.interactions.choices.visible
-					and app.interactions.actions == ["playPairs", "build_open"]
-				)
-			)
-			table = true
-	assert(table)
+			break
+	assert(room.editing and not app.interactions.choices.visible)
+	app.builder_panel.finish(false)
 	room.player.position = origin
-	app.interactions.perform("playPairs")
-	assert(not is_instance_valid(app.modal))
+	room.adjust_camera()
 
 
 ## Native buttons under a CanvasGroup must still receive pointer events.
