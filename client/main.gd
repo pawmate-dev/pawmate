@@ -8,7 +8,6 @@ extends Node
 const Room = preload("res://world/room.gd")
 const API = preload("res://core/api.gd")
 const Session = preload("res://core/session.gd")
-const HOME = preload("res://world/home.glb")
 const Assets = preload("res://world/assets.gd")
 const Joystick = preload("res://world/joystick.gd")
 
@@ -185,6 +184,16 @@ func back():
 			get_tree().quit()
 	elif not busy:
 		login()
+
+
+## Loads the Blender-generated home when present, otherwise a minimal
+## procedural fallback with the same Foundation/Inviter/Invitee contract.
+func default_home_scene() -> Node3D:
+	if ResourceLoader.exists("res://world/home.glb"):
+		var packed = load("res://world/home.glb")
+		if packed is PackedScene:
+			return packed.instantiate()
+	return FallbackHome.build()
 
 
 ## Handles Android keyboard insets, snackbar expiry and periodic room ticks/partner interpolation.
@@ -680,7 +689,7 @@ func home():
 			data.erase("world")
 			data.erase("me")
 			data.erase("partner")
-		room.install(HOME.instantiate(), str(data.get("role", "inviter")), data)
+		room.install(default_home_scene(), str(data.get("role", "inviter")), data)
 	var hud := VBoxContainer.new()
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1223,7 +1232,7 @@ func fetch_layout(digest: String):
 	loading_layout = false
 	if not is_instance_valid(current_room) or room != current_room:
 		return
-	var scene = HOME.instantiate() if digest.is_empty() else null
+	var scene = default_home_scene() if digest.is_empty() else null
 	if bytes is PackedByteArray:
 		scene = Assets.decode(bytes, digest)
 	if not scene or not room.install(scene, state.data.role, {}):

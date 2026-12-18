@@ -6,7 +6,10 @@ case "$target" in
   format) exec gdformat client ;;
   lint) gdformat --check client && gdlint client; exit $? ;;
 esac
-if [[ ! -f client/world/home.glb || tools/home.py -nt client/world/home.glb ]]; then
+# The Blender generator script is intentionally local-only (ignored by git).
+# Fresh clones and CI use the client's procedural fallback room when home.glb
+# is absent; only regenerate when both the local script and Blender exist.
+if [[ -f tools/home.py ]] && command -v blender >/dev/null 2>&1 && [[ ! -f client/world/home.glb || tools/home.py -nt client/world/home.glb ]]; then
   blender --background --factory-startup --python-exit-code 1 --python tools/home.py
 fi
 mkdir -p build
