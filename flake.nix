@@ -5,13 +5,19 @@
 
   outputs =
     { nixpkgs, ... }:
-    {
-      devShells = nixpkgs.lib.genAttrs [
+    let
+      systems = [
         "x86_64-linux"
         "aarch64-linux"
         "x86_64-darwin"
         "aarch64-darwin"
-      ] (
+      ];
+    in
+    {
+      packages = nixpkgs.lib.genAttrs systems (system: {
+        templates = nixpkgs.legacyPackages.${system}.godot_4_7-export-templates-bin;
+      });
+      devShells = nixpkgs.lib.genAttrs systems (
         system:
         let
           pkgs = import nixpkgs {
@@ -24,9 +30,7 @@
           android = pkgs.androidenv.composeAndroidPackages {
             platformVersions = [ "35" "36" ];
             buildToolsVersions = [ "36.0.0" ];
-            includeNDK = true;
-            ndkVersions = [ "28.2.13676358" ];
-            cmakeVersions = [ "3.22.1" ];
+            includeCmake = false;
           };
           sdk = "${android.androidsdk}/libexec/android-sdk";
           hasAndroid = system != "aarch64-linux";
@@ -35,16 +39,17 @@
           default = pkgs.mkShell (
             {
               packages = with pkgs; [
-                # Flutter 3.50 requires newer Gradle and Android plugins.
-                flutter347
+                godot_4_7
                 go_1_26
-              ] ++ lib.optionals hasAndroid [ jdk17 android.androidsdk ];
+                gdtoolkit_4
+                just
+              ] ++ lib.optionals stdenv.hostPlatform.isLinux [ libsecret ]
+                ++ lib.optionals hasAndroid [ jdk17 android.androidsdk ];
             }
             // pkgs.lib.optionalAttrs hasAndroid {
               JAVA_HOME = pkgs.jdk17.home;
               ANDROID_HOME = sdk;
               ANDROID_SDK_ROOT = sdk;
-              GRADLE_OPTS = "-Dorg.gradle.project.android.aapt2FromMavenOverride=${sdk}/build-tools/36.0.0/aapt2";
             }
           );
         }

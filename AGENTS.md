@@ -1,10 +1,14 @@
-# Pawmate UI Engineering Guidelines
+# Pawmate Godot Client Guidelines
 
 These guidelines define the visual language and implementation constraints for
-the Pawmate Flutter client. Pawmate is a private two-person digital home. Its
+the Pawmate Godot client. Pawmate is a private two-person digital home. Its
 interface should feel like a shared hand-made journal: warm, personal, and
 slightly imperfect while remaining predictable, readable, accessible, and easy
 to operate.
+
+The Flutter client was removed after the Godot migration. The active client
+lives under `client/` and uses GDScript, Blender-authored 3D assets, and the Go
+server in `server/`.
 
 ## Visual language
 
@@ -22,23 +26,25 @@ never obscure content or actions.
 
 ## Design tokens
 
-Centralize these values in the Flutter design system. Do not scatter equivalent
-color or spacing literals through feature widgets.
+Centralize these values in the Godot design system (`client/ui/journal.gd`,
+`client/ui/crayon.gd`). Do not scatter equivalent color or spacing literals
+through feature scripts.
 
 ### Color tokens
 
-```dart
-const paper = Color(0xFFFFF8E7);
-const ink = Color(0xFF3C3530);
-const softBrown = Color(0xFF8B7666);
-const rose = Color(0xFFE98B8B);
-const lavender = Color(0xFFA99BD6);
-const mint = Color(0xFF9BC7B0);
-const sun = Color(0xFFF3C969);
-const sky = Color(0xFF9DC6D8);
+```gdscript
+const PAPER = Color("#fff8e7")
+const INK = Color("#3c3530")
+const BROWN = Color("#8b7666")
+const ROSE = Color("#e98b8b")
+const LAVENDER = Color("#a99bd6")
+const MINT = Color("#9bc7b0")
+const SUN = Color("#f3c969")
+const SKY = Color("#9dc6d8")
+const CARD = Color("#fffcf3")
 ```
 
-- Use `paper` as the primary application surface and `ink` instead of pure
+- Use `PAPER` as the primary application surface and `INK` instead of pure
   black for primary text and line work.
 - Use one or two accent colors per screen. Feature colors are semantic accents,
   not replacement themes.
@@ -51,35 +57,37 @@ const sky = Color(0xFF9DC6D8);
 - Standard outline width: `2.0`; emphasis outline width: `3.0` logical pixels.
 - Use organic rounded rectangles with small, bounded radius variation rather
   than unrelated shapes per widget.
-- Use short, low-opacity, slightly offset shadows instead of heavy Material
-  elevation. Shadows should suggest paper separation, not depth-heavy cards.
+- Use short, low-opacity, slightly offset shadows instead of heavy elevation.
+  Shadows should suggest paper separation, not depth-heavy cards.
 - Use a consistent spacing scale (for example 4, 8, 12, 16, 24, 32 logical
   pixels) and preserve a minimum 44x44 logical-pixel touch target.
 
-## Component architecture
-
-Build visual behavior into reusable widgets under `lib/design/`, organized by
-responsibility:
+## Client architecture
 
 ```text
-theme/          colors.dart, spacing.dart, pawmate_theme.dart
-layouts/        HanddrawnScaffold
-components/     HanddrawnCard, HanddrawnActionCard, HanddrawnButton,
-                HanddrawnTextField, ChatMessageBubble
-illustrations/  Reusable decorative compositions
-icons/          purpose-based icon families and the shared crayon renderer
+client/
+  main.gd            root controller, navigation, modals, lifecycle
+  core/              API transport, session/outbox state, encrypted vault
+  ui/                design-system helpers, crayon/painter components, chat
+  world/             3D room, characters, joystick, custom GLB loading
+  tests/             headless smoke and loopback integration drivers
+tools/
+  client             development/export/format/test command wrapper
+  home.py            local Blender generator for the default home.glb
 ```
 
-Feature screens should compose these components instead of drawing one-off
-cards, buttons, fields, or borders. Components must expose semantic Flutter
-properties (`label`, `enabled`, `onPressed`, validation state) and preserve
-standard focus, keyboard, screen-reader, and test behavior.
-
-Import color and spacing tokens directly from their `theme/` modules. Keep
-networking, credentials, message delivery and other business state in
-`lib/features/`; the design layer must not depend on feature implementations.
-Future Sticker, PaperNote and CoupleAvatar widgets belong in `components/`,
-not new top-level categories.
+- Keep networking, credentials, message delivery, and session state in
+  `client/core/`; UI scripts compose helpers from `client/ui/` and must not
+  reach into transport details directly.
+- Business UI stays native Godot Control nodes. Text, controls, chat bubbles,
+  and errors must never be baked into images or 3D meshes.
+- Reuse the shared paper/card/button/field/icon factories in
+  `client/ui/journal.gd`; avoid one-off cards, buttons, fields, or borders.
+- Components must expose accessible labels/tooltips, keyboard/focus behavior,
+  and minimum touch targets.
+- The house is true 3D rendered with an orthographic camera. Interactions open
+  native paper modals over the paused room; keep the bottom navigation bar
+  removed and keep top-right quick actions.
 
 ## Stable hand-drawn rendering
 
@@ -92,23 +100,36 @@ catching on paper for a casual, warm, handmade feel. Do not substitute clean
 uniform vector outlines or blurry noise for this texture. Silhouettes must
 remain recognizable and actions must retain readable native text labels.
 
-Organize Dart icon families by purpose under `lib/design/icons/` (for example
-`access/`, followed by `chat/`, `home/` and `play/` when needed), sharing the
-seeded stroke renderer. Keep texture deterministic across rebuilds, theme
-changes with identical inputs, screenshots and golden tests.
+- Implement line icons and paper details with `client/ui/crayon.gd` and Godot
+  `_draw()` painters. Keep the fixed-seed stroke algorithm deterministic across
+  rebuilds, screenshots, and tests.
+- Never generate a new random shape or seed in `_draw`/`_process` from frame
+  state; derive seeds from widget identity or symbol order.
+- Do not commit generated PNG/WebP renders to GitHub. Default 3D models and
+  artwork are generated from scripts or description; `tools/**/*.py` and
+  generated `client/world/*.glb` files stay ignored.
+- Keep decorative geometry lightweight and prefer procedural low-contrast
+  paper detail over full-screen high-resolution textures.
+- Material/Godot primitives may provide behavior, but their visual styling must
+  be adapted through the Pawmate theme and hand-drawn components.
 
-- Implement organic outlines and paper details with `CustomPainter` or SVG
-  assets where appropriate.
-- If a painter uses jitter, use a stable seed derived from widget identity or an
-  explicit parameter. Never generate a new random shape during every `build`;
-  that causes visual flicker and invalidates golden tests.
-- Keep decorative textures lightweight. Prefer small tiled PNG/WebP assets or
-  procedural low-contrast details over full-screen high-resolution images.
-- Prefer SVG for line icons and PNG/WebP for illustrations and stickers.
-- Do not replace the entire layout with a bitmap. Text, controls, and content
-  must remain native Flutter widgets.
-- Material or Cupertino primitives may provide behavior, but their visual
-  styling must be adapted through the Pawmate theme and hand-drawn components.
+## GDScript standards
+
+- Format every `.gd` file with `gdformat` and keep `gdlint` clean. Run
+  `tools/client format` and `tools/client lint` inside `nix develop`.
+- Write detailed comments: document the purpose of each script, grouped state,
+  and each non-trivial function at the declaration with `##` doc comments.
+  Explain invariants, failure modes, and offline/security reasoning, not just
+  restate the code.
+- Keep secrets and private content out of logs. Validate server URLs before
+  requests, normalize self-hosted addresses, and keep tokens in platform
+  secure storage via `client/core/vault.gd`.
+- Treat custom GLB rooms as untrusted input: verify size, digest, GLB 2.0
+  header/chunks, node count, and reject external URI references in
+  `client/world/assets.gd`.
+- Offline behavior matters: preserve draft/outbox/partner position, allow
+  local game and movement, and verify against a loopback server with an
+  isolated temporary database/port.
 
 ## Typography
 
@@ -118,6 +139,8 @@ Use two type roles:
   titles, empty states, and short sticker labels.
 - Reading role: a clear Chinese-capable sans-serif font for chat, recipes,
   learning content, form labels, errors, and all substantial body text.
+  The default Godot theme uses a system font fallback list covering Latin and
+  Simplified Chinese.
 
 Use a monospace face for server URLs, invitation codes, and other technical
 values when it improves copying and scanning. Never use a decorative font as the
@@ -147,7 +170,7 @@ backup          storage box / folder
 
 ## Motion and interaction
 
-Use Flutter animation primitives for short, purposeful feedback:
+Use Godot tween/animation primitives for short, purposeful feedback:
 
 - micro-interaction: 120–180 ms;
 - page transition: 220–300 ms;
@@ -155,8 +178,8 @@ Use Flutter animation primitives for short, purposeful feedback:
 
 Motion may suggest paper unfolding, a button settling, a sticker wobbling, or
 two pieces joining. Keep animations subtle, interruptible, and non-blocking.
-Honor `MediaQuery.disableAnimations` and provide an equivalent static state.
-Do not use motion as the only way to communicate success, failure, or progress.
+Provide an equivalent static state when animations are reduced. Do not use
+motion as the only way to communicate success, failure, or progress.
 
 ## Onboarding and private data
 
@@ -168,8 +191,7 @@ backups are sensitive in different ways:
 - keep technical values selectable and easy to copy;
 - show clear loading, unreachable-server, incompatible-version, invalid-input,
   expired-invitation, and success states;
-- store authentication tokens only in platform secure storage when that flow is
-  implemented;
+- store authentication tokens only in platform secure storage;
 - do not enable production cleartext HTTP merely to simplify local development.
 
 ## Accessibility and localization
@@ -179,22 +201,24 @@ backups are sensitive in different ways:
 - Do not encode meaning with color alone; pair color with text, iconography, or
   shape.
 - Keep body text readable at large accessibility text scales.
-- Route all user-facing Flutter copy, validation feedback, semantics, and
-  tooltips through the localization resources. Provide English and Simplified
-  Chinese translations. Chinese sentence endings must not use terminal Chinese
-  punctuation such as `。`, `！`, or `？`; keep UI copy concise and natural.
-- Route user-facing strings through the localization layer when one is added;
-  do not hard-code text into painters or image assets.
+- Route all user-facing Godot copy, validation feedback, accessibility names,
+  and tooltips through `client/ui/en.json` and `client/ui/zh.json`. Chinese
+  sentence endings must not use terminal Chinese punctuation such as `。`,
+  `！`, or `？`; keep UI copy concise and natural.
+- Never hard-code user-facing text into painters, image assets, or 3D models.
 
 ## Review checklist
 
-For a visual Flutter change, reviewers should check:
+For a visual Godot change, reviewers should check:
 
 - [ ] The screen uses shared Pawmate components and design tokens.
-- [ ] Hand-drawn geometry is stable across rebuilds.
+- [ ] Hand-drawn geometry is stable across rebuilds and fixed-seed redraws.
 - [ ] Decorative elements do not reduce readability or touch targets.
 - [ ] Loading, empty, error, and success states are designed.
-- [ ] Text remains readable with larger accessibility sizes.
+- [ ] Text remains readable with larger accessibility sizes and the Android
+      soft keyboard.
 - [ ] Icons and controls have semantic labels.
+- [ ] `tools/client format`, `tools/client lint`, `tools/client test` and
+      `tools/client integration` pass.
 - [ ] Before/after screenshots or a short recording are included for meaningful
       visual changes.

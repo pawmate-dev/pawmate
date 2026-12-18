@@ -4,7 +4,7 @@
 
 ## Scope
 
-- [ ] Flutter client
+- [ ] Godot client
 - [ ] Gin server
 - [ ] API contract
 - [ ] Android or deployment configuration
@@ -19,7 +19,9 @@
 <!-- List the commands and manual checks you performed. -->
 
 ```text
-flutter test
+tools/client lint
+tools/client test
+tools/client integration
 cd server && go test ./...
 ```
 
@@ -38,15 +40,16 @@ cd server && go test ./...
 ## Privacy and security
 
 - [ ] No credentials, tokens, private messages, media, exports, or backups are included in this PR.
+- [ ] No generated PNG/GLB assets or local Blender Python scripts are committed.
 - [ ] The change preserves isolation between the two users of a private instance.
 - [ ] I considered authentication, authorization, and sensitive-data handling where applicable.
 
 ## UI evidence
 
-<!-- For visual Flutter changes, add before/after screenshots or a short recording. -->
+<!-- For visual Godot changes, add before/after screenshots or a short recording. -->
 
 ## Checklist
 
-- [ ] Code is formatted (`dart format` and/or `gofmt` as applicable).
+- [ ] GDScript is formatted (`tools/client format`) and linted (`tools/client lint`).
 - [ ] Documentation and configuration examples are up to date.
 - [ ] The change is focused and ready for review.

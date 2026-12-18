@@ -9,13 +9,16 @@ import (
 )
 
 type roomPoint struct {
-	X float64 `json:"x" binding:"gt=0,lt=10"`
-	Y float64 `json:"y" binding:"gt=0,lt=8"`
+	X float64 `json:"x" binding:"gt=-100,lt=100"`
+	Y float64 `json:"y" binding:"gt=-100,lt=100"`
+	// Facing is the normalized Y-axis yaw in radians so the partner avatar
+	// turns the same way as the remote player. Older clients omit it (0).
+	Facing float64 `json:"facing" binding:"gte=-3.15,lte=3.15"`
 }
 
 // Each instance hosts one couple. Clients publish their initial position
 // and subsequent moves. Empty polls only read the partner position.
-func roomHandler(service *pairing.Service) gin.HandlerFunc {
+func roomHandler(service *pairing.Service, digest string) gin.HandlerFunc {
 	var mu sync.Mutex
 	positions := make(map[string]roomPoint)
 	return func(c *gin.Context) {
@@ -31,6 +34,7 @@ func roomHandler(service *pairing.Service) gin.HandlerFunc {
 		}
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1024)
 		var request struct {
+			World    string     `json:"world"`
 			Position *roomPoint `json:"position"`
 		}
 		if c.ShouldBindJSON(&request) != nil {
@@ -42,15 +46,18 @@ func roomHandler(service *pairing.Service) gin.HandlerFunc {
 			partner = "invitee"
 		}
 		mu.Lock()
-		if request.Position != nil {
+		if request.Position != nil && request.World == digest {
 			positions[session.Role] = *request.Position
 		}
 		point, found := positions[partner]
 		mu.Unlock()
-		if !found {
-			c.JSON(http.StatusOK, gin.H{})
-			return
+		result := gin.H{}
+		if digest != "" {
+			result["world"] = digest
 		}
-		c.JSON(http.StatusOK, gin.H{"partner": point})
+		if found && request.World == digest {
+			result["partner"] = point
+		}
+		c.JSON(http.StatusOK, result)
 	}
 }

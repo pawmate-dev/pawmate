@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: Report unexpected behavior in the Flutter app or Gin server
+about: Report unexpected behavior in the Godot app or Gin server
 title: "bug: "
 labels: bug
 assignees: ""
@@ -12,7 +12,7 @@ Describe what happened and what you expected instead.
 
 ## Affected area
 
-- [ ] Flutter client
+- [ ] Godot client
 - [ ] Android app or emulator
 - [ ] Gin server API
 - [ ] Authentication or pairing
@@ -36,7 +36,7 @@ Describe what happened and what you expected instead.
 ## Environment
 
 - App version or commit:
-- Flutter version:
+- Godot version:
 - Go version (if server-related):
 - Device or emulator and OS version:
 - Server version and deployment method:

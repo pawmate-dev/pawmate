@@ -4,41 +4,29 @@ on:
   push:
   pull_request:
   workflow_call:
-    inputs:
-      flutter-version:
-        description: Flutter SDK version used for CI and release checks
-        type: string
-        default: '3.44.8'
 
 permissions:
   contents: read
 
 jobs:
-  flutter-checks:
-    name: Flutter checks
+  godot-checks:
+    name: Godot client checks
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ inputs.flutter-version || '3.44.8' }}
-          channel: stable
-          cache: true
+      - name: Install Nix
+        uses: cachix/install-nix-action@v31
 
-      - name: Install dependencies
-        run: flutter pub get
+      - name: Check formatting and lint
+        run: nix develop --command tools/client lint
 
-      - name: Check formatting
-        run: dart format --output=none --set-exit-if-changed .
+      - name: Run headless smoke test
+        run: nix develop --command tools/client test
 
-      - name: Analyze
-        run: flutter analyze
-
-      - name: Run tests
-        run: flutter test
+      - name: Run loopback server integration test
+        run: nix develop --command tools/client integration
 
   server-checks:
     name: Gin server checks

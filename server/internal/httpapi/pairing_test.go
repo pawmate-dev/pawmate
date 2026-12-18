@@ -72,8 +72,11 @@ func TestPairingHTTPFlow(t *testing.T) {
 	if room("", "{}").Code != http.StatusUnauthorized || room(partner.Token, `{"position":{"x":100,"y":2}}`).Code != http.StatusBadRequest {
 		t.Fatal("room accepted an invalid session or position")
 	}
-	if room(invite.InviterToken, `{"position":{"x":4,"y":2}}`).Code != http.StatusOK || room(partner.Token, "{}").Body.String() != `{"partner":{"x":4,"y":2}}` {
-		t.Fatal("partner position was not shared")
+	if room(invite.InviterToken, `{"position":{"x":4,"y":2,"facing":1.25}}`).Code != http.StatusOK || room(partner.Token, "{}").Body.String() != `{"partner":{"x":4,"y":2,"facing":1.25}}` {
+		t.Fatal("partner position and facing were not shared")
+	}
+	if room(invite.InviterToken, `{"position":{"x":4,"y":2,"facing":4}}`).Code != http.StatusBadRequest {
+		t.Fatal("room accepted an invalid facing angle")
 	}
 	unauthorized := performJSONRequest(t, router, http.MethodPost, "/api/v1/pairing/devices/login-codes", "", "")
 	if unauthorized.Code != http.StatusUnauthorized {
