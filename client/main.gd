@@ -765,14 +765,9 @@ func home(snapshot: Dictionary = {}):
 	top.add_child(ClayIconButton.new(l10n.t("settings"), settings_icon, open_settings_modal))
 	interactions = preload("res://world/interactions.gd").new()
 	room.add_child(interactions)
-	var actions := {
-		"mailbox": login,
-		"games": func(): notify(l10n.t("actionPending")),
-		"openCoupleDetails": open_details_modal,
-		"build_open": builder_panel.open
-	}
-	if not demo:
-		actions.chat = conversation
+	var actions := {"mailbox": login, "build_open": builder_panel.open}
+	for key in interactions.STANDING:
+		actions[key] = func(): notify(l10n.t("actionPending"))
 	interactions.mount(room, page_root, l10n, actions)
 	interactions.triggered.connect(remember_trigger)
 	var stick := Joystick.new()

@@ -61,6 +61,7 @@ func check():
 	assert(room == app.room and room.active)
 	tap_at(room.camera.unproject_position(room.partner.position + Vector3.UP * .9))
 	assert(app.interactions.choices.visible)
+	assert(app.interactions.actions == ["games", "kiss", "hug", "holdHands"])
 	await capture("actions")
 	var initial_scale: float = app.interactions.choices.scale.x
 	room.zoom = 3

@@ -5,6 +5,9 @@ extends Node3D
 
 signal triggered(point: Vector2)
 
+## Keep chat and profiles in the HUD. Holding hands will later enter a
+## shared walking state and must not change either actor's pose yet.
+const STANDING := ["games", "kiss", "hug", "holdHands"]
 const RADIUS := 3.25
 const HEIGHT := 2.06
 var world
@@ -62,10 +65,7 @@ func register():
 	if is_instance_valid(world.mailbox):
 		add_target(world.mailbox, ["mailbox"], 1.64, "mail")
 	if is_instance_valid(world.partner):
-		var options := ["games", "openCoupleDetails"]
-		if callbacks.has("chat"):
-			options.insert(1, "chat")
-		add_target(world.partner, options, HEIGHT, "game")
+		add_target(world.partner, STANDING, HEIGHT, "game")
 	if world.building:
 		for item in world.building.get_children():
 			if item.has_meta("furnishing"):
