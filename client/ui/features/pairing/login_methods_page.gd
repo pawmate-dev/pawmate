@@ -6,29 +6,13 @@ var app
 var page: VBoxContainer
 
 
-## Composes the Flutter LoginMethodsPage: headline, intro, 2x2 ClayActionCard grid and already-paired footer inside a 680px scroll column.
+## Put the four mailbox actions first, with account guidance below.
 func _init(owner_app):
 	app = owner_app
 	var l10n: AppLocalizations = app.l10n
 	page = VBoxContainer.new()
 	page.add_theme_constant_override("separation", 0)
 	page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var headline := Label.new()
-	headline.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	headline.text = l10n.t("homeHeadline")
-	headline.add_theme_font_override("font", PawmateTheme.font(700))
-	headline.add_theme_font_size_override("font_size", 28)
-	headline.add_theme_color_override("font_color", PawmateColors.INK)
-	page.add_child(headline)
-	_gap(page, PawmateSpace.MEDIUM)
-	var intro := Label.new()
-	intro.text = l10n.t("homeIntro")
-	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	intro.add_theme_font_size_override("font_size", 14)
-	intro.add_theme_color_override("font_color", PawmateColors.INK)
-	intro.add_theme_constant_override("line_spacing", 2)
-	page.add_child(intro)
-	_gap(page, PawmateSpace.LARGE)
 	page.add_child(
 		_row(
 			[

@@ -58,6 +58,9 @@ func _init(
 	column.add_child(body)
 	_hit_ignore(column)
 	hit = Button.new()
+	# Let ScrollContainer claim a vertical drag and cancel the pending tap.
+	mouse_filter = Control.MOUSE_FILTER_PASS
+	hit.mouse_filter = Control.MOUSE_FILTER_PASS
 	hit.flat = true
 	hit.focus_mode = Control.FOCUS_ALL
 	hit.accessibility_name = label
