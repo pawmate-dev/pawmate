@@ -51,3 +51,16 @@ func TestPlanRevisionAndRestart(t *testing.T) {
 		t.Fatal("resent unchanged plan")
 	}
 }
+
+func TestOutdoorSections(t *testing.T) {
+	p := Plan{Cells: map[string]string{"0,0,f": "floor", "fence5": "off", "road4": "off", "dock": "2"}}
+	if !p.Valid() {
+		t.Fatal("valid outdoor plan rejected")
+	}
+	for key, value := range map[string]string{"dock": "-1", "road5": "off", "fence6": "off", "road0": "unknown", "dock0": "off"} {
+		bad := Plan{Cells: map[string]string{"0,0,f": "floor", key: value}}
+		if bad.Valid() {
+			t.Fatalf("accepted %v", bad.Cells)
+		}
+	}
+}
