@@ -9,7 +9,11 @@ extends Node
 # Emitted when the server reports a different world digest than the client
 # requested; main.gd handles the actual download in the UI layer.
 signal layout_requested(digest: String)
+signal plan_changed
+signal plan_conflict
+signal plan_pending
 signal changed
+const Plan = preload("res://world/plan.gd")
 signal connection
 const API = preload("res://core/api.gd")
 # Collaborators and data snapshot. Keys in `data`: role, server, token,
@@ -227,12 +231,13 @@ func room_tick():
 	room_busy = true
 	var pos: Array = data.me
 	var facing := float(data.get("me_facing", 0.0))
-	var payload := {"world": data.get("world", "")}
+	var snapshot := data
+	var payload := {"world": data.get("world", ""), "revision": data.get("revision", 0)}
 	var current_state := [pos[0], pos[1], facing]
 	if published != current_state:
 		payload.position = {"x": pos[0], "y": pos[1], "facing": facing}
 	var result = await api.request("room", payload)
-	if result is Dictionary:
+	if result is Dictionary and is_same(snapshot, data):
 		if result.get("world", "") != payload.world:
 			layout_requested.emit(result.get("world", ""))
 		else:
@@ -248,4 +253,108 @@ func room_tick():
 				data.partner_facing = partner_facing
 				partner_changed = true
 				schedule_save()
+		if result.has("plan"):
+			receive_plan(result.plan)
+		elif data.get("pending_plan", false) and not data.has("conflict"):
+			await publish_plan()
 	room_busy = false
+
+
+## Commit locally first, including when the network is unavailable. The next
+## room poll checks for intervening writes before attempting publication.
+func stage_plan(value: Dictionary, base: int):
+	data.plan = value.duplicate()
+	data.pending_plan = true
+	data.revision = base
+	save()
+	plan_pending.emit()
+
+
+## A lost PUT response is harmless if the acknowledged plan matches ours.
+## Preserve divergent versions until the user explicitly resolves them.
+func receive_plan(remote):
+	if (
+		not remote is Dictionary
+		or not remote.get("cells") is Dictionary
+		or not Plan.valid(remote.cells)
+	):
+		return
+	if (
+		not (remote.get("revision") is float or remote.get("revision") is int)
+		or remote.revision <= data.get("revision", 0)
+	):
+		return
+	if data.get("pending_plan", false) and data.plan != remote.cells:
+		if data.get("conflict") != remote:
+			data.conflict = remote
+			save()
+			plan_conflict.emit()
+		return
+	data.plan = remote.cells
+	data.revision = int(remote.revision)
+	data.erase("pending_plan")
+	data.erase("conflict")
+	save()
+	plan_changed.emit()
+
+
+## Resolve against the newest received revision. Another intervening edit
+## still requires an explicit decision.
+func resolve_plan(keep_local: bool):
+	var remote: Dictionary = data.conflict
+	data.erase("conflict")
+	if keep_local:
+		stage_plan(data.plan, int(remote.revision))
+	else:
+		data.erase("pending_plan")
+		receive_plan(remote)
+
+
+## One outstanding write per session. Further local edits made in flight
+## remain queued against the acknowledged revision.
+func publish_plan():
+	var snapshot := data
+	var cells: Dictionary = data.plan
+	var revision := int(data.get("revision", 0))
+	var response = await api.request(
+		"room/plan", {"cells": cells, "revision": revision}, HTTPClient.METHOD_PUT
+	)
+	if (
+		is_same(snapshot, data)
+		and response is Dictionary
+		and response.get("revision") == revision + 1
+	):
+		data.revision = revision + 1
+		if data.plan == cells:
+			data.erase("pending_plan")
+		save()
+
+
+## Reuse the authenticated transport and its size limit. The world layer
+## verifies the GLB and digest before the bytes enter the encrypted cache.
+func download_world():
+	return await api.request("room/model", null, -1, "application/json", true)
+
+
+## Fetch only uncached hashes after manifest validation. Failed transfers
+## leave the last complete offline manifest intact. A locked vault still
+## permits an in-memory preview for the lifetime of the scene.
+func download_parts(index: Dictionary) -> Dictionary:
+	var result := {}
+	var snapshot := data
+	var total := 0
+	for sha in index.values():
+		if result.has(sha):
+			continue
+		var path: String = "user://model-" + sha + ".paw"
+		var raw = vault.read(path)
+		if not raw is PackedByteArray or API.digest(raw) != sha:
+			raw = await api.request("room/model/" + sha, null, -1, "application/json", true)
+			if not is_same(snapshot, data) or not raw is PackedByteArray or API.digest(raw) != sha:
+				return {}
+			vault.write(raw, path)
+		total += raw.size()
+		if total > 33554432:
+			return {}
+		result[sha] = raw
+	return result

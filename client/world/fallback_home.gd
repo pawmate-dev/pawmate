@@ -1,52 +1,205 @@
-## Minimal built-in room used when the Blender-generated `home.glb` is absent
-## (for example in a fresh checkout or headless CI). It keeps the same node
-## contract as the real asset: Foundation, Inviter, Invitee and optional COL_*.
+## Procedural island and modular furnishings. Optional GLB packs supply named
+## replacements in metres, with origins at the floor centre or picture centre.
 class_name FallbackHome
 extends RefCounted
+const Paint = preload("res://world/sculpt.gd")
+const Plan = preload("res://world/plan.gd")
+const WOOD = Color("#aa6446")
+const CREAM = Color("#fff2d6")
+const GREEN = Color("#589955")
+const ROSE = Color("#f78a78")
 
 
-static func _material(color: Color) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = 0.9
-	return material
+## Clone only known parts. A pack never determines room collision or layout.
+static func part(pack: Node3D, id: String) -> Node3D:
+	if pack:
+		var mesh := pack.find_child(id, true, false) as Node3D
+		if mesh:
+			var copy := mesh.duplicate() as Node3D
+			copy.position = Vector3.ZERO
+			return copy
+	return null
 
 
-static func _character(root: Node3D, node_name: String, at: Vector3, tint: Color):
-	var body := Node3D.new()
-	body.name = node_name
-	body.position = at
+## Two original woodland companions share a foot-level pivot for walking.
+static func character(root: Node3D, id: String, p: Vector3, tint: Color, pack: Node3D):
+	var body := part(pack, id)
+	if not body:
+		body = Node3D.new()
+		var ink := Paint.new()
+		var fur := Color("#995434") if id == "Inviter" else Color("#45435a")
+		for side in [-1, 1]:
+			ink.oval(Vector3(side * .15, .16, 0), Vector3(.117, .185, .14), fur)
+			ink.oval(Vector3(side * .31, .55, 0), Vector3(.108, .17, .12), CREAM)
+			ink.oval(Vector3(side * .295, 1.49, 0), Vector3(.15, .224, .13), fur)
+			ink.oval(Vector3(side * .145, 1.15, .402), Vector3(.041, .068, .036), Color("#352033"))
+		ink.oval(Vector3(0, .56, 0), Vector3(.33, .39, .31), tint)
+		ink.oval(Vector3(0, 1.17, 0), Vector3(.49, .465, .44), fur, 12)
+		ink.oval(Vector3(0, 1.1, .164), Vector3(.388, .333, .26), CREAM, 12)
+		ink.oval(Vector3(0, 1.05, .43), Vector3(.052, .036, .036), fur)
+		ink.bake(body)
+	body.name = id
+	body.position = p
 	root.add_child(body)
-	var mesh := MeshInstance3D.new()
-	var capsule := CapsuleMesh.new()
-	capsule.radius = 0.2
-	capsule.height = 0.8
-	mesh.mesh = capsule
-	mesh.position.y = 0.4
-	mesh.material_override = _material(tint)
-	body.add_child(mesh)
-	return body
 
 
-static func build() -> Node3D:
+static func build(pack: Node3D = null) -> Node3D:
 	var root := Node3D.new()
-	root.name = "FallbackHome"
-	var foundation := MeshInstance3D.new()
-	foundation.name = "Foundation"
-	var floor_mesh := BoxMesh.new()
-	floor_mesh.size = Vector3(5.2, 0.2, 5.2)
-	foundation.mesh = floor_mesh
-	foundation.position = Vector3(0, -0.1, 0)
-	foundation.material_override = _material(Color("#f0d8b0"))
-	root.add_child(foundation)
-	var wall := MeshInstance3D.new()
-	wall.name = "COL_WallBack"
-	var wall_mesh := BoxMesh.new()
-	wall_mesh.size = Vector3(5.0, 1.6, 0.16)
-	wall.mesh = wall_mesh
-	wall.position = Vector3(0, 0.8, -2.4)
-	wall.material_override = _material(Color("#fff8e7"))
-	root.add_child(wall)
-	_character(root, "Inviter", Vector3(-0.8, 0, -0.3), Color("#e98b8b"))
-	_character(root, "Invitee", Vector3(0.8, 0, -0.3), Color("#9dc6d8"))
+	root.name = "Island"
+	root.set_meta("island", true)
+	preload("res://world/island.gd").new().build(root, pack)
+	character(root, "Inviter", Vector3(.55, 0, 2.85), ROSE, pack)
+	character(root, "Invitee", Vector3(1.7, 0, 2.85), Color("#6cbfc6"), pack)
+	return root
+
+
+## Furniture footprints stay fixed when a downloaded kit overrides the mesh.
+static func furniture(root: Node3D, id: String, p: Vector3, turn: int, pack: Node3D):
+	var obj := part(pack, id)
+	if not obj:
+		obj = Node3D.new()
+		var ink := Paint.new()
+		match id:
+			"bed":
+				ink.box(Vector3(0, .26, 0), Vector3(1.46, .52, 1.78), WOOD)
+				ink.box(Vector3(0, .59, 0), Vector3(1.45, .22, 1.77), CREAM)
+				ink.box(Vector3(0, .69, .29), Vector3(1.48, .2, 1.22), Color("#ffb53f"))
+				ink.oval(Vector3(0, .75, -.59), Vector3(.59, .17, .29), Color.WHITE)
+			"sofa":
+				ink.box(Vector3(0, .36, 0), Vector3(1.76, .56, .91), ROSE)
+				ink.box(Vector3(0, .81, -.37), Vector3(1.76, .74, .28), ROSE)
+				for s in [-1, 1]:
+					ink.box(Vector3(.78 * s, .64, 0), Vector3(.22, .47, 1), ROSE)
+					ink.oval(Vector3(.39 * s, .78, -.13), Vector3(.29, .23, .14), CREAM)
+			"table":
+				ink.box(Vector3(0, .7, 0), Vector3(1.42, .16, 1.1), Color("#df9252"))
+				for x in [-.55, .55]:
+					for z in [-.4, .4]:
+						ink.box(Vector3(x, .32, z), Vector3(.13, .65, .13), WOOD)
+				ink.box(Vector3(.25, .81, 0), Vector3(.5, .07, .34), Color("#7abfb0"))
+			"pot":
+				ink.oval(Vector3(0, .31, 0), Vector3(.38, .42, .38), WOOD)
+				for i in 5:
+					ink.oval(
+						Vector3(.24 * cos(i * 1.26), .86, .24 * sin(i * 1.26)),
+						Vector3(.24, .47, .24),
+						GREEN.lightened(i * .055)
+					)
+			"art":
+				ink.box(Vector3.ZERO, Vector3(1.18, .91, .08), WOOD)
+				ink.box(Vector3(0, 0, .05), Vector3(1, .74, .04), CREAM)
+				ink.oval(Vector3(.15, .09, .08), Vector3(.22, .22, .035), ROSE)
+				ink.oval(Vector3(-.15, -.18, .085), Vector3(.44, .17, .04), GREEN)
+		ink.bake(obj)
+	obj.rotation.y += turn * PI / 2
+	obj.position = p
+	root.add_child(obj)
+	if id != "art":
+		var size: Vector3 = {
+			"bed": Vector3(1.46, .9, 1.78),
+			"sofa": Vector3(1.76, 1, .96),
+			"pot": Vector3(.75, 1, .75),
+			"table": Vector3(1.42, .8, 1.1)
+		}[id]
+		Paint.block(
+			root, p + Vector3.UP * .5, size if turn % 2 == 0 else Vector3(size.z, size.y, size.x)
+		)
+
+
+## Each edge owns one blocker except doors, where two jambs leave a 1.36 m
+## passage. Shrinking the visual group never changes physics.
+static func wall(root: Node3D, p: Vector3, vertical: bool, kind: String, pack: Node3D):
+	var node := Node3D.new()
+	root.add_child(node)
+	node.position = p
+	node.rotation.y = PI / 2 if vertical else 0
+	node.add_to_group("cutaway")
+	var ink := Paint.new()
+	if kind == "wall" or kind in ["art", "back"]:
+		ink.box(Vector3.UP * 1.1, Vector3(2, 2.2, .14), CREAM)
+		if kind != "wall":
+			furniture(
+				node,
+				"art",
+				Vector3(0, 1.27, .096 if kind == "art" else -.096),
+				0 if kind == "art" else 2,
+				pack
+			)
+	else:
+		for side in [-1, 1]:
+			ink.box(Vector3(side * .84, 1.1, 0), Vector3(.32, 2.2, .16), CREAM)
+			ink.box(Vector3(side * .69, .98, 0), Vector3(.09, 1.96, .2), WOOD)
+			if kind == "door":
+				Paint.block(
+					root,
+					p + node.basis.x * side * .84 + Vector3.UP,
+					Vector3(.18, 2, .33) if vertical else Vector3(.33, 2, .18)
+				)
+
+		if kind == "window":
+			ink.box(Vector3.UP * .39, Vector3(1.39, .78, .14), CREAM)
+			ink.box(Vector3.UP * .8, Vector3(1.52, .1, .31), WOOD)
+			ink.box(Vector3.UP * 1.48, Vector3(.07, 1.36, .1), WOOD)
+			ink.box(Vector3.UP * 1.55, Vector3(1.4, .063, .1), WOOD)
+			ink.box(Vector3.UP * 2.07, Vector3(1.46, .16, .19), WOOD)
+	# Preserve readable openings even from directly overhead.
+	if kind == "door":
+		for side in [-1, 1]:
+			ink.box(Vector3(.84 * side, 2.22, 0), Vector3(.34, .09, .24), WOOD)
+	elif kind == "window":
+		ink.box(Vector3.UP * 2.22, Vector3(2, .09, .26), WOOD)
+		for side in [-1, 1]:
+			ink.box(Vector3(.36 * side, 2.29, 0), Vector3(.62, .08, .2), Color("#81bccf"))
+	else:
+		ink.box(Vector3.UP * 2.22, Vector3(2, .09, .2), Color("#b76941"))
+		if kind in ["art", "back"]:
+			ink.box(Vector3(0, 2.3, .18 if kind == "art" else -.18), Vector3(1, .08, .21), ROSE)
+	ink.bake(node)
+	# Cutaways scale the visible group only. Share meshes with an unscaled
+	# shadow-only sibling, including frames and wall-mounted decorations.
+	var caster := Node3D.new()
+	root.add_child(caster)
+	caster.transform = node.transform
+	caster.add_to_group("wall_shadow")
+	for obj in node.find_children("*", "MeshInstance3D", true, false):
+		var shadow := MeshInstance3D.new()
+		shadow.mesh = obj.mesh
+		var current: Node3D = obj
+		while current != node:
+			shadow.transform = current.transform * shadow.transform
+			current = current.get_parent()
+		obj.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		caster.add_child(shadow)
+	if kind != "door":
+		Paint.block(root, p + Vector3.UP, Vector3(.16, 2, 2) if vertical else Vector3(2, 2, .16))
+
+
+## Rebuild the small editable portion only. Island and avatars stay mounted.
+static func house(plan: Dictionary, pack: Node3D, editing: bool) -> Node3D:
+	var root := Node3D.new()
+	var ink := Paint.new()
+	if editing:
+		for i in range(-3, 4):
+			ink.box(Vector3(i * 2, .021, 0), Vector3(.042, .02, 12), WOOD)
+			ink.box(Vector3(0, .021, i * 2), Vector3(12, .02, .042), WOOD)
+	for id in plan:
+		var fields: PackedStringArray = id.split(",")
+		var p := Vector3(int(fields[0]) * 2, 0, int(fields[1]) * 2)
+		var kind: String = plan[id]
+		if fields[2] == "f":
+			p += Vector3(1, 0, 1)
+			for i in 5:
+				ink.box(
+					p + Vector3(0, -.08, (i - 2) * .4),
+					Vector3(1.985, .16, .388),
+					Color("#f7c483").lightened(.06 * (i % 3))
+				)
+			if kind != "floor":
+				furniture(root, kind.left(-1), p, int(kind.right(1)), pack)
+		else:
+			var vertical := fields[2] == "v"
+			wall(root, p + (Vector3.BACK if vertical else Vector3.RIGHT), vertical, kind, pack)
+	ink.bake(root)
+	preload("res://world/roof.gd").build(root, plan)
 	return root

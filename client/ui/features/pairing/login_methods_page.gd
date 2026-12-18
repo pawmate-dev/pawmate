@@ -27,6 +27,9 @@ func _init(owner_app):
 	intro.add_theme_color_override("font_color", PawmateColors.INK)
 	intro.add_theme_constant_override("line_spacing", 2)
 	page.add_child(intro)
+	if OS.is_debug_build():
+		_gap(page, PawmateSpace.LARGE)
+		page.add_child(offline_button(app))
 	_gap(page, PawmateSpace.PAGE)
 	page.add_child(
 		_row(
@@ -117,3 +120,12 @@ static func _gap(parent: Node, height: float):
 	var node := Control.new()
 	node.custom_minimum_size.y = height
 	parent.add_child(node)
+
+
+## Debug builds can enter the temporary island from either unpaired start page.
+static func offline_button(owner_app) -> HanddrawnButton:
+	var label: String = owner_app.l10n.t("enterOfflineWorld")
+	var button := HanddrawnButton.new(label, owner_app.preview, false)
+	button.name = "OfflineWorld"
+	button.tooltip_text = label
+	return button

@@ -24,6 +24,12 @@ func TestGodotClient(t *testing.T) {
 	if os.Getenv("PAWMATE_TEST_GODOT") != "1" {
 		t.Skip("run tools/client integration")
 	}
+	for _, kind := range []string{"legacy", "catalog"} {
+		t.Run(kind, func(t *testing.T) { runGodotSession(t, kind) })
+	}
+}
+
+func runGodotSession(t *testing.T, kind string) {
 	service, err := pairing.OpenService(":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -33,9 +39,12 @@ func TestGodotClient(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	worldPath := filepath.Join(t.TempDir(), "fixture-world.glb")
+	worldPath := filepath.Join(t.TempDir(), "pot.glb")
 	if err := os.WriteFile(worldPath, minimalWorldGLB(t), 0o600); err != nil {
 		t.Fatal(err)
+	}
+	if kind == "catalog" {
+		worldPath = filepath.Dir(worldPath)
 	}
 	cfg := config.Config{WorldPath: worldPath}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))

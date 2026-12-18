@@ -24,6 +24,43 @@ crayon accents, stickers, and stable organic geometry. Do not make the UI look
 random or unfinished. Decoration must support navigation and emotional tone,
 never obscure content or actions.
 
+## Island art direction
+
+The island is a hand-sculpted clay diorama viewed through a portrait
+orthographic camera. Pair the dimensional world with the hand-drawn paper
+controls described above. Keep silhouettes readable at walking distance
+and at the widest island view.
+
+- Use smooth normals, rounded edges, matte surfaces and soft warm bounce
+  light. Reserve crisp seams for construction details such as floorboards,
+  roof tiles and window frames. Avoid glossy plastic and visible triangle
+  facets on characters and plants.
+- Keep daylight colors light and slightly desaturated for phone displays.
+  Use meadow grass `#b0bd72`, sage `#80a575`, teal pine `#599486`, honey
+  maple `#ebbb58`, ochre paths `#ce9360` and terracotta tiles `#cb7059`.
+  Keep darker accents for hair, eyes and small details. Preserve the paper
+  UI palette independently of world lighting.
+- Give each companion a large rounded head, simple expressive eyes, short
+  limbs and one recognizable accessory. Animate the head, shoulders and
+  hips from actual travel. Use a soft contact shadow anchored to the feet.
+- Sculpt each tree crown as a single flowing, asymmetric surface. Vary
+  silhouette, proportions and orientation with a stable per-tree seed.
+  Keep variation separate from terrain placement and physics. Both devices
+  must see the same grove even after a model replacement. Keep seasonal
+  color changes separate from shape variation.
+- Derive roofs from the editable footprint. Show the complete house outside
+  and reveal the player inside. Lower only foreground visuals. Keep wall
+  shadows at full height and collision shapes fixed across the threshold,
+  camera rotation and editing. Manual framing takes priority over follow
+  until walking resumes. Check near and far zoom for camera stepping.
+- Maintain the Blender source in `assets/clay.py` and generate the GLBs and
+  archive with `tools/client assets`. Keep generated binaries under `build/`.
+  Debug Android exports bundle the archive for offline previews. Self-hosted
+  servers can point `PAWMATE_WORLD` at the generated `build/clay/` directory.
+  Preserve the slot names, metre scale, pivots and the linear vertex colors.
+  Batch repeated scenery with MultiMesh and verify front-door views from
+  both sides along with a wide shot of the island.
+
 ## Design tokens
 
 Centralize these values in the Godot design system (`client/ui/journal.gd`,
@@ -73,7 +110,8 @@ client/
   tests/             headless smoke and loopback integration drivers
 tools/
   client             development/export/format/test command wrapper
-  home.py            local Blender generator for the default home.glb
+assets/
+  clay.py            Blender source for replaceable island models
 ```
 
 - Keep networking, credentials, message delivery, and session state in

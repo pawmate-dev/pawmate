@@ -3,11 +3,13 @@ package httpapi
 import (
 	"crypto/sha256"
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
 
 	"github.com/gin-gonic/gin"
 	"pawmate/server/internal/pairing"
@@ -17,12 +19,53 @@ import (
 type worldAsset struct {
 	data   []byte
 	digest string
+	parts  map[string][]byte
 }
 
 func loadWorld(path string, logger *slog.Logger) worldAsset {
 	if path == "" {
 		return worldAsset{}
 	}
+	if info, err := os.Stat(path); err == nil && info.IsDir() {
+		return loadKit(path, logger)
+	}
+	return loadModel(path, logger)
+}
+
+// File names define stable slots. Build the manifest from actual file contents,
+// so editing a GLB and restarting never requires hand-editing hashes.
+func loadKit(dir string, logger *slog.Logger) worldAsset {
+	index := map[string]string{}
+	parts := map[string][]byte{}
+	total := 0
+	for _, slot := range []string{"Inviter", "Invitee", "oak", "maple", "pine", "stone", "daisy", "marigold", "aster", "poppy", "pot", "sofa", "bed", "art", "table"} {
+		path := filepath.Join(dir, slot+".glb")
+		info, err := os.Lstat(path)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil || !info.Mode().IsRegular() {
+			logger.Error("invalid kit file")
+			return worldAsset{}
+		}
+		model := loadModel(path, logger)
+		total += len(model.data)
+		if model.digest == "" || total > 32<<20 {
+			logger.Error("invalid or oversized model kit")
+			return worldAsset{}
+		}
+		index[slot] = model.digest
+		parts[model.digest] = model.data
+	}
+	if len(index) == 0 {
+		logger.Error("empty model kit")
+		return worldAsset{}
+	}
+	data, _ := json.Marshal(index)
+	return worldAsset{data: data, digest: fmt.Sprintf("%x", sha256.Sum256(data)), parts: parts}
+}
+
+func loadModel(path string, logger *slog.Logger) worldAsset {
 	file, err := os.Open(path)
 	if err != nil {
 		logger.Error("cannot open configured world")
@@ -35,7 +78,7 @@ func loadWorld(path string, logger *slog.Logger) worldAsset {
 		logger.Error("invalid or oversized GLB world")
 		return worldAsset{}
 	}
-	return worldAsset{data, fmt.Sprintf("%x", sha256.Sum256(data))}
+	return worldAsset{data: data, digest: fmt.Sprintf("%x", sha256.Sum256(data))}
 }
 
 func (asset worldAsset) serve(service *pairing.Service) gin.HandlerFunc {
@@ -52,6 +95,19 @@ func (asset worldAsset) serve(service *pairing.Service) gin.HandlerFunc {
 		}
 		if asset.digest == "" {
 			c.Status(http.StatusNotFound)
+			return
+		}
+		if digest := c.Param("digest"); digest != "" {
+			part, found := asset.parts[digest]
+			if !found {
+				c.Status(http.StatusNotFound)
+				return
+			}
+			c.Data(http.StatusOK, "model/gltf-binary", part)
+			return
+		}
+		if asset.parts != nil {
+			c.Data(http.StatusOK, "application/json", asset.data)
 			return
 		}
 		c.Data(http.StatusOK, "model/gltf-binary", asset.data)

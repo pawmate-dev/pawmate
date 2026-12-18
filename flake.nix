@@ -15,6 +15,7 @@
     in
     {
       packages = nixpkgs.lib.genAttrs systems (system: {
+        blender = nixpkgs.legacyPackages.${system}.blender;
         templates = nixpkgs.legacyPackages.${system}.godot_4_7-export-templates-bin;
       });
       devShells = nixpkgs.lib.genAttrs systems (

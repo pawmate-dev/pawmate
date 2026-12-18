@@ -46,6 +46,7 @@ var modal_margin: MarginContainer
 var keyboard_inset := 0
 var last_notice := ""
 var play_button: HanddrawnButton
+var builder_panel
 var show_recovery_note := false
 
 
@@ -71,7 +72,10 @@ func _ready():
 	state.connection.connect(refresh)
 	state.changed.connect(refresh)
 	state.layout_requested.connect(fetch_layout)
-	if "--demo" in OS.get_cmdline_user_args():
+	state.plan_changed.connect(apply_shared_plan)
+	state.plan_pending.connect(func(): notify(l10n.t("build_pending")))
+	state.plan_conflict.connect(func(): notify(l10n.t("build_conflict")))
+	if OS.is_debug_build() and "--demo" in OS.get_cmdline_user_args():
 		preview()
 		return
 	state.restore()
@@ -145,8 +149,8 @@ func _notification(what):
 		if room:
 			room.release()
 	elif what == NOTIFICATION_APPLICATION_RESUMED:
-		state.active = true
-		if is_inside_tree():
+		state.active = not demo
+		if state.active and is_inside_tree():
 			state.sync()
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
 		state.save()
@@ -167,6 +171,8 @@ func back():
 		close_dialog()
 	elif is_instance_valid(modal):
 		close_modal()
+	elif mode == "room" and room and room.editing:
+		builder_panel.finish(false)
 	elif mode == "room":
 		if demo:
 			login()
@@ -186,14 +192,10 @@ func back():
 		login()
 
 
-## Loads the Blender-generated home when present, otherwise a minimal
-## procedural fallback with the same Foundation/Inviter/Invitee contract.
+## Build a playable island even before the first authenticated download.
 func default_home_scene() -> Node3D:
-	if ResourceLoader.exists("res://world/home.glb"):
-		var packed = load("res://world/home.glb")
-		if packed is PackedScene:
-			return packed.instantiate()
-	return FallbackHome.build()
+	var kit := Assets.bundled()
+	return kit if kit else FallbackHome.build()
 
 
 ## Handles Android keyboard insets, snackbar expiry and periodic room ticks/partner interpolation.
@@ -226,7 +228,7 @@ func _process(delta):
 		state.partner_changed = false
 		var partner_value: Array = state.data.get("partner", [])
 		if partner_value.size() == 2:
-			room.partner_target = Vector3(partner_value[0], 0, partner_value[1])
+			room.partner_target = room.safe_point(Vector3(partner_value[0], 0, partner_value[1]))
 			room.partner_facing_target = float(state.data.get("partner_facing", PI / 4.0))
 
 
@@ -238,6 +240,7 @@ func _clear_root():
 		page_root.remove_child(child)
 		child.queue_free()
 	if room:
+		room.process_mode = Node.PROCESS_MODE_DISABLED
 		room.queue_free()
 		room = null
 	page = null
@@ -270,6 +273,8 @@ func _push_page(builder: Callable, next_mode: String):
 
 ## Mounts the Flutter LoginMethodsPage and clears the navigation stack.
 func login():
+	if demo:
+		state.active = true
 	demo = false
 	page_stack.clear()
 	_mount_page(func(): return LoginMethodsPage.new(self), "login")
@@ -670,6 +675,8 @@ func refresh():
 
 ## Enters the offline demo room without touching stored credentials or the network.
 func preview():
+	# Suspend session polling even when an invitation is waiting for a partner.
+	state.active = false
 	demo = true
 	home()
 
@@ -683,12 +690,13 @@ func home():
 	add_child(room)
 	var data: Dictionary = {} if demo else state.data
 	var custom = state.vault.read("user://home.paw") if str(data.get("world", "")) != "" else null
-	var scene = Assets.decode(custom, str(data.world)) if custom is PackedByteArray else null
+	var scene = (
+		Assets.cached(custom, str(data.world), state.vault) if custom is PackedByteArray else null
+	)
 	if not scene or not room.install(scene, str(data.get("role", "inviter")), data):
 		if str(data.get("world", "")) != "":
 			data.erase("world")
-			data.erase("me")
-			data.erase("partner")
+
 		room.install(default_home_scene(), str(data.get("role", "inviter")), data)
 	var hud := VBoxContainer.new()
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -735,8 +743,7 @@ func home():
 				state.data.me_facing = facing
 				state.schedule_save()
 		)
-		if not data.has("me"):
-			data.me = [room.player.position.x, room.player.position.z]
+		data.me = [room.player.position.x, room.player.position.z]
 		if not data.has("me_facing"):
 			data.me_facing = wrapf(room.player.rotation.y, -PI, PI)
 		var chat_icon := NavigationDoodleIcon.new("chat", false, false, 40.0)
@@ -757,6 +764,17 @@ func home():
 		badge_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		badge_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		badge.add_child(badge_label)
+	builder_panel = preload("res://ui/build_panel.gd").new()
+	page_root.add_child(builder_panel)
+	builder_panel.mount(room, hud, l10n, state, demo)
+	var edit_button := HanddrawnButton.new(l10n.t("build_open"), builder_panel.open, false)
+	edit_button.custom_minimum_size.x = 70
+	edit_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	edit_button.visible = room.building != null
+	room.installed.connect(func(): edit_button.visible = room.building != null)
+	top.add_child(edit_button)
+	if not demo and data.has("conflict"):
+		notify(l10n.t("build_conflict"))
 	var settings_icon := NavigationDoodleIcon.new("life", false, false, 40.0)
 	top.add_child(CrayonIconButton.new(l10n.t("settings"), settings_icon, open_settings_modal))
 	var flex := Control.new()
@@ -776,7 +794,7 @@ func home():
 	play_button = HanddrawnButton.new(l10n.t("playPairs"), pairs, true)
 	play_button.visible = false
 	bottom.add_child(play_button)
-	room.proximity.connect(func(near: bool): play_button.visible = near)
+	room.proximity.connect(play_button.set_visible)
 	var stick := Joystick.new()
 	stick.room = room
 	page_root.add_child(stick)
@@ -1220,22 +1238,27 @@ func close_preview():
 
 ## Downloads and verifies the server-advertised custom room GLB and swaps it into the live room.
 func fetch_layout(digest: String):
-	if loading_layout or Time.get_ticks_msec() < next_attempt or demo:
+	if loading_layout or Time.get_ticks_msec() < next_attempt or demo or not room or room.editing:
 		return
 	loading_layout = true
 	var current_room := room
-	var bytes = (
-		await state.api.request("room/model", null, -1, "application/json", true)
-		if digest
-		else null
-	)
+	var bytes = await state.download_world() if digest else null
+	var models: Dictionary = {}
+	var index: Dictionary = {}
+	if bytes is PackedByteArray and API.digest(bytes) == digest:
+		index = Assets.catalog(bytes)
+		if not index.is_empty():
+			models = await state.download_parts(index)
 	loading_layout = false
-	if not is_instance_valid(current_room) or room != current_room:
+	if not is_instance_valid(current_room) or room != current_room or room.editing:
 		return
 	var scene = default_home_scene() if digest.is_empty() else null
 	if bytes is PackedByteArray:
-		scene = Assets.decode(bytes, digest)
-	if not scene or not room.install(scene, state.data.role, {}):
+		if index.is_empty():
+			scene = Assets.decode(bytes, digest)
+		else:
+			scene = Assets.assemble(index, func(_id, sha): return models.get(sha))
+	if not scene or not room.install(scene, state.data.role, state.data):
 		notify(l10n.t("roomError"))
 		next_attempt = Time.get_ticks_msec() + 60000
 		return
@@ -1244,6 +1267,14 @@ func fetch_layout(digest: String):
 	state.data.world = digest
 	state.data.me = [room.player.position.x, room.player.position.z]
 	state.data.me_facing = wrapf(room.player.rotation.y, -PI, PI)
-	state.data.erase("partner")
 	state.published.clear()
 	state.save()
+
+
+## Rebuild only the house on a remote edit. An open editor keeps its draft.
+func apply_shared_plan():
+	if not demo and room and room.building and not room.editing:
+		room.rebuild(state.data.plan)
+		room.relocate()
+		state.data.me = [room.player.position.x, room.player.position.z]
+		state.schedule_save()

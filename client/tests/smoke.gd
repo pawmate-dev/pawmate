@@ -32,19 +32,95 @@ func check():
 	await capture("login")
 	app.form("createInvitation")
 	await capture("form")
-	app.preview()
+	app.back()
+	var offline := app.page.find_child("OfflineWorld", true, false) as Button
+	assert(
+		(
+			offline
+			and offline.visible
+			and offline.accessibility_name == app.l10n.t("enterOfflineWorld")
+		)
+	)
+	offline.pressed.emit()
+	assert(app.demo and not app.state.active and app.state.data.is_empty())
 	await capture("home")
 	var room = app.room
 	assert(room.player and room.partner)
+	if FileAccess.file_exists(
+		ProjectSettings.globalize_path("res://").path_join("../build/clay.zip").simplify_path()
+	):
+		assert(
+			room.kit and room.local_pose.joints.size() == 5 and room.remote_pose.joints.size() == 5
+		)
+		assert(room.layout.find_children("*", "MultiMeshInstance3D", true, false).size() >= 8)
+		assert(room.player.has_node("FootShadow"))
+	await check_cutaway(room)
+	app.builder_panel.open()
+	assert(not room.roof.visible)
+	await capture("build")
+	# Extending one corner should grow the exterior without covering its
+	# adjacent missing tile. Undo must return to the original roof extent.
+	var width: float = room.roof.get_aabb().size.x
+	app.builder_panel.choose("floor")
+	app.builder_panel.place(Vector3(5, 0, 3))
+	assert(room.roof.get_aabb().size.x > width and not room.roof.visible)
+	app.builder_panel.undo()
+	assert(is_equal_approx(room.roof.get_aabb().size.x, width))
+	app.builder_panel.choose("pot")
+	for down in [true, false]:
+		var tap := InputEventScreenTouch.new()
+		tap.pressed = down
+		tap.position = room.camera.unproject_position(Vector3(3, 0, 3))
+		root.push_input(tap, true)
+	assert(room.plan["1,1,f"] == "pot0")
+	app.builder_panel.undo()
+	assert(room.plan["1,1,f"] == "floor")
+	app.builder_panel.finish(false)
+	room.zoom = .35
+	room.adjust_camera()
+	await capture("island")
+	# Close and wide zoom must both track small, continuous motion without
+	# waiting for the avatar to reach the old camera threshold.
+	for factor in [.35, 1., 3.5]:
+		room.zoom = factor
+		room.adjust_camera()
+		room.following = true
+		room.last_position = room.player.position
+		room.focus = room.player.position + Vector3.UP * .65 - Vector3.RIGHT * .2
+		for i in 20:
+			var before: float = room.focus.x
+			room._process(1. / 60.)
+			assert(room.focus.x > before and room.focus.x < room.player.position.x)
+		room.following = false
+	room.focus = room.center
+	room.zoom = 1
+	room.adjust_camera()
+	await physics_frame
+	assert(
+		not room.player.test_move(Transform3D(Basis.IDENTITY, Vector3(1, 0, 3)), Vector3(0, 0, 2))
+	)
+	assert(room.player.test_move(Transform3D(Basis.IDENTITY, Vector3(-1, 0, 3)), Vector3(0, 0, 2)))
 	room.touch(0, Vector2(70, 700), true)
 	room.drag(0, Vector2(120, 700))
 	var start: Vector3 = room.player.position
 	for i in 15:
 		await physics_frame
 	assert(start.distance_to(room.player.position) > .1)
+	if room.kit:
+		assert(room.local_pose.amount > .1)
+		assert(
+			(
+				(
+					room.local_pose.joints.LegL[0].rotation.x
+					* room.local_pose.joints.ArmL[0].rotation.x
+				)
+				< 0
+			)
+		)
 	room.touch(1, Vector2(230, 600), true)
 	room.drag(1, Vector2(350, 470))
 	assert(room.zoom > 1 and room.stick == -1)
+	assert(not is_equal_approx(room.yaw, PI / 6))
 	room.release()
 	app.state.start({"access_token": "", "pair_id": "preview"}, "inviter")
 	app.state.data.history = [
@@ -93,11 +169,16 @@ func check():
 	}
 	app.open_inviter_setup()
 	await capture("invite_result")
+	var waiting: Dictionary = app.state.data.duplicate(true)
+	app.page.find_child("OfflineWorld", true, false).pressed.emit()
+	assert(app.demo and app.room.player and not app.state.active)
+	app.back()
+	assert(app.mode == "login" and app.state.active and app.state.data == waiting)
 	app.login()
 	app.open_invitee_accept({"server": "https://home.example.test", "code": "ABCD1234"})
 	await capture("accept_review")
 	app.demo = false
-	app.state.api.server = "http://10.98.67.152:8080"
+	app.state.api.server = "http://127.0.0.1:1"
 	app.state.data = {
 		"role": "inviter",
 		"pair_id": "preview",
@@ -116,3 +197,38 @@ func check():
 	app.open_details_modal()
 	await capture("details_real")
 	quit()
+
+
+## Walk the front threshold in both directions. The full wall shadow meshes
+## and their world transforms must remain unchanged in either view.
+func check_cutaway(room):
+	var origin: Vector3 = room.player.position
+	assert(not room.roof.visible)
+	var shadows := {}
+	for node in room.building.get_children():
+		if node.is_in_group("wall_shadow"):
+			for mesh in node.get_children():
+				assert(mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
+				shadows[mesh] = mesh.global_transform
+	assert(shadows.size() >= room.walls.size() and not shadows.is_empty())
+	room.player.position = Vector3(1, 0, 5.35)
+	room.adjust_camera()
+	assert(room.roof.visible)
+	room.focus = Vector3(0, .6, -1)
+	room.adjust_camera()
+	assert(room.roof.visible)
+	room.focus = room.center
+	room.adjust_camera()
+	for wall in room.walls:
+		assert(is_equal_approx(wall.scale.y, 1.0))
+	await capture("exterior")
+	room.zoom = .56
+	room.adjust_camera()
+	await capture("grove")
+	room.zoom = 1
+	room.player.position = origin
+	room.adjust_camera()
+	assert(not room.roof.visible)
+	assert(room.walls.any(func(wall): return wall.scale.y < .3))
+	for mesh in shadows:
+		assert(mesh.is_visible_in_tree() and mesh.global_transform == shadows[mesh])

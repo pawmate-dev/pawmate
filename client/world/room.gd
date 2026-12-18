@@ -7,6 +7,22 @@
 # give the 2.5D dollhouse feel requested by the product.
 extends Node3D
 
+const Plan = preload("res://world/plan.gd")
+signal tapped(point: Vector3)
+signal installed
+## Only the building is rebuilt on edits. The optional downloaded kit is kept
+## hidden outside the active scene so it cannot add lights or colliders.
+var kit: Node3D
+var building: Node3D
+## View-only cutaway state, derived from the local avatar and floor plan.
+var roof: MeshInstance3D
+var walls: Array[Node3D] = []
+var editing := false
+var plan: Dictionary = {}
+var yaw := PI / 6
+var before_edit := []
+var tap_id := -1
+
 # Emitted when the two actors cross the interaction distance in either
 # direction; main.gd shows/hides the play button in response.
 signal proximity(near: bool)
@@ -34,11 +50,16 @@ var active := true
 var touches := {}
 var stick := -1
 # Joystick maths: anchor screen point, normalized drag axis and walk cycle
-# phase. `rest_height` is the model's initial bob offset.
+# phase.
 var anchor := Vector2.ZERO
 var axis := Vector2.ZERO
-var stride := 0.0
-var rest_height := 0.0
+const Companion = preload("res://world/companion.gd")
+var local_pose: Companion
+var remote_pose: Companion
+## A pinch owns the view until the player starts walking again.
+var following := false
+var camera_distance := 0.0
+var last_position := Vector3.ZERO
 
 
 ## Creates the orthographic camera, a soft directional light and the
@@ -48,13 +69,14 @@ func _ready():
 	add_child(camera)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.keep_aspect = Camera3D.KEEP_WIDTH
-	camera.rotation_degrees = Vector3(-36, 45, 0)
+	camera.rotation_degrees = Vector3(-44, 30, 0)
 	camera.current = true
 	var light := DirectionalLight3D.new()
 	light.rotation_degrees = Vector3(-56, -32, 0)
-	light.light_energy = .24
+	light.light_energy = .27
 	light.shadow_enabled = true
-	light.directional_shadow_max_distance = 60
+	light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	light.directional_shadow_max_distance = 128
 	add_child(light)
 	var sky := WorldEnvironment.new()
 	sky.environment = Environment.new()
@@ -62,7 +84,7 @@ func _ready():
 	sky.environment.background_color = Color("#fff8e7")
 	sky.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	sky.environment.ambient_light_color = Color("#fff4ec")
-	sky.environment.ambient_light_energy = .59
+	sky.environment.ambient_light_energy = .4
 	add_child(sky)
 
 
@@ -71,22 +93,40 @@ func _ready():
 ## CharacterBody3D actors with saved or default positions. Returns false
 ## (freeing the scene) if required nodes are missing.
 func install(scene: Node3D, role: String, snapshot: Dictionary) -> bool:
+	var replacement: Node3D
+	if scene.name == "PawmateKit" or scene.find_child("PawmateKit", true, false):
+		replacement = scene
+		scene = FallbackHome.build(replacement)
+	var island: bool = scene.get_meta("island", false) == true
 	var a := scene.find_child("Inviter", true, false) as Node3D
 	var b := scene.find_child("Invitee", true, false) as Node3D
 	var base := scene.find_child("Foundation", true, false) as MeshInstance3D
-	if not a or not b or not base or not base.mesh:
+	if not a or not b or (not island and (not base or not base.mesh)):
+		if replacement:
+			replacement.free()
 		scene.free()
 		return false
+	if kit:
+		kit.free()
+	kit = replacement
+	building = null
+	roof = null
+	walls.clear()
 	if layout:
 		remove_child(layout)
 		layout.queue_free()
 	layout = scene
 	add_child(scene)
-	var bounds: AABB = base.global_transform * base.get_aabb()
-	center = bounds.get_center()
-	center.y = .65
-	extent = maxf(3, (bounds.size.x + bounds.size.z) * .76)
-	for obj in scene.find_children("COL_*", "MeshInstance3D", true, false):
+	if island:
+		center = Vector3(0, .6, 0)
+		extent = 12.5
+		rebuild(snapshot.get("plan", Plan.initial()))
+	else:
+		var bounds: AABB = base.global_transform * base.get_aabb()
+		center = bounds.get_center()
+		center.y = .65
+		extent = maxf(3, (bounds.size.x + bounds.size.z) * .76)
+	for obj in [] if island else scene.find_children("COL_*", "MeshInstance3D", true, false):
 		var blocker := StaticBody3D.new()
 		var shape := CollisionShape3D.new()
 		var box := BoxShape3D.new()
@@ -106,11 +146,16 @@ func install(scene: Node3D, role: String, snapshot: Dictionary) -> bool:
 		snapshot.get("partner", []),
 		float(snapshot.get("partner_facing", PI / 4.0))
 	)
+	relocate()
 	partner_target = partner.position
 	partner_facing_target = partner.rotation.y
-	rest_height = player.get_child(0).position.y
+	local_pose = Companion.new(player)
+	remote_pose = Companion.new(partner)
+	last_position = player.position
+	following = false
 	focus = center
 	adjust_camera()
+	installed.emit()
 	return true
 
 
@@ -134,16 +179,122 @@ func actor(model: Node3D, coords: Array, facing := PI / 4.0) -> CharacterBody3D:
 	return body
 
 
+## The kit is an unattached template, so it must be released explicitly.
+func _exit_tree():
+	if kit:
+		kit.free()
+
+
+## The timber landing extends beyond the beach. Clamp at the edge while
+## allowing characters to return to the mainland through the entrance.
+func on_land(point: Vector3) -> bool:
+	return point.length() <= 14 or (absf(point.x) <= .92 and point.z >= 13.6 and point.z <= 18.64)
+
+
+## Avoid spawning inside newly placed furniture after offline or remote edits.
+func safe_point(p: Vector3) -> Vector3:
+	if not building:
+		return p
+	var blocks := building.find_children("*", "CollisionShape3D", true, false)
+	for i in 101:
+		var sample := p if i == 0 else Vector3((i - 1) % 10 - 4.5, 0, floori((i - 1) / 10.0) - 4.5)
+		var clear := on_land(sample)
+		for shape in blocks:
+			var d: Vector3 = (sample - shape.global_position).abs() - shape.shape.size * .5
+			if d.x < .36 and d.z < .36:
+				clear = false
+				break
+		if clear:
+			return sample
+	return Vector3(0, 0, 7)
+
+
+## Keep both avatars and the interpolated destination out of new blockers.
+func relocate():
+	player.position = safe_point(player.position)
+	partner.position = safe_point(partner.position)
+	partner_target = safe_point(partner_target)
+	update_cutaway()
+
+
+## Network layouts and edit snapshots share the same validation boundary.
+func rebuild(value: Dictionary):
+	plan = value if Plan.valid(value) else Plan.initial()
+	if building:
+		building.free()
+	building = FallbackHome.house(plan, kit, editing)
+	layout.add_child(building)
+	roof = building.get_node("Roof")
+	walls.clear()
+	for node in building.get_children():
+		if node.is_in_group("cutaway"):
+			walls.append(node)
+	adjust_camera()
+
+
+## Preserve the player's viewpoint while editing in a near-vertical view.
+func edit_mode(enabled: bool, value: Dictionary):
+	release()
+	editing = enabled
+	if enabled:
+		before_edit = [focus, zoom, yaw]
+		focus = Vector3(0, 0, 1)
+		following = false
+		zoom = extent / 14.0
+		yaw = 0
+	else:
+		focus = before_edit[0]
+		zoom = before_edit[1]
+		yaw = before_edit[2]
+	player.visible = not enabled
+	partner.visible = not enabled
+	rebuild(value)
+	if not enabled:
+		relocate()
+		last_position = player.position
+		moved.emit(Vector2(player.position.x, player.position.z), wrapf(player.rotation.y, -PI, PI))
+
+
+## Project gesture midpoints onto the ground instead of using a fixed yaw.
+func ground(point: Vector2) -> Vector3:
+	return Plane(Vector3.UP, 0).intersects_ray(
+		camera.project_ray_origin(point), camera.project_ray_normal(point)
+	)
+
+
+## Test the avatar's feet against the actual floor grid, including furnished
+## cells. The camera may orbit or pan across the threshold independently.
+func update_cutaway():
+	if not building or not is_instance_valid(player):
+		return
+	var p := player.position
+	var inside := plan.has(Plan.key(floori(p.x / 2), floori(p.z / 2)))
+	roof.visible = not editing and not inside
+	for node in walls:
+		var normal := node.basis.z
+		var front: bool = (node.position - p).dot(normal) * camera.basis.z.dot(normal) > .01
+		node.scale.y = .22 if editing or (inside and front) else 1.0
+
+
 ## Applies zoom and pan. The camera sits back along its forward axis so
 ## the orthographic near plane never clips the room.
 func adjust_camera():
+	camera.rotation = Vector3(deg_to_rad(-85 if editing else -44), yaw, 0)
 	camera.size = extent / zoom
-	camera.position = focus + camera.basis.z * (extent + 10)
+	update_cutaway()
+	# In orthographic mode the default 4000 m depth range loses precision
+	# on mobile. Fit the pitched ground and leave clearance for tree crowns.
+	var half_height := camera.size * .5 / get_viewport().get_visible_rect().size.aspect()
+	camera_distance = maxf(extent + 10, half_height / tan(-camera.rotation.x) + 10)
+	camera.near = 1.0
+	camera.far = camera_distance * 2
+	camera.position = focus + camera.basis.z * camera_distance
 
 
 ## Clears touch/joystick state when the room is paused by a modal or
 ## backgrounding, preventing stuck movement.
 func release():
+	tap_id = -1
 	touches.clear()
 	axis = Vector2.ZERO
 	stick = -1
@@ -153,6 +304,9 @@ func release():
 ## a second finger cancels the stick so the gesture becomes pinch/pan.
 func touch(index: int, point: Vector2, down: bool):
 	if not down:
+		if tap_id == index and point.distance_to(anchor) < 16:
+			tapped.emit(ground(point))
+		tap_id = -1
 		touches.erase(index)
 		if stick == index:
 			stick = -1
@@ -161,8 +315,12 @@ func touch(index: int, point: Vector2, down: bool):
 	touches[index] = point
 	if touches.size() == 1:
 		anchor = point
-		stick = index
+		if editing:
+			tap_id = index
+		else:
+			stick = index
 	else:
+		tap_id = -1
 		stick = -1
 		axis = Vector2.ZERO
 
@@ -174,12 +332,17 @@ func drag(index: int, point: Vector2):
 	if not touches.has(index):
 		return
 	if touches.size() == 2:
+		following = false
 		var other: Vector2 = touches.values()[1 if touches.keys()[0] == index else 0]
 		var old: Vector2 = touches[index]
-		zoom = clampf(zoom * point.distance_to(other) / maxf(1, old.distance_to(other)), .65, 3.5)
-		var shift := (old - point) * camera.size / get_viewport().get_visible_rect().size.x * .5
-		focus += Vector3(shift.x, 0, shift.y * 1.7).rotated(Vector3.UP, PI / 4)
-		focus = center + (focus - center).limit_length(extent * .45)
+		var pivot := ground((old + other) * .5)
+		var span := old.distance_to(other)
+		if span > 12 and point.distance_to(other) > 12:
+			yaw = wrapf(yaw + (old - other).angle_to(point - other), -PI, PI)
+			zoom = clampf(zoom * point.distance_to(other) / span, .35, 3.5)
+		adjust_camera()
+		focus += pivot - ground((point + other) * .5)
+		focus = center + (focus - center).limit_length(extent)
 		adjust_camera()
 	elif stick == index:
 		axis = ((point - anchor) / 47).limit_length()
@@ -205,7 +368,7 @@ func _unhandled_input(event):
 				and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]
 			):
 				zoom = clampf(
-					zoom * (1.12 if event.button_index == MOUSE_BUTTON_WHEEL_UP else .89), .65, 3.5
+					zoom * (1.12 if event.button_index == MOUSE_BUTTON_WHEEL_UP else .89), .35, 3.5
 				)
 				adjust_camera()
 		elif event is InputEventMouseMotion:
@@ -218,6 +381,8 @@ func _unhandled_input(event):
 func _physics_process(delta):
 	if not player:
 		return
+	last_position = player.position
+	var previous_partner := partner.position
 	partner.position = partner.position.move_toward(partner_target, delta * 5)
 	partner.rotation.y = lerp_angle(
 		partner.rotation.y, partner_facing_target, clampf(delta * 8.0, 0.0, 1.0)
@@ -225,22 +390,43 @@ func _physics_process(delta):
 	var input := axis
 	if input.is_zero_approx():
 		input = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
-	var walking := active and input.length() > .09
-	var visual := player.get_child(0) as Node3D
+	var walking := active and not editing and input.length() > .09
 	if walking:
-		player.velocity = Vector3(input.x, 0, input.y).rotated(Vector3.UP, PI / 4) * 3.4
+		player.velocity = Vector3(input.x, 0, input.y).rotated(Vector3.UP, yaw) * 3.4
 		player.rotation.y = lerp_angle(
 			player.rotation.y, atan2(player.velocity.x, player.velocity.z), .24
 		)
+		var previous := player.position
 		player.move_and_slide()
-		stride += delta * 11
+		if building and not on_land(player.position):
+			if previous.z > 13.6 and absf(previous.x) <= .92:
+				player.position.x = clampf(player.position.x, -.92, .92)
+				player.position.z = minf(player.position.z, 18.64)
+			else:
+				player.position = player.position.limit_length(14)
+		following = true
+		update_cutaway()
 		moved.emit(Vector2(player.position.x, player.position.z), wrapf(player.rotation.y, -PI, PI))
-		if zoom > 1.3:
-			focus = focus.lerp(player.position + Vector3.UP * .65, delta * 4)
-			adjust_camera()
-	visual.position.y = rest_height + (absf(sin(stride)) * .085 if walking else 0.0)
-	visual.rotation.z = sin(stride) * .07 if walking else 0.0
+	local_pose.step(last_position.distance_to(player.position), delta)
+	remote_pose.step(previous_partner.distance_to(partner.position), delta)
 	var close := player.position.distance_to(partner.position) < 1.85
 	if close != near:
 		near = close
 		proximity.emit(near)
+
+
+## Follow at display cadence, including the tail after input stops. Interpolate
+## between physics samples and use a frame-rate independent time constant.
+## No distance threshold toggles camera movement at wide zoom.
+func _process(delta):
+	if not player or not following or editing or not active or touches.size() > 1:
+		return
+	var target := (
+		last_position.lerp(player.position, Engine.get_physics_interpolation_fraction())
+		+ Vector3.UP * .65
+	)
+	focus = focus.lerp(target, 1.0 - exp(-6.5 * delta))
+	if focus.distance_squared_to(target) < .000001 and last_position == player.position:
+		focus = target
+		following = false
+	camera.position = focus + camera.basis.z * camera_distance

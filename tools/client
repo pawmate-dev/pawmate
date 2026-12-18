@@ -6,13 +6,21 @@ case "$target" in
   format) exec gdformat client ;;
   lint) gdformat --check client && gdlint client; exit $? ;;
 esac
-# The Blender generator script is intentionally local-only (ignored by git).
-# Fresh clones and CI use the client's procedural fallback room when home.glb
-# is absent; only regenerate when both the local script and Blender exist.
-if [[ -f tools/home.py ]] && command -v blender >/dev/null 2>&1 && [[ ! -f client/world/home.glb || tools/home.py -nt client/world/home.glb ]]; then
-  blender --background --factory-startup --python-exit-code 1 --python tools/home.py
-fi
 mkdir -p build
+# Use the system Blender only for artwork builds. Production exports never
+# include the offline preview archive, even after an earlier debug build.
+case "$target" in
+  assets|android|demo|run|test|integration)
+    if [[ "$target" == assets || ! -f build/clay.zip || assets/clay.py -nt build/clay.zip ]]; then
+      if command -v blender >/dev/null; then
+        blender -b -noaudio -t 4 --factory-startup --python-exit-code 1 -P assets/clay.py
+      elif [[ "$target" == assets || "$target" == android ]]; then
+        nix run .#blender -- -b -noaudio -t 4 --factory-startup --python-exit-code 1 -P assets/clay.py
+      fi
+    fi
+    if [[ "$target" == assets ]]; then exit 0; fi
+    ;;
+esac
 if [[ "$target" == android* || "$target" == desktop ]]; then
   export XDG_DATA_HOME="$PWD/build/godot-data"
   export XDG_CONFIG_HOME="$PWD/build/godot-config"
@@ -29,6 +37,8 @@ case "$target" in
   demo) exec godot --path client -- --demo ;;
   integration) PAWMATE_TEST_GODOT=1 go -C server test ./internal/httpapi -count=1 -run TestGodotClient -v ;;
   test)
+    export XDG_DATA_HOME="$(mktemp -d)" XDG_CONFIG_HOME="$(mktemp -d)"
+    unset DBUS_SESSION_BUS_ADDRESS
     timeout 45 godot --headless --path client --script tests/smoke.gd 2>&1 | tee build/smoke.log
     ! grep -q 'ERROR:' build/smoke.log || exit 1
     ;;
@@ -49,6 +59,10 @@ export/android/debug_keystore_user = "androiddebugkey"
 export/android/debug_keystore_pass = "android"
 SETTINGS
     mode=debug
+    if [[ "$target" == android ]]; then
+      cp build/clay.zip client/debug_clay.paw
+      trap 'rm -f client/debug_clay.paw' EXIT
+    fi
     if [[ "$target" == android-release ]]; then
       mode=release
       : "${GODOT_ANDROID_KEYSTORE_RELEASE_PATH:?Provide release signing credentials}"
@@ -56,5 +70,5 @@ SETTINGS
     godot --headless --path client "--export-$mode" Android "$PWD/build/pawmate-$mode.apk"
     ;;
   desktop) godot --headless --path client --export-release "${2:-Linux}" "$PWD/build/${3:-pawmate.x86_64}" ;;
-  *) echo "Usage: tools/client [run|demo|test|integration|android|android-release|desktop|format|lint]" >&2; exit 2 ;;
+  *) echo "Usage: tools/client [run|demo|assets|test|integration|android|android-release|desktop|format|lint]" >&2; exit 2 ;;
 esac

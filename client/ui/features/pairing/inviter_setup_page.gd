@@ -28,6 +28,9 @@ func _init(owner_app):
 	error_wrap.add_theme_constant_override("margin_top", 18)
 	column.add_child(error_wrap)
 	if has_invite:
+		if OS.is_debug_build():
+			column.add_child(LoginMethodsPage.offline_button(app))
+			_gap(column, PawmateSpace.LARGE)
 		result_card = InviteResultCard.new(app, func(): app.refresh_pairing(self))
 		column.add_child(result_card)
 	else:

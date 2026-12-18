@@ -42,3 +42,4 @@ migrate_working_dir/
 *.db
 *.sqlite
 *.sqlite3
+/client/debug_clay.paw

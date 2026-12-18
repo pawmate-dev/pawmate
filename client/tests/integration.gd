@@ -48,13 +48,40 @@ func check():
 		await session.sync()
 		assert(session.online)
 	assert(alice.data.pair_id == bob.data.pair_id)
-	var model = await alice.api.request("room/model", null, -1, "application/json", true)
+	var model = await alice.download_world()
 	var digest := API.digest(model)
-	var layout := Assets.decode(model, digest)
+	var manifest := Assets.catalog(model)
+	if not manifest.is_empty():
+		assert(manifest.has("pot"))
+		var pieces := await alice.download_parts(manifest)
+		assert(pieces.has(manifest.pot))
+		var restored := Assets.cached(model, digest, alice.vault)
+		assert(restored and restored.has_node("pot"))
+		restored.free()
+		# Poison the address to prove the second read is entirely local.
+		alice.api.server = "http://127.0.0.1:1"
+		assert(await alice.download_parts(manifest) == pieces)
+		alice.api.server = address
+		model = pieces[manifest.pot]
+	var layout := Assets.decode(model, API.digest(model))
 	var room := Room.new()
 	root.add_child(room)
 	assert(room.install(layout, "inviter", {}))
 	assert(room.player and room.partner)
+	# Read the actual authenticated fixture back from encrypted storage.
+	assert(alice.vault.write(model, "user://home.paw"))
+	var cached: PackedByteArray = alice.vault.read("user://home.paw")
+	assert(Assets.decode(cached, "wrong") == null)
+	var malformed := cached.duplicate()
+	malformed.encode_u32(20 + malformed.decode_u32(12), 0)
+	assert(Assets.decode(malformed, API.digest(malformed)) == null)
+	var kit := Assets.decode(cached, API.digest(model))
+	kit.find_child("Foundation", true, false).name = "pot"
+	var marker := Node3D.new()
+	marker.name = "PawmateKit"
+	kit.add_child(marker)
+	assert(room.install(kit, "inviter", {}))
+	assert(room.building.find_child("pot", true, false) is MeshInstance3D)
 	alice.data.world = digest
 	bob.data.world = digest
 	alice.data.me = [3, 4]
@@ -67,7 +94,26 @@ func check():
 	assert(bob.data.partner == [3.0, 4.0])
 	assert(is_equal_approx(float(bob.data.partner_facing), 1.25))
 	assert(alice.data.partner == [7.0, 5.0])
+	alice.stage_plan(preload("res://world/plan.gd").initial(), 0)
+	await alice.room_tick()
+	assert(alice.data.revision == 1)
+	await bob.room_tick()
+	assert(bob.data.plan == alice.data.plan)
+	bob.stage_plan({"0,0,f": "floor"}, 0)
+	await bob.room_tick()
+	assert(bob.data.has("conflict"))
+	bob.resolve_plan(false)
+	assert(bob.data.plan == alice.data.plan)
 	assert(is_equal_approx(float(alice.data.partner_facing), -0.75))
+	alice.online = false
+	alice.stage_plan({"1,1,f": "bed1"}, 1)
+	await alice.room_tick()
+	assert(alice.vault.read().pending_plan)
+	alice.online = true
+	await alice.room_tick()
+	assert(alice.data.revision == 2 and not alice.data.has("pending_plan"))
+	await bob.room_tick()
+	assert(bob.data.plan == alice.data.plan)
 	alice.online = false
 	alice.enqueue({"text": "你好"})
 	assert(alice.vault.read().outbox.size() == 1)

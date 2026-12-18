@@ -34,6 +34,7 @@ func roomHandler(service *pairing.Service, digest string) gin.HandlerFunc {
 		}
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1024)
 		var request struct {
+			Revision *int64     `json:"revision"`
 			World    string     `json:"world"`
 			Position *roomPoint `json:"position"`
 		}
@@ -52,6 +53,16 @@ func roomHandler(service *pairing.Service, digest string) gin.HandlerFunc {
 		point, found := positions[partner]
 		mu.Unlock()
 		result := gin.H{}
+		if request.Revision != nil {
+			plan, err := service.ReadPlan(session.PairID, *request.Revision)
+			if err != nil {
+				c.Status(http.StatusInternalServerError)
+				return
+			}
+			if plan != nil {
+				result["plan"] = plan
+			}
+		}
 		if digest != "" {
 			result["world"] = digest
 		}
@@ -59,5 +70,37 @@ func roomHandler(service *pairing.Service, digest string) gin.HandlerFunc {
 			result["partner"] = point
 		}
 		c.JSON(http.StatusOK, result)
+	}
+}
+
+// Updates are explicit and versioned. Stale devices must reconcile before retrying.
+func savePlanHandler(service *pairing.Service) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Header("Cache-Control", "no-store")
+		session, err := service.Authenticate(deviceBearerToken(c))
+		if err != nil {
+			deviceError(c, err)
+			return
+		}
+		if session.Status != "paired" {
+			deviceError(c, pairing.ErrNotPaired)
+			return
+		}
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 8192)
+		var p pairing.Plan
+		if c.ShouldBindJSON(&p) != nil || !p.Valid() {
+			c.Status(http.StatusBadRequest)
+			return
+		}
+		ok, err := service.SavePlan(session.PairID, p)
+		if err != nil {
+			c.Status(http.StatusInternalServerError)
+			return
+		}
+		if !ok {
+			c.Status(http.StatusConflict)
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"revision": p.Revision + 1})
 	}
 }
