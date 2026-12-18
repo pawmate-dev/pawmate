@@ -95,6 +95,13 @@ func _init(owner_app, server_url_value := ""):
 	_gap(language_body, PawmateSpace.MEDIUM)
 	language_body.add_child(_language_tile("en", l10n.t("english")))
 	language_body.add_child(_language_tile("zh", l10n.t("chinese")))
+	_gap(column, PawmateSpace.LARGE)
+	var accessibility := ClayCard.new(PawmateColors.CARD)
+	column.add_child(accessibility)
+	var options := VBoxContainer.new()
+	accessibility.add_child(options)
+	options.add_child(_card_title(l10n.t("accessibility")))
+	_gap(options, PawmateSpace.SMALL)
 	var motion := ClayButton.new("", Callable(), false)
 	var label_motion := func():
 		motion.set_label(("✓ " if app.reduced_motion else "") + l10n.t("reduceMotion"))
@@ -104,7 +111,7 @@ func _init(owner_app, server_url_value := ""):
 			label_motion.call()
 	)
 	label_motion.call()
-	language_body.add_child(motion)
+	options.add_child(motion)
 	_gap(column, PawmateSpace.LARGE)
 	# Server connection card.
 	var server_card := ClayCard.new(PawmateColors.CARD)
