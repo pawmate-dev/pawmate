@@ -8,6 +8,7 @@ signal triggered(point: Vector2)
 ## Keep chat and profiles in the HUD. Holding hands will later enter a
 ## shared walking state and must not change either actor's pose yet.
 const STANDING := ["games", "kiss", "hug", "holdHands"]
+const Outdoor = preload("res://world/outdoor.gd")
 const RADIUS := 3.25
 const HEIGHT := 2.06
 var world
@@ -121,8 +122,24 @@ func select(point: Vector2):
 			pick = node
 	if pick:
 		activate(pick)
-	else:
+		return
+	if target:
 		dismiss()
+		return
+	# The outdoor pieces are batched meshes. Pick their ground footprints
+	# instead of creating a physics body for every strip of dirt.
+	if world.building and world.active and not world.editing:
+		var ground: Vector3 = world.ground(point)
+		if world.plan.has(world.Plan.key(floori(ground.x / 2), floori(ground.z / 2))):
+			return
+		var slot := Outdoor.pick(ground, "erase")
+		var feet := Vector2(world.player.position.x, world.player.position.z)
+		if (
+			not slot.is_empty()
+			and Outdoor.present(world.plan, slot)
+			and feet.distance_to(slot[2]) <= RADIUS
+		):
+			callbacks.build_open.call(slot[0])
 
 
 func activate(node: Node3D):

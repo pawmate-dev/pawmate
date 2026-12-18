@@ -98,6 +98,7 @@ func check():
 		assert(room.layout.find_children("*", "MultiMeshInstance3D", true, false).size() >= 8)
 		assert(room.player.has_node("FootShadow"))
 	check_dock(room)
+	await check_outdoor(app)
 	await check_cutaway(room)
 	check_furniture(app)
 
@@ -367,3 +368,64 @@ func check_mailbox_scroll(app, card: ClayActionCard):
 	scroll.scroll_vertical = 0
 	for frame in 4:
 		await process_frame
+
+
+## Check direct picking, undo, reach and the same rebuild path used by
+## remote saves. A shortened landing must keep both players on the deck.
+func check_outdoor(app):
+	var room = app.room
+	var panel = app.builder_panel
+	var origin: Vector3 = room.player.position
+	var partner: Vector3 = room.partner.position
+	var initial: Dictionary = room.plan
+	room.player.position = Vector3(.1, 0, 6)
+	room.focus = room.player.position
+	room.adjust_camera()
+	var road := Vector3(.7, 0, 7)
+	app.interactions.select(room.camera.unproject_position(road))
+	assert(room.editing and panel.tool == "road")
+	panel.choose("erase")
+	panel.place(road)
+	assert(room.plan.road1 == "off")
+	var rail := Vector3(2.9, 0, 6.8)
+	panel.place(rail)
+	assert(room.plan.fence3 == "off")
+	panel.choose("road")
+	panel.place(road)
+	assert(not room.plan.has("road1"))
+	panel.choose("fence")
+	panel.place(rail)
+	assert(room.plan == initial)
+	panel.undo()
+	assert(room.plan.fence3 == "off")
+	await capture("yard")
+	panel.finish(false)
+	assert(room.plan == initial)
+	room.player.position = Vector3(.85, 0, 18)
+	room.partner.position = Vector3(-.85, 0, 18)
+	room.partner_target = room.partner.position
+	panel.open()
+	assert(room.editing and panel.tool == "dock")
+	await capture("dock")
+	panel.choose("erase")
+	panel.place(road)
+	assert(panel.history.is_empty() and panel.hint.text == app.l10n.t("buildCloser"))
+	panel.place(Vector3(0, 0, 15.4))
+	assert(panel.history.is_empty())
+	panel.place(Vector3(0, 0, 18))
+	assert(room.plan.dock == "3")
+	var shortened: Dictionary = room.plan
+	panel.choose("dock")
+	panel.place(Vector3(0, 0, 18))
+	assert(room.plan == initial)
+	panel.finish(true)
+	room.rebuild(shortened)
+	room.relocate()
+	for foot in [room.player.position, room.partner.position, room.partner_target]:
+		assert(room.on_land(foot) and foot.z > 17 and foot.z < 17.6)
+	room.rebuild(initial)
+	room.player.position = origin
+	room.partner.position = partner
+	room.partner_target = partner
+	room.focus = room.center
+	room.adjust_camera()

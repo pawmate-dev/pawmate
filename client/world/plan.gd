@@ -2,6 +2,7 @@
 ## and vertical edges are canonical even when two rooms share the same wall.
 extends RefCounted
 
+const Outdoor = preload("res://world/outdoor.gd")
 const BUILD_RADIUS := 5.0
 const STARTER_PLOT := Rect2i(-3, -3, 6, 6)
 const ITEMS = ["sofa", "bed", "table", "pot"]
@@ -69,12 +70,16 @@ static func initial() -> Dictionary:
 ## Check both network and local plans before constructing geometry. Wall
 ## decorations face an occupied floor cell and never float after demolition.
 static func valid(plan: Dictionary) -> bool:
-	if plan.size() > 120:
+	if plan.size() > 132:
 		return false
 	var floors := 0
+	var indoor := 0
 	for id in plan:
 		if not id is String or not plan[id] is String:
 			return false
+		if Outdoor.valid(id, plan[id]):
+			continue
+		indoor += 1
 		var parts: PackedStringArray = id.split(",")
 		if parts.size() != 3:
 			return false
@@ -109,7 +114,7 @@ static func valid(plan: Dictionary) -> bool:
 				and (plan.get(front, "floor") != "floor" or plan.get(back, "floor") != "floor")
 			):
 				return false
-	return floors > 0
+	return floors > 0 and indoor <= 120
 
 
 ## Select the closest wall edge, using the tapped side for picture orientation.

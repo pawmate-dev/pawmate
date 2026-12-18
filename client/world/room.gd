@@ -188,7 +188,11 @@ func _exit_tree():
 ## at a deck edge must never switch the next step to the distant beach.
 func constrain_walk(point: Vector3) -> Vector3:
 	var beach := point.limit_length(14)
-	var deck := Vector3(clampf(point.x, -.92, .92), 0, clampf(point.z, 13.6, 18.64))
+	if Plan.Outdoor.length_in_sections(plan) == 0:
+		return beach
+	var deck := Vector3(
+		clampf(point.x, -.92, .92), 0, clampf(point.z, 13.6, Plan.Outdoor.deck_end(plan))
+	)
 	return deck if point.distance_squared_to(deck) < point.distance_squared_to(beach) else beach
 
 
@@ -200,9 +204,22 @@ func on_land(point: Vector3) -> bool:
 func safe_point(p: Vector3) -> Vector3:
 	if not building:
 		return p
+	# A remote dock removal returns occupants to the new end of the deck.
+	p = constrain_walk(p)
 	var blocks := building.find_children("*", "CollisionShape3D", true, false)
-	for i in 101:
-		var sample := p if i == 0 else Vector3((i - 1) % 10 - 4.5, 0, floori((i - 1) / 10.0) - 4.5)
+	# Try nearby positions before the indoor fallback grid. In particular,
+	# a new end piling can occupy the previous position at the side rail.
+	var candidates := [p]
+	if p.z >= 13.4:
+		candidates.append(Vector3(0, 0, p.z))
+	if p.z >= 6:
+		candidates.append(p + Vector3.BACK * .65)
+		candidates.append(p - Vector3.BACK * .65)
+	for i in candidates.size() + 100:
+		var index: int = i - candidates.size()
+		var sample: Vector3 = (
+			candidates[i] if index < 0 else Vector3(index % 10 - 4.5, 0, floori(index / 10.) - 4.5)
+		)
 		var clear := on_land(sample)
 		for shape in blocks:
 			var d: Vector3 = (sample - shape.global_position).abs() - shape.shape.size * .5
@@ -227,7 +244,9 @@ func rebuild(value: Dictionary):
 	plan = value if Plan.valid(value) else Plan.initial()
 	if building:
 		building.free()
-	building = FallbackHome.house(plan, kit, editing, player.position if editing else Vector3.ZERO)
+	building = FallbackHome.house(
+		plan, kit, editing, player.position if editing else Vector3.ZERO, layout.get_meta("trail")
+	)
 	layout.add_child(building)
 	roof = building.get_node("Roof")
 	walls.clear()
@@ -245,7 +264,8 @@ func edit_mode(enabled: bool, value: Dictionary):
 	editing = enabled
 	if enabled:
 		before_edit = [focus, zoom, yaw]
-		focus = Vector3(0, 0, 1)
+		# Frame the local work area above the three rows of tools.
+		focus = player.position + Vector3.BACK * 3.0
 		following = false
 		zoom = extent / 14.0
 		yaw = 0
@@ -351,7 +371,8 @@ func drag(index: int, point: Vector2):
 			zoom = clampf(zoom * point.distance_to(other) / span, .35, 3.5)
 		adjust_camera()
 		focus += pivot - ground((point + other) * .5)
-		focus = center + (focus - center).limit_length(extent)
+		var pivot_center: Vector3 = player.position if editing else center
+		focus = pivot_center + (focus - pivot_center).limit_length(extent)
 		adjust_camera()
 	elif point.distance_to(anchor) > 10 or tap_id == -1:
 		tap_id = -1

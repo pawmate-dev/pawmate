@@ -75,7 +75,8 @@ func shore():
 
 
 ## Meandering dirt trail joins the initial front doorway to the landing.
-func path():
+func path() -> Array:
+	var trail := [[], [], [], [], []]
 	var left := Vector3(-.9, -.055, 3.9)
 	var right := Vector3(1, -.055, 3.9)
 	for i in 41:
@@ -83,9 +84,10 @@ func path():
 		var mid := Vector3(cos(i * .091) * .55 + .45, -.055, z)
 		var l := mid - Vector3.RIGHT * rng.randf_range(.95, 1.18)
 		var r := mid + Vector3.RIGHT * rng.randf_range(.95, 1.18)
-		ink.quad(left, right, r, l, Color("#ce9360"))
+		trail[maxi(0, ceili(i / 8.) - 1)].append([left, right, r, l])
 		left = l
 		right = r
+	return trail
 
 
 ## Tilt petals toward the initial camera so flowers read against grass.
@@ -137,7 +139,7 @@ func build(root: Node3D, pack: Node3D = null):
 	templates = pack
 	rng.seed = 2318
 	shore()
-	path()
+	root.set_meta("trail", path())
 	for i in 16:
 		var a := i * TAU / 16
 		var p := Vector3(cos(a), 0, sin(a)) * rng.randf_range(10.5, 12.9)
@@ -159,33 +161,11 @@ func build(root: Node3D, pack: Node3D = null):
 				ink.oval(p, Vector3(.62, .54, .57), Color("#939aa0"))
 			Paint.block(root, p, Vector3(.9, .8, .8))
 	for side in [-1, 1]:
-		var start := Vector3(2.3 * side, 0, 6.8)
-		for j in 4:
-			var p: Vector3 = start + Vector3.RIGHT * side * j * 1.25
-			ink.box(p + Vector3.UP * .47, Vector3(.2, 1.14, .2), WOOD)
-			ink.box(p + Vector3.UP * 1.05, Vector3(.21, .05, .21), Color("#ffc083"))
-		for y in [.28, .76]:
-			ink.box(start + Vector3(side * 1.875, y, 0), Vector3(3.75, .15, .12), Color("#d38b59"))
-		Paint.block(root, start + Vector3(side * 1.875, .5, 0), Vector3(3.9, 1, .18))
-	for side in [-1, 1]:
 		for i in 8:
 			flower(
 				Vector3(side * (2.64 + .44 * i), 0, 7.22 + .13 * sin(i)),
 				[Color.WHITE, Color("#f58348"), Color("#ffd457")][i % 3]
 			)
-	# A small landing at the end of the path, with pilings on both sides.
-	for i in 16:
-		ink.box(
-			Vector3(0, -.12, 13.6 + i * .34),
-			Vector3(2.42, .22, .315),
-			Color("#b87950").lightened(.035 * (i % 3))
-		)
-	for side in [-1, 1]:
-		for z in [14.0, 16.4, 18.5]:
-			var p := Vector3(1.12 * side, 0, z)
-			ink.box(p, Vector3(.24, 1.55, .24), WOOD)
-			ink.box(p + Vector3.UP * .76, Vector3(.26, .07, .26), Color("#f3b674"))
-			Paint.block(root, p, Vector3(.24, 1.55, .24))
 	ink.bake(root)
 	for source in instances:
 		batch(root, source, Transform3D.IDENTITY, instances[source])
