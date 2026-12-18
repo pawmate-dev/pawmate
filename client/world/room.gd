@@ -184,10 +184,16 @@ func _exit_tree():
 		kit.free()
 
 
-## The timber landing extends beyond the beach. Clamp at the edge while
-## allowing characters to return to the mainland through the entrance.
+## Project onto the nearest part of the walkable union. Float rounding
+## at a deck edge must never switch the next step to the distant beach.
+func constrain_walk(point: Vector3) -> Vector3:
+	var beach := point.limit_length(14)
+	var deck := Vector3(clampf(point.x, -.92, .92), 0, clampf(point.z, 13.6, 18.64))
+	return deck if point.distance_squared_to(deck) < point.distance_squared_to(beach) else beach
+
+
 func on_land(point: Vector3) -> bool:
-	return point.length() <= 14 or (absf(point.x) <= .92 and point.z >= 13.6 and point.z <= 18.64)
+	return point.is_equal_approx(constrain_walk(point))
 
 
 ## Avoid spawning inside newly placed furniture after offline or remote edits.
@@ -401,14 +407,9 @@ func _physics_process(delta):
 		player.rotation.y = lerp_angle(
 			player.rotation.y, atan2(player.velocity.x, player.velocity.z), .24
 		)
-		var previous := player.position
 		player.move_and_slide()
-		if building and not on_land(player.position):
-			if previous.z > 13.6 and absf(previous.x) <= .92:
-				player.position.x = clampf(player.position.x, -.92, .92)
-				player.position.z = minf(player.position.z, 18.64)
-			else:
-				player.position = player.position.limit_length(14)
+		if building:
+			player.position = constrain_walk(player.position)
 		following = true
 		update_cutaway()
 		moved.emit(Vector2(player.position.x, player.position.z), wrapf(player.rotation.y, -PI, PI))

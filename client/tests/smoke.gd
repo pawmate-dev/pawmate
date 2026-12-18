@@ -95,6 +95,7 @@ func check():
 		)
 		assert(room.layout.find_children("*", "MultiMeshInstance3D", true, false).size() >= 8)
 		assert(room.player.has_node("FootShadow"))
+	check_dock(room)
 	await check_cutaway(room)
 	check_furniture(app)
 
@@ -326,3 +327,16 @@ func click_button(button: Button):
 		click.pressed = down
 		click.position = button.get_global_rect().get_center()
 		root.push_input(click, true)
+
+
+## Keep walking sideways against each rail and across the end corners.
+## Repeated clamping at a float32 boundary used to teleport to the beach.
+func check_dock(room):
+	for side in [-1, 1]:
+		var foot := Vector3(0, 0, 16)
+		for i in 120:
+			var next: Vector3 = room.constrain_walk(foot + Vector3(side * .05, 0, .03))
+			assert(next.distance_to(foot) < .061 and room.on_land(next))
+			foot = next
+		assert(foot.z > 18.5 and foot.x * side > .9)
+		assert(room.constrain_walk(foot - Vector3.BACK * .05).z < foot.z)
