@@ -44,9 +44,9 @@ func _init(owner_app, name_value: String, data: PackedByteArray):
 	title_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_margin.add_child(title)
 	bar.add_child(title_margin)
-	var close := CrayonIconButton.new(
+	var close := ClayIconButton.new(
 		app.l10n.t("closeImagePreview"),
-		ComposerDoodleIcon.new("close", true, 28),
+		ClayIcon.new("close", true, 28),
 		func(): app.close_preview()
 	)
 	bar.add_child(close)

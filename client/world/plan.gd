@@ -2,9 +2,43 @@
 ## and vertical edges are canonical even when two rooms share the same wall.
 extends RefCounted
 
+const BUILD_RADIUS := 5.0
+const STARTER_PLOT := Rect2i(-3, -3, 6, 6)
 const ITEMS = ["sofa", "bed", "table", "pot"]
 const EDGES = ["wall", "door", "window", "art", "back"]
 const TOOLS = ["floor", "wall", "door", "window", "sofa", "bed", "table", "pot", "art", "erase"]
+
+
+## Snap once for both range checks and edits. A wall is owned by either
+## adjoining cell, even when the user taps outside the boundary.
+static func selection(plan: Dictionary, point: Vector3, tool: String) -> Vector3i:
+	var x := floori(point.x / 2)
+	var z := floori(point.z / 2)
+	var dx := point.x - 2 * roundf(point.x / 2)
+	var dz := point.z - 2 * roundf(point.z / 2)
+	var vertical := absf(dx) < absf(dz)
+	var edge := (
+		Vector3i(roundi(point.x / 2), 1, z) if vertical else Vector3i(x, 2, roundi(point.z / 2))
+	)
+	var erase_edge := (
+		tool == "erase" and minf(absf(dx), absf(dz)) < .45 and plan.has(target_key(edge))
+	)
+	return edge if tool in EDGES or erase_edge else Vector3i(x, 0, z)
+
+
+static func target_key(target: Vector3i) -> String:
+	return key(target.x, target.z, ["f", "v", "h"][target.y])
+
+
+## Use the snapped centre instead of the pointer position. This also
+## prevents tapping the near end of a wall to modify an unreachable edge.
+static func restriction(target: Vector3i, origin: Vector3) -> String:
+	var cell := Vector2i(target.x, target.z)
+	var side := Vector2i(int(target.y == 1), int(target.y == 2))
+	if not STARTER_PLOT.has_point(cell) and not STARTER_PLOT.has_point(cell - side):
+		return "outsidePlot"
+	var snapped := Vector2(cell * 2 + Vector2i.ONE - side)
+	return "buildCloser" if snapped.distance_to(Vector2(origin.x, origin.z)) > BUILD_RADIUS else ""
 
 
 static func key(x: int, z: int, side := "f") -> String:
@@ -80,34 +114,34 @@ static func valid(plan: Dictionary) -> bool:
 
 ## Select the closest wall edge, using the tapped side for picture orientation.
 ## Erasing near an edge removes the hanging item first, then the wall.
-static func edit(plan: Dictionary, point: Vector3, tool: String, turn: int) -> Dictionary:
-	var x := floori(point.x / 2)
-	var z := floori(point.z / 2)
-	var dx := point.x - 2 * roundf(point.x / 2)
-	var dz := point.z - 2 * roundf(point.z / 2)
-	var vertical := absf(dx) < absf(dz)
-	var edge := key(roundi(point.x / 2), z, "v") if vertical else key(x, roundi(point.z / 2), "h")
-	var cell := key(x, z)
+static func edit(
+	plan: Dictionary, target: Vector3i, point: Vector3, tool: String, turn: int
+) -> Dictionary:
+	var id := target_key(target)
 	var next := plan.duplicate()
 	if tool == "erase":
-		if minf(absf(dx), absf(dz)) < .45 and plan.has(edge):
-			if plan[edge] in ["art", "back"]:
-				next[edge] = "wall"
+		if target.y != 0:
+			if plan[id] in ["art", "back"]:
+				next[id] = "wall"
 			else:
-				next.erase(edge)
-		elif plan.get(cell, "floor") == "floor":
-			next.erase(cell)
+				next.erase(id)
+		elif plan.get(id, "floor") == "floor":
+			next.erase(id)
 		else:
-			next[cell] = "floor"
+			next[id] = "floor"
 	elif tool in EDGES:
 		if tool == "art":
-			if plan.get(edge) != "wall":
+			if plan.get(id) != "wall":
 				return plan
-			next[edge] = "art" if (dx if vertical else dz) >= 0 else "back"
-		elif plan.get(edge) not in ["art", "back"]:
-			next[edge] = tool
-	elif tool == "floor" and not plan.has(cell):
-		next[cell] = "floor"
-	elif tool in ITEMS and plan.get(cell) == "floor":
-		next[cell] = tool + str(turn % 4)
+			next[id] = (
+				"art"
+				if (point.x >= target.x * 2 if target.y == 1 else point.z >= target.z * 2)
+				else "back"
+			)
+		elif plan.get(id) not in ["art", "back"]:
+			next[id] = tool
+	elif tool == "floor" and not plan.has(id):
+		next[id] = "floor"
+	elif tool in ITEMS and plan.get(id) == "floor":
+		next[id] = tool + str(turn % 4)
 	return next if valid(next) else plan

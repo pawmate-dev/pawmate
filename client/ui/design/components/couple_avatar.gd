@@ -18,7 +18,6 @@ func _init(avatar_base64 := "", nickname_value := "", label_value := ""):
 	frame.custom_minimum_size = Vector2(80, 80)
 	frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	add_child(frame)
-	frame.add_child(ProfileDoodleIcon.new(false, false, false, 80))
 	var inner := ClippedAvatar.create(avatar, 80.0 - 18.0)
 	frame.add_child(inner)
 	inner.position = Vector2(9, 9)

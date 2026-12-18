@@ -1,5 +1,5 @@
-## Port of Flutter `HanddrawnActionCard` with native button focus/activation.
-class_name HanddrawnActionCard
+## Port of Flutter `ClayActionCard` with native button focus/activation.
+class_name ClayActionCard
 extends PanelContainer
 
 var label := ""
@@ -21,7 +21,7 @@ func _init(
 	description = description_text
 	color = card_color
 	on_pressed = action
-	add_theme_stylebox_override("panel", HanddrawnCard.stylebox(color, PawmateColors.INK, 2, 0))
+	add_theme_stylebox_override("panel", ClayCard.stylebox(color, 0))
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var content := MarginContainer.new()

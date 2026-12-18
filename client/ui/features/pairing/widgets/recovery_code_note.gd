@@ -1,6 +1,6 @@
 ## Port of Flutter `RecoveryCodeNote`.
 class_name RecoveryCodeNote
-extends HanddrawnCard
+extends ClayCard
 
 var code := ""
 var on_copy: Callable

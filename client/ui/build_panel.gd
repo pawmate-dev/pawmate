@@ -1,6 +1,7 @@
 ## Paper toolbox over the live scene. An edit session owns a local undo stack;
 ## only explicit confirmation updates the encrypted session or the server.
 extends VBoxContainer
+signal notice(key: String)
 const Plan = preload("res://world/plan.gd")
 
 var room
@@ -30,7 +31,7 @@ func mount(world, overlay: Control, strings: AppLocalizations, state, preview: b
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	alignment = BoxContainer.ALIGNMENT_END
-	var card := HanddrawnCard.new(PawmateColors.CARD, 12)
+	var card := ClayCard.new(PawmateColors.CARD, 12)
 	add_child(card)
 	var column := VBoxContainer.new()
 	card.add_child(column)
@@ -61,13 +62,18 @@ func mount(world, overlay: Control, strings: AppLocalizations, state, preview: b
 
 func button(id: String, action: Callable) -> Button:
 	var label := locale.t("build_" + id)
-	var result := HanddrawnButton.new(label, action, false)
+	var result := ClayButton.new(label, action, false)
 	result.tooltip_text = label
 	return result
 
 
 ## Take an immutable snapshot before entering the top-down workspace.
 func open():
+	var feet := Vector2(room.player.position.x, room.player.position.z)
+	var plot := Rect2(Plan.STARTER_PLOT)
+	if feet.distance_to(feet.clamp(plot.position * 2, plot.end * 2)) > Plan.BUILD_RADIUS:
+		notice.emit("buildCloser")
+		return
 	hud.hide()
 	show()
 	var pending: bool = not demo and session.data.has("conflict")
@@ -107,6 +113,7 @@ func choose(id: String):
 	)
 	if tool in Plan.ITEMS:
 		hint.text += " %d°" % (turn * 90)
+	hint.text += "\n" + locale.t("buildRadius")
 
 
 ## Turn the last placed furnishing when possible and retain that angle for
@@ -128,7 +135,12 @@ func rotate_item():
 func place(point: Vector3):
 	if conflict.visible:
 		return
-	var next := Plan.edit(room.plan, point, tool, turn)
+	var target := Plan.selection(room.plan, point, tool)
+	var reason := Plan.restriction(target, room.player.position)
+	if not reason.is_empty():
+		hint.text = locale.t(reason)
+		return
+	var next := Plan.edit(room.plan, target, point, tool, turn)
 	if next == room.plan:
 		hint.text = locale.t("build_invalid")
 		return

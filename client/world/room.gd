@@ -9,6 +9,9 @@ extends Node3D
 
 const Plan = preload("res://world/plan.gd")
 signal tapped(point: Vector3)
+signal object_tapped(point: Vector2)
+signal building_changed
+var mailbox: Node3D
 signal installed
 ## Only the building is rebuilt on edits. The optional downloaded kit is kept
 ## hidden outside the active scene so it cannot add lights or colliders.
@@ -23,9 +26,6 @@ var yaw := PI / 6
 var before_edit := []
 var tap_id := -1
 
-# Emitted when the two actors cross the interaction distance in either
-# direction; main.gd shows/hides the play button in response.
-signal proximity(near: bool)
 signal moved(position: Vector2, facing: float)
 # Camera state. `center`/`extent` come from the room floor bounds; `focus`
 # is the current pan target and `zoom` is a multiplier over extent.
@@ -41,9 +41,7 @@ var partner: CharacterBody3D
 var partner_target: Vector3
 var partner_facing_target := PI / 4.0
 var layout: Node3D
-# Interaction state: `active` is false while a modal is open, and `near`
-# latches proximity to avoid duplicate signals.
-var near := false
+## Modals suspend input without destroying the scene.
 var active := true
 # Touch/joystick tracking: touch index -> last screen position. `stick`
 # owns the active single finger; two fingers switch to pinch/pan.
@@ -117,6 +115,7 @@ func install(scene: Node3D, role: String, snapshot: Dictionary) -> bool:
 		layout.queue_free()
 	layout = scene
 	add_child(scene)
+	mailbox = preload("res://world/mailbox.gd").build(scene) if island else null
 	if island:
 		center = Vector3(0, .6, 0)
 		extent = 12.5
@@ -222,7 +221,7 @@ func rebuild(value: Dictionary):
 	plan = value if Plan.valid(value) else Plan.initial()
 	if building:
 		building.free()
-	building = FallbackHome.house(plan, kit, editing)
+	building = FallbackHome.house(plan, kit, editing, player.position if editing else Vector3.ZERO)
 	layout.add_child(building)
 	roof = building.get_node("Roof")
 	walls.clear()
@@ -230,6 +229,8 @@ func rebuild(value: Dictionary):
 		if node.is_in_group("cutaway"):
 			walls.append(node)
 	adjust_camera()
+	if player and player.get_parent() == layout:
+		building_changed.emit()
 
 
 ## Preserve the player's viewpoint while editing in a near-vertical view.
@@ -305,7 +306,10 @@ func release():
 func touch(index: int, point: Vector2, down: bool):
 	if not down:
 		if tap_id == index and point.distance_to(anchor) < 16:
-			tapped.emit(ground(point))
+			if editing:
+				tapped.emit(ground(point))
+			else:
+				object_tapped.emit(point)
 		tap_id = -1
 		touches.erase(index)
 		if stick == index:
@@ -315,9 +319,8 @@ func touch(index: int, point: Vector2, down: bool):
 	touches[index] = point
 	if touches.size() == 1:
 		anchor = point
-		if editing:
-			tap_id = index
-		else:
+		tap_id = index
+		if not editing:
 			stick = index
 	else:
 		tap_id = -1
@@ -344,8 +347,10 @@ func drag(index: int, point: Vector2):
 		focus += pivot - ground((point + other) * .5)
 		focus = center + (focus - center).limit_length(extent)
 		adjust_camera()
-	elif stick == index:
-		axis = ((point - anchor) / 47).limit_length()
+	elif point.distance_to(anchor) > 10 or tap_id == -1:
+		tap_id = -1
+		if stick == index:
+			axis = ((point - anchor) / 47).limit_length()
 	touches[index] = point
 
 
@@ -377,7 +382,7 @@ func _unhandled_input(event):
 
 ## Moves the player with physics collision, orients the model toward
 ## velocity, drives the walk bob/roll cycle, interpolates the partner
-## toward the server target and toggles proximity interaction state.
+## toward the server target.
 func _physics_process(delta):
 	if not player:
 		return
@@ -409,10 +414,6 @@ func _physics_process(delta):
 		moved.emit(Vector2(player.position.x, player.position.z), wrapf(player.rotation.y, -PI, PI))
 	local_pose.step(last_position.distance_to(player.position), delta)
 	remote_pose.step(previous_partner.distance_to(partner.position), delta)
-	var close := player.position.distance_to(partner.position) < 1.85
-	if close != near:
-		near = close
-		proximity.emit(near)
 
 
 ## Follow at display cadence, including the tail after input stops. Interpolate

@@ -119,11 +119,14 @@ func sync():
 			busy = false
 			connection.emit()
 			return
+		var newly_paired: bool = data.pair_id.is_empty()
 		data.pair_id = info.pair_id
 		data.profile = info.get("profile", {})
 		data.partner_profile = info.get("partner", {})
 		data.invite = ""
 		save()
+		if newly_paired:
+			changed.emit()
 	var page = await api.request("chat/messages?limit=50&after_id=" + str(int(data.cursor)))
 	online = page is Dictionary
 	if online:

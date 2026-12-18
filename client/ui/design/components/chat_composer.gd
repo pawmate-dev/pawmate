@@ -8,10 +8,10 @@ signal stickers_pressed
 signal send_pressed
 
 var input: TextEdit
-var attachments_button: CrayonIconButton
-var stickers_button: CrayonIconButton
-var send_button: CrayonIconButton
-var send_icon: ComposerDoodleIcon
+var attachments_button: ClayIconButton
+var stickers_button: ClayIconButton
+var send_button: ClayIconButton
+var send_icon: ClayIcon
 var error_label: Label
 var _paper: ComposePaper
 var _container: MarginContainer
@@ -21,28 +21,23 @@ var input_label := ""
 
 class ComposePaper:
 	extends PanelContainer
-	var is_focused := false
+	var is_focused := false:
+		set(value):
+			is_focused = value
+			refresh()
 
-	## Builds the Flutter ChatComposer row: 44px crayon buttons, 28px doodles, 4px gaps, rounded 16px paper and centered 1-4 line TextEdit.
 	func _init():
-		var empty := StyleBoxEmpty.new()
-		empty.content_margin_left = PawmateSpace.MEDIUM
-		empty.content_margin_right = PawmateSpace.MEDIUM
-		empty.content_margin_top = PawmateSpace.SMALL
-		empty.content_margin_bottom = PawmateSpace.SMALL
-		add_theme_stylebox_override("panel", empty)
 		custom_minimum_size.y = 44
-		resized.connect(queue_redraw)
+		refresh()
 
-	## Draws the fixed card fill and seeded soft-brown 1.5px crayon outline regardless of focus.
-	func _draw():
-		if size.x <= 2 or size.y <= 2:
-			return
-		var rect := Rect2(Vector2.ZERO, size).grow(-1)
-		var points := CrayonStrokes.rrect(rect, PawmateSpace.CHAT_BUBBLE_RADIUS, 6)
-		draw_colored_polygon(points, PawmateColors.CARD)
-		var strokes := CrayonStrokes.new(self, 4409)
-		strokes.stroke_paths([points], PawmateColors.SOFT_BROWN, 1.5)
+	## Treat the text input as an inset in the same clay panel.
+	func refresh():
+		var well := PawmateColors.surface(PawmateColors.WELL, 19, 3, true)
+		if is_focused:
+			well.border_color = PawmateColors.FOCUS
+			well.set_border_width_all(2)
+		well.set_content_margin_all(10)
+		add_theme_stylebox_override("panel", well)
 
 
 var text: String:
@@ -53,7 +48,7 @@ var text: String:
 		_resize_input()
 
 
-## Builds the Flutter ChatComposer row: 44px crayon buttons, 28px doodles, 4px gaps, rounded 16px paper and centered 1-4 line TextEdit.
+## Builds the Flutter ChatComposer row: 44px buttons, clay miniatures, a recessed text field and centered 1-4 line TextEdit.
 func _init(label_text := ""):
 	input_label = label_text
 	add_theme_constant_override("separation", 0)
@@ -67,8 +62,8 @@ func _init(label_text := ""):
 	row.alignment = BoxContainer.ALIGNMENT_END
 	row.add_theme_constant_override("separation", 0)
 	outer.add_child(row)
-	attachments_button = CrayonIconButton.new(
-		"", ComposerDoodleIcon.new("add", true, 28), func(): attachments_pressed.emit()
+	attachments_button = ClayIconButton.new(
+		"", ClayIcon.new("add", true, 28), func(): attachments_pressed.emit()
 	)
 	row.add_child(attachments_button)
 	_gap(row, PawmateSpace.TINY)
@@ -99,12 +94,12 @@ func _init(label_text := ""):
 	input.focus_exited.connect(func(): _paper.is_focused = false)
 	_container.add_child(input)
 	_gap(row, PawmateSpace.TINY)
-	stickers_button = CrayonIconButton.new(
-		"", ComposerDoodleIcon.new("stickers", true, 28), func(): stickers_pressed.emit()
+	stickers_button = ClayIconButton.new(
+		"", ClayIcon.new("stickers", true, 28), func(): stickers_pressed.emit()
 	)
 	row.add_child(stickers_button)
-	send_icon = ComposerDoodleIcon.new("send", false, 28)
-	send_button = CrayonIconButton.new("", send_icon, func(): send_pressed.emit())
+	send_icon = ClayIcon.new("send", false, 28)
+	send_button = ClayIconButton.new("", send_icon, func(): send_pressed.emit())
 	row.add_child(send_button)
 	error_label = Label.new()
 	error_label.visible = false

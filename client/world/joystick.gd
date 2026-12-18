@@ -1,7 +1,7 @@
 # Painted floating virtual joystick feedback overlay.
 #
 # Pure drawing over the room's touch state: the anchor and axis live in
-# room.gd, this node only renders the paper disc and crayon outline while
+# room.gd, this node only renders the soft clay thumb pad while
 # a drag stick is active. Hidden whenever the room or modal blocks input.
 extends Control
 
@@ -16,10 +16,11 @@ func _process(_delta):
 		queue_redraw()
 
 
-## Draws the translucent paper base, rough ink outline and rose knob.
+## A low raised rim and small highlight keep the thumb position legible.
 func _draw():
-	draw_circle(room.anchor, 55, Color("#fff8e79c"))
-	draw_circle(room.anchor, 55, Color("#3c35309a"), false, 2, true)
+	draw_circle(room.anchor + Vector2.DOWN * 4, 55, PawmateColors.SHADOW)
+	draw_circle(room.anchor, 55, Color(PawmateColors.PAPER, .62))
 	var knob: Vector2 = room.anchor + room.axis * 37
-	draw_circle(knob, 21, Color("#e98b8bdc"))
-	draw_circle(knob, 21, Color("#3c3530"), false, 2, true)
+	draw_circle(knob + Vector2.DOWN * 4, 22, PawmateColors.ROSE.darkened(.18))
+	draw_circle(knob, 22, PawmateColors.ROSE)
+	draw_circle(knob - Vector2(6, 7), 7, Color(PawmateColors.PAPER, .34))

@@ -1,0 +1,46 @@
+## Native Control for pre-rendered clay miniatures. The accessible parent
+## button owns input. No live 3D viewport is needed for each icon.
+class_name ClayIcon
+extends TextureRect
+
+var enabled := true:
+	set(value):
+		enabled = value
+		modulate.a = 1 if value else .52
+
+
+func _init(key: String, active := true, pixels := 40.0):
+	enabled = active
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	custom_minimum_size = Vector2.ONE * pixels
+	size = custom_minimum_size
+	size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var path := "res://assets/clay_icons/" + key + ".png"
+	if ResourceLoader.exists(path):
+		texture = load(path)
+	else:
+		var symbol: String = (
+			{
+				"Inviter": "person",
+				"Invitee": "person",
+				"life": "settings",
+				"build": "edit",
+				"chat": "mail_outline",
+				"mail": "mail_outline",
+				"game": "favorite",
+				"createInvitation": "mail_outline",
+				"acceptInvitation": "link",
+				"restoreHome": "key_outlined",
+				"addDevice": "devices",
+				"stickers": "favorite",
+				"file": "attach_file",
+				"save": "arrow_downward"
+			}
+			. get(key, key)
+		)
+		var glyph := MaterialIcon.create(symbol, pixels * .72)
+		add_child(glyph)
+		glyph.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

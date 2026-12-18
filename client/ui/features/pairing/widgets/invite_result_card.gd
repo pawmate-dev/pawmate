@@ -1,12 +1,12 @@
 ## Port of Flutter `InviteResultCard`.
 class_name InviteResultCard
-extends HanddrawnCard
+extends ClayCard
 
 var app
 var invite_url := ""
 var recovery_code := ""
 var paired := false
-var refresh_button: HanddrawnButton
+var refresh_button: ClayButton
 var _loading := false
 
 
@@ -60,7 +60,7 @@ func _init(owner_app, on_refresh: Callable = Callable()):
 		column.add_child(link)
 		_gap(column, 14)
 		column.add_child(
-			HanddrawnButton.new(
+			ClayButton.new(
 				l10n.t("copyInvitation"),
 				func():
 					DisplayServer.clipboard_set(invite_url)
@@ -86,7 +86,7 @@ func _init(owner_app, on_refresh: Callable = Callable()):
 	)
 	column.add_child(recovery_note)
 	_gap(column, 18)
-	refresh_button = HanddrawnButton.new(
+	refresh_button = ClayButton.new(
 		l10n.t("pairingComplete" if paired else "checkPairingStatus"),
 		on_refresh,
 		paired,

@@ -40,7 +40,7 @@ const CODEPOINTS := {
 }
 
 
-## Creates a circular clipped avatar texture or falls back to the placeholder doodle.
+## Resolve a bundled glyph at the requested logical size.
 static func create(symbol: String, pixels := 24.0, tint := PawmateColors.INK) -> MaterialIcon:
 	var glyph := MaterialIcon.new()
 	glyph.text = String.chr(CODEPOINTS.get(symbol, 0xe156))

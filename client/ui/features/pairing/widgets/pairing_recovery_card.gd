@@ -1,11 +1,11 @@
 ## Port of Flutter `PairingRecoveryCard`.
 class_name PairingRecoveryCard
-extends HanddrawnCard
+extends ClayCard
 
 var app
-var server_field: HanddrawnTextField
-var code_field: HanddrawnTextField
-var recover_button: HanddrawnButton
+var server_field: ClayTextField
+var code_field: ClayTextField
+var recover_button: ClayButton
 
 
 ## Builds the mint recovery card with server URL/recovery fields and outlined restore button.
@@ -31,15 +31,13 @@ func _init(owner_app, on_recover: Callable = Callable()):
 	help.add_theme_constant_override("line_spacing", 2)
 	column.add_child(help)
 	_add_gap(column, 14)
-	server_field = HanddrawnTextField.new(
-		l10n.t("serverUrlExisting"), l10n.t("serverUrlHint"), "link"
-	)
+	server_field = ClayTextField.new(l10n.t("serverUrlExisting"), l10n.t("serverUrlHint"), "link")
 	column.add_child(server_field)
 	_add_gap(column, 12)
-	code_field = HanddrawnTextField.new(l10n.t("recoveryCode"), "", "key_outlined")
+	code_field = ClayTextField.new(l10n.t("recoveryCode"), "", "key_outlined")
 	column.add_child(code_field)
 	_add_gap(column, 14)
-	recover_button = HanddrawnButton.new(
+	recover_button = ClayButton.new(
 		l10n.t("restoreAccess"), on_recover, false, "settings_backup_restore"
 	)
 	column.add_child(recover_button)

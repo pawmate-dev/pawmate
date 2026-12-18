@@ -18,6 +18,7 @@ func capture(name: String):
 	for n in 5:
 		await process_frame
 	if DisplayServer.get_name() != "headless":
+		await create_timer(.32).timeout
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("/tmp/pawmate-godot-" + name + ".png")
 
@@ -28,23 +29,63 @@ func check():
 	var app = preload("res://main.tscn").instantiate()
 	root.add_child(app)
 	app.apply_locale("zh")
-	app.login()
+	assert(app.demo and app.state.data.is_empty())
+	var room = app.room
+	await capture("entry")
+	tap_at(room.camera.unproject_position(room.mailbox.global_position + Vector3.UP * .8))
+	assert(app.modal_kind == "mailbox" and not room.active)
+	if DisplayServer.get_name() != "headless":
+		await process_frame
+		if app.modal.motion:
+			app.modal.motion.pause()
+		for i in 13:
+			app.modal.set_fraction(i / 12.0)
+			await process_frame
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png("/tmp/pawmate-unfold-%02d.png" % i)
 	await capture("login")
-	app.form("createInvitation")
+	assert(app.modal_card.size.y > 400 and app.modal_card.size.x > 300)
+	assert(app.modal_card.get_global_rect().end.x <= root.get_visible_rect().end.x)
+	var invite := (
+		app.modal_card.find_children("*", "ClayActionCard", true, false)[0] as ClayActionCard
+	)
+	click_button(invite.hit)
+	assert(app.modal_kind == "inviter")
+	var form = app.modal_card.get_child(0)
+	form.editor.nickname_field.text = "小花"
 	await capture("form")
 	app.back()
-	var offline := app.page.find_child("OfflineWorld", true, false) as Button
-	assert(
-		(
-			offline
-			and offline.visible
-			and offline.accessibility_name == app.l10n.t("enterOfflineWorld")
-		)
-	)
-	offline.pressed.emit()
-	assert(app.demo and not app.state.active and app.state.data.is_empty())
+	assert(app.modal_kind == "mailbox")
+	app.back()
+	assert(room == app.room and room.active)
+	tap_at(room.camera.unproject_position(room.partner.position + Vector3.UP * .9))
+	assert(app.interactions.choices.visible)
+	await capture("actions")
+	var initial_scale: float = app.interactions.choices.scale.x
+	room.zoom = 3
+	room.yaw += .3
+	room.adjust_camera()
+	app.interactions.position_menu()
+	assert(app.interactions.choices.scale.x > initial_scale)
+	assert(app.interactions.global_basis.is_equal_approx(room.camera.global_basis))
+	var choice: Button = app.interactions.choices.get_child(0)
+	click_button(choice)
+	assert(app.modal_kind == "playPairs")
+	app.back()
+	room.player.position = Vector3(0, 0, -12)
+	app.interactions.activate(room.partner)
+	assert(not app.interactions.choices.visible)
+	app.builder_panel.open()
+	assert(not room.editing)
+	app.toast_panel.hide()
+	room.player.position = Vector3(.55, 0, 2.85)
+	room.partner.position = Vector3(1.7, 0, 2.85)
+	room.partner_target = room.partner.position
+	room.zoom = 1
+	room.yaw = PI / 6
+	room.focus = room.center
+	room.adjust_camera()
 	await capture("home")
-	var room = app.room
 	assert(room.player and room.partner)
 	if FileAccess.file_exists(
 		ProjectSettings.globalize_path("res://").path_join("../build/clay.zip").simplify_path()
@@ -55,6 +96,8 @@ func check():
 		assert(room.layout.find_children("*", "MultiMeshInstance3D", true, false).size() >= 8)
 		assert(room.player.has_node("FootShadow"))
 	await check_cutaway(room)
+	check_furniture(app)
+
 	app.builder_panel.open()
 	assert(not room.roof.visible)
 	await capture("build")
@@ -62,6 +105,15 @@ func check():
 	# adjacent missing tile. Undo must return to the original roof extent.
 	var width: float = room.roof.get_aabb().size.x
 	app.builder_panel.choose("floor")
+	app.builder_panel.place(Vector3(-5, 0, -5))
+	assert(
+		(
+			app.builder_panel.history.is_empty()
+			and app.builder_panel.hint.text == app.l10n.t("buildCloser")
+		)
+	)
+	app.builder_panel.place(Vector3(7, 0, 3))
+	assert(app.builder_panel.hint.text == app.l10n.t("outsidePlot"))
 	app.builder_panel.place(Vector3(5, 0, 3))
 	assert(room.roof.get_aabb().size.x > width and not room.roof.visible)
 	app.builder_panel.undo()
@@ -122,7 +174,7 @@ func check():
 	assert(room.zoom > 1 and room.stick == -1)
 	assert(not is_equal_approx(room.yaw, PI / 6))
 	room.release()
-	app.state.start({"access_token": "", "pair_id": "preview"}, "inviter")
+	app.state.start({"access_token": "", "pair_id": ""}, "inviter")
 	app.state.data.history = [
 		{"sender": "invitee", "id": 1, "text": "晚上一起做饭吗", "created_at": "2026-12-17T18:09"},
 		{"sender": "inviter", "id": 2, "text": "好呀，我来准备食材", "created_at": "2026-12-17T18:10"}
@@ -159,7 +211,7 @@ func check():
 	app.back()
 	app.open_device_login()
 	await capture("device")
-	app.login()
+	app.back()
 	app.state.data = {
 		"role": "inviter",
 		"invite": "pawmate://pair?server=https%3A%2F%2Fhome.example.test&code=ABCD1234",
@@ -170,10 +222,9 @@ func check():
 	app.open_inviter_setup()
 	await capture("invite_result")
 	var waiting: Dictionary = app.state.data.duplicate(true)
-	app.page.find_child("OfflineWorld", true, false).pressed.emit()
-	assert(app.demo and app.room.player and not app.state.active)
 	app.back()
-	assert(app.mode == "login" and app.state.active and app.state.data == waiting)
+	app.back()
+	assert(app.mode == "room" and room.active and app.state.data == waiting)
 	app.login()
 	app.open_invitee_accept({"server": "https://home.example.test", "code": "ABCD1234"})
 	await capture("accept_review")
@@ -232,3 +283,46 @@ func check_cutaway(room):
 	assert(room.walls.any(func(wall): return wall.scale.y < .3))
 	for mesh in shadows:
 		assert(mesh.is_visible_in_tree() and mesh.global_transform == shadows[mesh])
+
+
+## Route screen taps through the real GUI and world gesture recognizers.
+func tap_at(point: Vector2):
+	for down in [true, false]:
+		var event := InputEventScreenTouch.new()
+		event.position = point
+		event.pressed = down
+		root.push_input(event, true)
+
+
+## The same object menu works after a house rebuild. Moving away invalidates
+## the current choices even if the player still has a pending click.
+func check_furniture(app):
+	var room = app.room
+	var origin: Vector3 = room.player.position
+	room.player.position = Vector3(2.5, 0, .4)
+	room.adjust_camera()
+	var table := false
+	for entry in app.interactions.targets:
+		if entry.node.get_meta("furnishing", "") == "table":
+			app.interactions.activate(entry.node)
+			assert(
+				(
+					app.interactions.choices.visible
+					and app.interactions.actions == ["playPairs", "build_open"]
+				)
+			)
+			table = true
+	assert(table)
+	room.player.position = origin
+	app.interactions.perform("playPairs")
+	assert(not is_instance_valid(app.modal))
+
+
+## Native buttons under a CanvasGroup must still receive pointer events.
+func click_button(button: Button):
+	for down in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = down
+		click.position = button.get_global_rect().get_center()
+		root.push_input(click, true)

@@ -57,11 +57,12 @@ static func icon_font() -> FontFile:
 static func _flat(
 	color: Color, border_color: Color, border_width: int, radius := 14
 ) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = color
-	box.border_color = border_color
-	box.set_border_width_all(border_width)
-	box.set_corner_radius_all(radius)
+	if color == Color.TRANSPARENT:
+		return PawmateColors.focus_ring(radius)
+	var box := PawmateColors.surface(color, radius, 3)
+	if border_color == PawmateColors.LAVENDER:
+		box.border_color = PawmateColors.FOCUS
+		box.set_border_width_all(border_width)
 	box.set_content_margin_all(12)
 	return box
 

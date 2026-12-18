@@ -1,10 +1,11 @@
-## Port of Flutter `HanddrawnScaffold`: paper AppBar + SafeArea page body.
-class_name HanddrawnScaffold
+## Shared modal header, back navigation and scrollable page body.
+class_name ClayScaffold
 extends VBoxContainer
 
 var title := ""
 var body: Control
 var actions: Array[Control] = []
+var back: ClayIconButton
 var on_back := Callable()
 
 
@@ -28,7 +29,7 @@ func _init(
 	bar.alignment = BoxContainer.ALIGNMENT_BEGIN
 	add_child(bar)
 	if back_action.is_valid():
-		var back := CrayonIconButton.new("", MaterialIcon.create("arrow_back", 24.0), back_action)
+		back = ClayIconButton.new("", MaterialIcon.create("arrow_back", 24.0), back_action)
 		back.custom_minimum_size = Vector2(56, 56)
 		bar.add_child(back)
 	if not title.is_empty():
@@ -61,6 +62,15 @@ func _init(
 static func scroll_body(content: Control, padding: Array = [24, 0, 24, 0]) -> ScrollContainer:
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	# A slim cocoa thumb keeps the scroller visible without competing with the cards.
+	var bar := scroll.get_v_scroll_bar()
+	var rail := StyleBoxEmpty.new()
+	rail.content_margin_left = 4
+	bar.add_theme_stylebox_override("scroll", rail)
+	for state in ["grabber", "grabber_highlight", "grabber_pressed"]:
+		var thumb := PawmateColors.surface(Color(PawmateColors.SOFT_BROWN, .35), 2, 0)
+		thumb.content_margin_left = 4
+		bar.add_theme_stylebox_override(state, thumb)
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var margin := MarginContainer.new()
@@ -72,3 +82,10 @@ static func scroll_body(content: Control, padding: Array = [24, 0, 24, 0]) -> Sc
 	scroll.add_child(margin)
 	margin.add_child(content)
 	return scroll
+
+
+## The owner provides the active locale whenever a page is mounted.
+func label_back(label: String):
+	if back:
+		back.accessibility_name = label
+		back.tooltip_text = label

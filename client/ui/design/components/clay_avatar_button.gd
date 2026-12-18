@@ -1,12 +1,12 @@
-## Port of Flutter `CrayonAvatarButton`: accessible 112px upload silhouette.
-class_name CrayonAvatarButton
+## Port of Flutter `ClayAvatarButton`: accessible 112px upload silhouette.
+class_name ClayAvatarButton
 extends Control
 
 signal pressed
 
 var label_text := ""
 var avatar := ""
-var _doodle: ProfileDoodleIcon
+var _portrait: ClayIcon
 var _avatar_node: Control
 var _hit: Button
 
@@ -21,12 +21,14 @@ func _init(label_value := "", avatar_base64 := "", action: Callable = Callable()
 	accessibility_name = label_text
 	if action.is_valid():
 		pressed.connect(action)
-	_doodle = ProfileDoodleIcon.new(not avatar.is_empty(), true, false, 112)
-	add_child(_doodle)
-	_doodle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_portrait = ClayIcon.new("Inviter", true, 100)
+	_portrait.visible = avatar.is_empty()
+	add_child(_portrait)
+	_portrait.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if not avatar.is_empty():
 		_refresh_avatar()
 	_hit = Button.new()
+	_hit.accessibility_name = label_value
 	_hit.flat = true
 	_hit.focus_mode = Control.FOCUS_ALL
 	for state in ["normal", "hover", "pressed"]:
@@ -49,8 +51,8 @@ func _refresh_avatar():
 ## Replaces the portrait and redraws the upload plus-sign position.
 func set_avatar(avatar_base64: String):
 	avatar = avatar_base64
-	_doodle.has_avatar = not avatar.is_empty()
-	_doodle.queue_redraw()
+	_portrait.visible = avatar.is_empty()
+	_portrait.queue_redraw()
 	_refresh_avatar()
 
 
@@ -61,6 +63,7 @@ func set_enabled(value: bool):
 
 ## Updates the localized label, accessibility name and tooltip together.
 func set_label(value: String):
+	_hit.accessibility_name = value
 	label_text = value
 	tooltip_text = value
 	accessibility_name = value

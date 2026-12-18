@@ -1,11 +1,11 @@
 ## Port of Flutter `InviteeAcceptPage`.
 class_name InviteeAcceptPage
-extends HanddrawnScaffold
+extends ClayScaffold
 
 var app
 var link: Dictionary
 var editor: MemberProfileEditor
-var accept_button: HanddrawnButton
+var accept_button: ClayButton
 var error_wrap: MarginContainer
 var error_note: PairingErrorNote
 
@@ -18,7 +18,7 @@ func _init(owner_app, invite_link: Dictionary):
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 0)
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var card := HanddrawnCard.new(PawmateColors.INVITE_PAPER)
+	var card := ClayCard.new(PawmateColors.INVITE_PAPER)
 	column.add_child(card)
 	var inner := VBoxContainer.new()
 	inner.add_theme_constant_override("separation", 0)
@@ -63,7 +63,7 @@ func _init(owner_app, invite_link: Dictionary):
 	server_label.add_theme_color_override("default_color", PawmateColors.INK)
 	inner.add_child(server_label)
 	_gap(inner, 20)
-	accept_button = HanddrawnButton.new(
+	accept_button = ClayButton.new(
 		l10n.t("acceptInvitation"), func(): app.submit_accept(self), true, "favorite_border"
 	)
 	inner.add_child(accept_button)
@@ -71,7 +71,7 @@ func _init(owner_app, invite_link: Dictionary):
 	error_wrap.visible = false
 	error_wrap.add_theme_constant_override("margin_top", 18)
 	column.add_child(error_wrap)
-	var body := HanddrawnScaffold.scroll_body(column, [20, 16, 20, 32])
+	var body := ClayScaffold.scroll_body(column, [20, 16, 20, 32])
 	super(l10n.t("joinHome"), body, [], app.back)
 
 
