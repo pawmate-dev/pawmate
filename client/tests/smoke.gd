@@ -558,6 +558,16 @@ func check_chat(app):
 func check_partner_motion(room):
 	var original: Vector3 = room.partner.position
 	var facing: float = room.partner.rotation.y
+	# These valid front-door contacts used to jump to (-4.5, -4.5).
+	for point in [
+		Vector3(.67, 0, 4), Vector3(1.33, 0, 4), Vector3(1.6, 0, 4.435), Vector3(.63, 0, 4.31)
+	]:
+		room.receive_partner(point, 0.)
+		assert(room.partner_target.is_equal_approx(point))
+		assert(room.safe_point(point).is_equal_approx(point))
+	var blocked := Vector3(.16, 0, 4)
+	var recovered: Vector3 = room.safe_point(blocked)
+	assert(recovered != blocked and recovered.distance_to(blocked) <= .51)
 	room.partner.position = Vector3(-2, 0, 6)
 	room.partner_filtered = room.partner.position
 	for frame in 72:

@@ -7,6 +7,7 @@
 # give the 2.5D dollhouse feel requested by the product.
 extends Node3D
 
+const ACTOR_RADIUS := .34
 const Terrain = preload("res://world/terrain.gd")
 var terrain: Terrain
 const Plan = preload("res://world/plan.gd")
@@ -160,7 +161,7 @@ func actor(model: Node3D, coords: Array, facing := PI / 4.0) -> CharacterBody3D:
 	body.motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 	var collider := CollisionShape3D.new()
 	collider.shape = CylinderShape3D.new()
-	collider.shape.radius = .34
+	collider.shape.radius = ACTOR_RADIUS
 	collider.shape.height = 1.4
 	collider.position.y = .7
 	body.add_child(collider)
@@ -200,35 +201,38 @@ func receive_partner(point: Vector3, facing: float):
 	partner_facing_target = facing
 
 
-## Avoid spawning inside newly placed furniture after offline or remote edits.
+## Test the same circular footprint as the physics cylinder. A square
+## expansion incorrectly rejects valid contacts near the corners of jambs.
+static func overlaps_building(point: Vector3, blocks: Array) -> bool:
+	for shape in blocks:
+		var d: Vector3 = (point - shape.global_position).abs() - shape.shape.size * .5
+		var nearest := Vector2(maxf(d.x, 0.), maxf(d.z, 0.))
+		if nearest.length_squared() < ACTOR_RADIUS * ACTOR_RADIUS - .00001:
+			return true
+	return false
+
+
+## Only spawning and plan changes require obstacle recovery. Search from
+## the displaced character outward so a new wall moves them to its edge.
 func safe_point(p: Vector3) -> Vector3:
 	if not building:
 		return p
-	# A remote dock removal returns occupants to the new end of the deck.
 	p = constrain_walk(p)
 	var blocks := building.find_children("*", "CollisionShape3D", true, false)
-	# Try nearby positions before the indoor fallback grid. In particular,
-	# a new end piling can occupy the previous position at the side rail.
-	var candidates := [p]
+	if not overlaps_building(p, blocks):
+		return p
 	if p.z >= 13.4:
-		candidates.append(Vector3(0, 0, p.z))
-	if p.z >= 6:
-		candidates.append(p + Vector3.BACK * .65)
-		candidates.append(p - Vector3.BACK * .65)
-	for i in candidates.size() + 100:
-		var index: int = i - candidates.size()
-		var sample: Vector3 = (
-			candidates[i] if index < 0 else Vector3(index % 10 - 4.5, 0, floori(index / 10.) - 4.5)
-		)
-		var clear := on_land(sample)
-		for shape in blocks:
-			var d: Vector3 = (sample - shape.global_position).abs() - shape.shape.size * .5
-			if d.x < .36 and d.z < .36:
-				clear = false
-				break
-		if clear:
-			return sample
-	return Vector3(0, 0, 7)
+		var deck := Vector3(0, 0, p.z)
+		if on_land(deck) and not overlaps_building(deck, blocks):
+			return deck
+	for ring in range(1, 49):
+		var radius := ring * .25
+		for i in 16:
+			var offset := Vector3.RIGHT.rotated(Vector3.UP, i * TAU / 16.) * radius
+			var sample := constrain_walk(p + offset)
+			if not overlaps_building(sample, blocks):
+				return sample
+	return p
 
 
 ## Keep both avatars and the interpolated destination out of new blockers.
