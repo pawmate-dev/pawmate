@@ -127,14 +127,24 @@ func check():
 	assert(bob.data.history.size() == 1 and bob.data.unread == 1)
 	var read = await bob.api.request("chat/read", {"message_id": int(bob.data.history[0].id)})
 	assert(read.read_id == 1)
-	var photo = await alice.api.upload(
-		{"client_id": "test-upload", "kind": "image", "name": "cat.png", "data": avatar}
+	# Use the real queue, then render the partner's history via the
+	# authenticated attachment endpoint even for legacy Android IDs.
+	alice.enqueue({"kind": "image", "name": "image%3A24648", "data": avatar})
+	alice.enqueue({"text": "after photo"})
+	while alice.sending:
+		await process_frame
+	assert(alice.data.outbox.is_empty())
+	await bob.sync()
+	assert(bob.data.history.size() == 3 and bob.data.history[2].text == "after photo")
+	var photo: Dictionary = bob.data.history[1]
+	var view := ChatAttachmentView.new(
+		{"l10n": AppLocalizations.load_locale("zh")}, bob, photo.attachment
 	)
-	assert(photo is Dictionary)
-	var downloaded = await bob.api.request(
-		"chat/attachments/" + str(int(photo.id)), null, -1, "application/json", true
-	)
-	assert(downloaded == avatar)
+	root.add_child(view)
+	while not view.image_loaded and not view.image_failed:
+		await process_frame
+	assert(view.image_loaded and view.image_bytes == avatar)
+	view.queue_free()
 	var code = await alice.api.request("pairing/devices/login-codes", {})
 	var other := API.new()
 	root.add_child(other)

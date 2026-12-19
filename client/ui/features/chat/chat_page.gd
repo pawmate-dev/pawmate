@@ -14,6 +14,7 @@ var incoming := {}
 var reading := false
 var _at_latest := true
 var _rendering := false
+var _render_again := false
 
 
 ## Composes the Flutter ChatPage hierarchy: viewport, scrolling history column, empty-state card, latest button and ChatComposer.
@@ -131,7 +132,10 @@ static func _stamp(value: String) -> float:
 ## Rebuilds grouped ChatMessageBubble rows from history/outbox, attaches ChatAttachmentView content and tracks incoming bubbles for read receipts.
 func render():
 	if _rendering:
+		# An upload acknowledgement can arrive during the two layout frames.
+		_render_again = true
 		return
+	_render_again = false
 	_rendering = true
 	if not is_instance_valid(self) or not is_inside_tree():
 		_rendering = false
@@ -176,12 +180,17 @@ func render():
 				delivery = "sending"
 				status = l10n.t("sending")
 		var content: Control = null
+		var body := str(message.get("text", ""))
 		if message.has("attachment") or message.has("data") or message.has("kind"):
 			var file: Dictionary = message.get("attachment", message)
 			var local: Variant = message.get("data") if message.has("data") else null
 			if is_pending and local is PackedByteArray:
 				file = message.duplicate()
 				file["size"] = local.size()
+			# The server echoes the file name in text. Old Android picks
+			# may contain a document ID instead of a human-readable name.
+			if file.get("kind") == "image" and body == file.get("name"):
+				body = ""
 			content = ChatAttachmentView.new(app, session, file, local)
 		var time_text := str(message.get("created_at", ""))
 		var bubble: ChatMessageBubble
@@ -191,20 +200,14 @@ func render():
 				message.failed = false
 				session.flush()
 		bubble = ChatMessageBubble.new(
-			str(message.get("text", "")),
-			own,
-			status,
-			time_text,
-			delivery,
-			group_end,
-			retry,
-			content
+			body, own, status, time_text, delivery, group_end, retry, content
 		)
 		history.add_child(bubble)
 		if not own and message.has("id"):
 			incoming[int(message.id)] = bubble
-	await get_tree().process_frame
-	await get_tree().process_frame
+	var tree := get_tree()
+	await tree.process_frame
+	await tree.process_frame
 	if not is_instance_valid(self) or not is_inside_tree():
 		_rendering = false
 		return
@@ -212,6 +215,8 @@ func render():
 	_at_latest = at_end
 	acknowledge()
 	_rendering = false
+	if _render_again:
+		render.call_deferred()
 
 
 ## Removes and frees every child of the container before a rebuild.
@@ -276,46 +281,39 @@ func _show_stickers():
 	app.notify(l10n.t("chatStickersPlanned"))
 
 
-## Validates picked attachment size/name and image decodability, then enqueues it in the offline outbox.
+## Keep the Android content URI intact until FileAccess has read the stream.
 func _pick(image_only: bool):
-	if session.api.revoked:
+	if not session.api.revoked:
+		app.pick_file(accept_file.bind(image_only), image_only)
+
+
+## Check the selected bytes before queuing. Document providers may return
+## opaque IDs without an extension even for ordinary PNG or JPEG images.
+func accept_file(path: String, image_only: bool):
+	if session.api.revoked or not is_inside_tree():
 		return
-	app.pick_file(
-		func(path: String):
-			if path.is_empty():
-				return
-			var file := FileAccess.open(path, FileAccess.READ)
-			var name := path.get_file()
-			if (
-				not file
-				or file.get_length() < 1
-				or file.get_length() > 20971520
-				or name.contains('"')
-				or name.contains("\n")
-				or name.contains("\r")
-			):
-				app.notify(l10n.t("attachmentPickError"))
-				return
-			var bytes := file.get_buffer(file.get_length())
-			if image_only and decode_image(bytes) == null:
-				app.notify(l10n.t("attachmentPickError"))
-				return
-			session.enqueue(
-				{"kind": "image" if image_only else "file", "name": name, "data": bytes}
-			)
-			_show_latest(),
-		image_only
-	)
-
-
-## Decodes PNG/JPEG bytes with the Flutter 25-million-pixel decompression guard.
-static func decode_image(bytes: PackedByteArray) -> Image:
-	var image := Image.new()
-	if bytes.size() >= 4 and bytes.slice(0, 4).hex_encode() == "89504e47":
-		if image.load_png_from_buffer(bytes) != OK:
-			return null
-	elif image.load_jpg_from_buffer(bytes) != OK:
-		return null
-	if image.get_width() * image.get_height() > 25000000:
-		return null
-	return image
+	if path.is_empty():
+		return
+	var file := FileAccess.open(path, FileAccess.READ)
+	var name := path.get_file()
+	if (
+		not file
+		or file.get_length() < 1
+		or file.get_length() > 20971520
+		or name.contains('"')
+		or name.contains("\n")
+		or name.contains("\r")
+	):
+		app.notify(l10n.t("attachmentPickError"))
+		return
+	var bytes := file.get_buffer(file.get_length())
+	if bytes.size() != file.get_length():
+		app.notify(l10n.t("attachmentPickError"))
+		return
+	if image_only and ChatAttachmentView.decode_image(bytes) == null:
+		app.notify(l10n.t("attachmentPickError"))
+		return
+	if image_only and name.get_extension().to_lower() not in ["jpg", "jpeg", "png"]:
+		name = "photo.png" if bytes[0] == 0x89 else "photo.jpg"
+	session.enqueue({"kind": "image" if image_only else "file", "name": name, "data": bytes})
+	_show_latest()

@@ -508,7 +508,7 @@ func check_highlands(room):
 
 
 ## Exercise the TextEdit signal and actual button hit area without calling
-## page internals.
+## page internals. A second enqueue during layout must also become visible.
 func check_chat(app):
 	app.state.online = false
 	var composer: ChatComposer = app.chat.composer
@@ -522,3 +522,31 @@ func check_chat(app):
 		click.pressed = pressed
 		root.push_input(click, true)
 	assert(composer.text.is_empty() and app.state.data.outbox[0].text == "你好")
+	var photo := Image.create(320, 240, false, Image.FORMAT_RGB8)
+	photo.fill(PawmateColors.SKY)
+	var icon := ClayIcon.new("Invitee")
+	if icon.texture:
+		var face := icon.texture.get_image()
+		face.resize(220, 220)
+		face.convert(Image.FORMAT_RGBA8)
+		photo.convert(face.get_format())
+		photo.blend_rect(face, Rect2i(0, 0, 220, 220), Vector2i(50, 10))
+	icon.free()
+	var path := "user://image%3A24648"
+	assert(photo.save_jpg(path) == OK)
+	app.chat.accept_file(path, true)
+	assert(app.state.data.outbox[1].name == "photo.jpg")
+	DirAccess.remove_absolute(path)
+	for frame in 10:
+		await process_frame
+	var bubble: ChatMessageBubble = app.chat.history.get_child(-1)
+	var view: ChatAttachmentView = bubble.content_widget
+	assert(view and view.image_loaded)
+	bubble._rebuild()
+	await capture("chat-photo")
+	assert(is_instance_valid(view) and view.is_visible_in_tree())
+	var button: Button = view.image_slot.get_child(0)
+	assert(button.size.y >= 160 and bubble.size.y >= button.size.y)
+	button.pressed.emit()
+	assert(app.image_preview.photo.texture != null)
+	app.close_preview()

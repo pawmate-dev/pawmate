@@ -60,8 +60,8 @@ func _init(owner_app, name_value: String, data: PackedByteArray):
 	holder.accessibility_name = app.l10n.t("imagePreviewHint")
 	holder.tooltip_text = app.l10n.t("imagePreviewHint")
 	column.add_child(holder)
-	var image := Image.new()
-	if image.load_png_from_buffer(bytes) != OK and image.load_jpg_from_buffer(bytes) != OK:
+	var image := ChatAttachmentView.decode_image(bytes)
+	if not image:
 		caption = Label.new()
 		caption.text = app.l10n.t("attachmentUnavailable")
 		holder.add_child(caption)

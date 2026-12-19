@@ -140,34 +140,36 @@ func _load_image():
 		_show_unavailable()
 		return
 	image_bytes = bytes
-	image_loaded = true
 	_show_thumbnail()
 
 
-## Implements the ported Flutter behavior for this widget/helper with matching geometry and state rules.
+## Keep a stable hit area while the preview texture is scaled to fit.
 func _show_thumbnail():
 	_clear(image_slot)
 	if image_bytes.is_empty():
 		return
-	var image := Image.new()
-	if (
-		image.load_png_from_buffer(image_bytes) != OK
-		and image.load_jpg_from_buffer(image_bytes) != OK
-	):
+	var image := decode_image(image_bytes)
+	if not image:
+		image_failed = true
 		_show_unavailable()
 		return
+	image_loaded = true
+	# Keep the original bytes for full-screen viewing and saving.
+	var scale_factor := minf(1., 480. / maxf(image.get_width(), image.get_height()))
+	if scale_factor < 1.:
+		image.resize(
+			maxi(1, roundi(image.get_width() * scale_factor)),
+			maxi(1, roundi(image.get_height() * scale_factor))
+		)
 	var texture := TextureRect.new()
 	texture.texture = ImageTexture.create_from_image(image)
 	texture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	texture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	texture.custom_minimum_size = Vector2(220, 180)
-	texture.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	texture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var button := Button.new()
 	button.flat = true
 	button.accessibility_name = app.l10n.t("openImagePreview")
 	button.tooltip_text = app.l10n.t("openImagePreview")
-	button.custom_minimum_size = Vector2(44, 44)
 	for state in ["normal", "hover", "pressed"]:
 		button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	var focus := StyleBoxFlat.new()
@@ -179,7 +181,9 @@ func _show_thumbnail():
 	button.pressed.connect(
 		func(): app.show_image_preview(str(attachment.get("name", "")), image_bytes)
 	)
+	button.custom_minimum_size = Vector2(192, 160)
 	button.add_child(texture)
+	texture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	image_slot.add_child(button)
 
 
@@ -210,3 +214,21 @@ func save():
 	save_icon.enabled = true
 	save_icon.queue_redraw()
 	save_button.disabled = false
+
+
+## Decodes PNG/JPEG bytes with the Flutter 25-million-pixel decompression guard.
+static func decode_image(bytes: PackedByteArray) -> Image:
+	var image := Image.new()
+	if bytes.size() >= 4 and bytes.slice(0, 4).hex_encode() == "89504e47":
+		if image.load_png_from_buffer(bytes) != OK:
+			return null
+	elif (
+		bytes.size() < 2
+		or bytes[0] != 0xff
+		or bytes[1] != 0xd8
+		or image.load_jpg_from_buffer(bytes) != OK
+	):
+		return null
+	if image.get_width() * image.get_height() > 25000000:
+		return null
+	return image

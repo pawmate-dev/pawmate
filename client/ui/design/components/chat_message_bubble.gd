@@ -69,7 +69,13 @@ func _init(
 	_flow = HFlowContainer.new()
 	_flow.add_theme_constant_override("h_separation", 0)
 	_flow.add_theme_constant_override("v_separation", 0)
-	_surface.add_child(_flow)
+	# Reflow replaces text tokens only. A pending download or an
+	# already decoded thumbnail must survive every resize.
+	var column := VBoxContainer.new()
+	_surface.add_child(column)
+	if content_widget:
+		column.add_child(content_widget)
+	column.add_child(_flow)
 	resized.connect(_rebuild)
 	if on_retry.is_valid():
 		_surface.tooltip_text = status
@@ -176,10 +182,6 @@ func _rebuild():
 			icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			meta.add_child(icon)
 		_flow.add_child(meta)
-	if content_widget and is_instance_valid(content_widget):
-		_flow.add_child(content_widget)
-		if content_widget.get_parent() != _flow:
-			_flow.move_child(content_widget, 0)
 
 
 ## Implements the ported Flutter behavior for this widget/helper with matching geometry and state rules.
