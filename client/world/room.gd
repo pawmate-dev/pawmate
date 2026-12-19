@@ -7,6 +7,8 @@
 # give the 2.5D dollhouse feel requested by the product.
 extends Node3D
 
+const Terrain = preload("res://world/terrain.gd")
+var terrain: Terrain
 const Plan = preload("res://world/plan.gd")
 signal tapped(point: Vector3)
 signal object_tapped(point: Vector2)
@@ -101,6 +103,7 @@ func install(scene: Node3D, role: String, snapshot: Dictionary) -> bool:
 		remove_child(layout)
 		layout.queue_free()
 	layout = scene
+	terrain = scene.get_meta("terrain") if island else null
 	add_child(scene)
 	mailbox = preload("res://world/mailbox.gd").build(scene) if island else null
 	if island:
@@ -174,7 +177,7 @@ func _exit_tree():
 ## Project onto the nearest part of the walkable union. Float rounding
 ## at a deck edge must never switch the next step to the distant beach.
 func constrain_walk(point: Vector3) -> Vector3:
-	var beach := point.limit_length(14)
+	var beach := terrain.ground(point)
 	if Plan.Outdoor.length_in_sections(plan) == 0:
 		return beach
 	var deck := Vector3(
@@ -184,7 +187,7 @@ func constrain_walk(point: Vector3) -> Vector3:
 
 
 func on_land(point: Vector3) -> bool:
-	return point.is_equal_approx(constrain_walk(point))
+	return point.distance_squared_to(constrain_walk(point)) < .00001
 
 
 ## Avoid spawning inside newly placed furniture after offline or remote edits.
@@ -299,7 +302,9 @@ func adjust_camera():
 	# In orthographic mode the default 4000 m depth range loses precision
 	# on mobile. Fit the pitched ground and leave clearance for tree crowns.
 	var half_height := camera.size * .5 / get_viewport().get_visible_rect().size.aspect()
-	camera_distance = maxf(extent + 10, half_height / tan(-camera.rotation.x) + 10)
+	camera_distance = maxf(
+		extent + 10, half_height / tan(-camera.rotation.x) + 22 + absf(focus.y) * 2
+	)
 	camera.near = 1.0
 	camera.far = camera_distance * 2
 	camera.position = focus + camera.basis.z * camera_distance
@@ -355,11 +360,18 @@ func drag(index: int, point: Vector2):
 		var span := old.distance_to(other)
 		if span > 12 and point.distance_to(other) > 12:
 			yaw = wrapf(yaw + (old - other).angle_to(point - other), -PI, PI)
-			zoom = clampf(zoom * point.distance_to(other) / span, .35, 3.5)
+			zoom = clampf(
+				zoom * point.distance_to(other) / span,
+				Terrain.MIN_ZOOM if terrain and not editing else .35,
+				3.5
+			)
 		adjust_camera()
 		focus += pivot - ground((point + other) * .5)
-		var pivot_center: Vector3 = player.position if editing else center
-		focus = pivot_center + (focus - pivot_center).limit_length(extent)
+		var pivot_center: Vector3 = (
+			player.position if editing else (Terrain.CENTER if terrain else center)
+		)
+		var reach := 58. if terrain and not editing else extent
+		focus = pivot_center + (focus - pivot_center).limit_length(reach)
 		adjust_camera()
 	elif point.distance_to(anchor) > 10 or tap_id == -1:
 		tap_id = -1
@@ -387,7 +399,9 @@ func _unhandled_input(event):
 				and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]
 			):
 				zoom = clampf(
-					zoom * (1.12 if event.button_index == MOUSE_BUTTON_WHEEL_UP else .89), .35, 3.5
+					zoom * (1.12 if event.button_index == MOUSE_BUTTON_WHEEL_UP else .89),
+					Terrain.MIN_ZOOM if terrain and not editing else .35,
+					3.5
 				)
 				adjust_camera()
 		elif event is InputEventMouseMotion:
@@ -402,7 +416,14 @@ func _physics_process(delta):
 		return
 	last_position = player.position
 	var previous_partner := partner.position
-	partner.position = partner.position.move_toward(partner_target, delta * 5)
+	# Long offline gaps may put the destination across the lake.
+	# Do not visibly interpolate a straight line through water.
+	if terrain and partner.position.distance_to(partner_target) > 8:
+		partner.position = partner_target
+		previous_partner = partner_target
+	elif partner.position != partner_target:
+		var next := partner.position.move_toward(partner_target, delta * 5)
+		partner.position = constrain_walk(next) if terrain else next
 	partner.rotation.y = lerp_angle(
 		partner.rotation.y, partner_facing_target, clampf(delta * 8.0, 0.0, 1.0)
 	)

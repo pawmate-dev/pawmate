@@ -138,6 +138,7 @@ func check():
 	room.zoom = .35
 	room.adjust_camera()
 	await capture("island")
+	await check_highlands(room)
 	# Close and wide zoom must both track small, continuous motion without
 	# waiting for the avatar to reach the old camera threshold.
 	for factor in [.35, 1., 3.5]:
@@ -469,4 +470,37 @@ func check_tide(room):
 	sea.refresh()
 	room.focus = previous
 	room.zoom = zoom
+	room.adjust_camera()
+
+
+## Explore the new shore limits and confirm the two water bodies are separate.
+func check_highlands(room):
+	var terrain = room.terrain
+	assert(room.layout.has_node("Lake") and room.layout.has_node("Ocean"))
+	var highest := Vector3.ZERO
+	for p in terrain.vertices:
+		if p.y > highest.y:
+			highest = p
+	assert(highest.y > 8 and not room.on_land(terrain.CENTER))
+	var recovered: Vector3 = room.safe_point(Vector3(highest.x, 0, highest.z))
+	assert(absf(recovered.y - highest.y) < .15)
+	for i in 64:
+		var ray := Vector3.RIGHT.rotated(Vector3.UP, i * TAU / 64.)
+		for radius in [1., 95.]:
+			var point: Vector3 = room.constrain_walk(terrain.CENTER + ray * radius)
+			assert(point.is_finite() and room.on_land(point))
+	var original: Vector3 = room.focus
+	var yaw: float = room.yaw
+	room.yaw = 0
+	room.focus = terrain.CENTER
+	room.zoom = terrain.MIN_ZOOM
+	room.adjust_camera()
+	await capture("map")
+	room.zoom = .32
+	room.focus = terrain.CENTER + Vector3(0, 3, -17)
+	room.adjust_camera()
+	await capture("ridge")
+	room.focus = original
+	room.yaw = yaw
+	room.zoom = .35
 	room.adjust_camera()
