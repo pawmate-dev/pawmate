@@ -1,0 +1,506 @@
+# Headless/graphical smoke runner for the main UI flows.
+#
+# Drives the real main scene through login, invite form, demo room,
+# joystick and pinch gestures, chat draft persistence and the local
+# interaction menu. In graphical mode it also saves reference screenshots
+# to /tmp (never into the repository).
+extends SceneTree
+
+
+## Deferred entry point so SceneTree is ready before nodes are added.
+func _initialize():
+	check.call_deferred()
+
+
+## Waits several frames plus a rendered frame, then snapshots the root
+## viewport when running with a display server.
+func capture(name: String):
+	for n in 5:
+		await process_frame
+	if DisplayServer.get_name() != "headless":
+		await create_timer(.32).timeout
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("/tmp/pawmate-godot-" + name + ".png")
+
+
+## Assertion-driven flow test. Fails fast on broken input, persistence
+## or layout behavior when run via `tools/client test`.
+func check():
+	var app = preload("res://main.tscn").instantiate()
+	root.add_child(app)
+	app.apply_locale("zh")
+	assert(app.demo and app.state.data.is_empty())
+	var room = app.room
+	await check_daylight(room, app)
+	await capture("entry")
+	tap_at(room.camera.unproject_position(room.mailbox.global_position + Vector3.UP * .8))
+	assert(app.modal_kind == "mailbox" and not room.active)
+	if DisplayServer.get_name() != "headless":
+		await process_frame
+		if app.modal.motion:
+			app.modal.motion.pause()
+		for i in 13:
+			app.modal.set_fraction(i / 12.0)
+			await process_frame
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png("/tmp/pawmate-unfold-%02d.png" % i)
+	await capture("login")
+	assert(app.modal_card.size.y > 400 and app.modal_card.size.x > 300)
+	assert(app.modal_card.get_global_rect().end.x <= root.get_visible_rect().end.x)
+	var invite := (
+		app.modal_card.find_children("*", "ClayActionCard", true, false)[0] as ClayActionCard
+	)
+	await check_scroll(app, invite.find_children("*", "ClayIcon", true, false)[0])
+	click_button(invite.hit)
+	assert(app.modal_kind == "inviter")
+	var form = app.modal_card.get_child(0)
+	form.editor.nickname_field.text = "小花"
+	await capture("form")
+	await check_scroll(app, form.editor.nickname_field.edit)
+	app.back()
+	assert(app.modal_kind == "mailbox")
+	app.back()
+	assert(room == app.room and room.active)
+	tap_at(room.camera.unproject_position(room.partner.position + Vector3.UP * .9))
+	assert(app.interactions.choices.visible)
+	assert(app.interactions.actions == ["games", "kiss", "hug", "holdHands"])
+	await capture("actions")
+	var initial_scale: float = app.interactions.choices.scale.x
+	room.zoom = 3
+	room.yaw += .3
+	room.adjust_camera()
+	app.interactions.position_menu()
+	assert(app.interactions.choices.scale.x > initial_scale)
+	assert(app.interactions.global_basis.is_equal_approx(room.camera.global_basis))
+	var choice: Button = app.interactions.choices.get_child(0)
+	click_button(choice)
+	assert(not is_instance_valid(app.modal) and app.toast_label.text == app.l10n.t("actionPending"))
+	app.toast_panel.hide()
+	room.player.position = Vector3(0, 0, -12)
+	app.interactions.activate(room.partner)
+	assert(not app.interactions.choices.visible)
+	app.builder_panel.open()
+	assert(not room.editing)
+	app.toast_panel.hide()
+	room.player.position = Vector3(.55, 0, 2.85)
+	room.partner.position = Vector3(1.7, 0, 2.85)
+	room.partner_target = room.partner.position
+	room.zoom = 1
+	room.yaw = PI / 6
+	room.focus = room.center
+	room.adjust_camera()
+	await capture("home")
+	assert(room.player and room.partner)
+	if FileAccess.file_exists(
+		ProjectSettings.globalize_path("res://").path_join("../build/clay.zip").simplify_path()
+	):
+		assert(
+			room.kit and room.local_pose.joints.size() == 5 and room.remote_pose.joints.size() == 5
+		)
+		assert(room.layout.find_children("*", "MultiMeshInstance3D", true, false).size() >= 8)
+		assert(room.player.has_node("FootShadow"))
+	await check_tide(room)
+	check_dock(room)
+	await check_outdoor(app)
+	await check_cutaway(room)
+	check_furniture(app)
+
+	app.builder_panel.open()
+	assert(not room.roof.visible)
+	await capture("build")
+	# Extending one corner should grow the exterior without covering its
+	# adjacent missing tile. Undo must return to the original roof extent.
+	var width: float = room.roof.get_aabb().size.x
+	app.builder_panel.choose("floor")
+	app.builder_panel.place(Vector3(-5, 0, -5))
+	assert(
+		(
+			app.builder_panel.history.is_empty()
+			and app.builder_panel.hint.text == app.l10n.t("buildCloser")
+		)
+	)
+	app.builder_panel.place(Vector3(7, 0, 3))
+	assert(app.builder_panel.hint.text == app.l10n.t("outsidePlot"))
+	app.builder_panel.place(Vector3(5, 0, 3))
+	assert(room.roof.get_aabb().size.x > width and not room.roof.visible)
+	app.builder_panel.undo()
+	assert(is_equal_approx(room.roof.get_aabb().size.x, width))
+	app.builder_panel.choose("pot")
+	for down in [true, false]:
+		var tap := InputEventScreenTouch.new()
+		tap.pressed = down
+		tap.position = room.camera.unproject_position(Vector3(3, 0, 3))
+		root.push_input(tap, true)
+	assert(room.plan["1,1,f"] == "pot0")
+	app.builder_panel.undo()
+	assert(room.plan["1,1,f"] == "floor")
+	app.builder_panel.finish(false)
+	room.zoom = .35
+	room.adjust_camera()
+	await capture("island")
+	await check_highlands(room)
+	# Close and wide zoom must both track small, continuous motion without
+	# waiting for the avatar to reach the old camera threshold.
+	for factor in [.35, 1., 3.5]:
+		room.zoom = factor
+		room.adjust_camera()
+		room.following = true
+		room.last_position = room.player.position
+		room.focus = room.player.position + Vector3.UP * .65 - Vector3.RIGHT * .2
+		for i in 20:
+			var before: float = room.focus.x
+			room._process(1. / 60.)
+			assert(room.focus.x > before and room.focus.x < room.player.position.x)
+		room.following = false
+	room.focus = room.center
+	room.zoom = 1
+	room.adjust_camera()
+	await physics_frame
+	assert(
+		not room.player.test_move(Transform3D(Basis.IDENTITY, Vector3(1, 0, 3)), Vector3(0, 0, 2))
+	)
+	assert(room.player.test_move(Transform3D(Basis.IDENTITY, Vector3(-1, 0, 3)), Vector3(0, 0, 2)))
+	room.touch(0, Vector2(70, 700), true)
+	room.drag(0, Vector2(120, 700))
+	var start: Vector3 = room.player.position
+	for i in 15:
+		await physics_frame
+	assert(start.distance_to(room.player.position) > .1)
+	if room.kit:
+		assert(room.local_pose.amount > .1)
+		assert(
+			(
+				(
+					room.local_pose.joints.LegL[0].rotation.x
+					* room.local_pose.joints.ArmL[0].rotation.x
+				)
+				< 0
+			)
+		)
+	room.touch(1, Vector2(230, 600), true)
+	room.drag(1, Vector2(350, 470))
+	assert(room.zoom > 1 and room.stick == -1)
+	assert(not is_equal_approx(room.yaw, PI / 6))
+	room.release()
+	app.state.start({"access_token": "", "pair_id": ""}, "inviter")
+	app.state.data.history = [
+		{"sender": "invitee", "id": 1, "text": "晚上一起做饭吗", "created_at": "2026-12-17T18:09"},
+		{"sender": "inviter", "id": 2, "text": "好呀，我来准备食材", "created_at": "2026-12-17T18:10"}
+	]
+	app.state.data.partner_read_id = 2
+	app.state.online = true
+	app.state.data.read_id = 1
+	app.conversation()
+	await capture("chat")
+	app.chat.composer.text = "draft"
+	app.chat.edited()
+	app.close_panel()
+	app.conversation()
+	assert(app.chat.composer.text == "draft")
+	app.close_panel()
+	app.open_details_modal()
+	await capture("details")
+	app.open_settings_modal()
+	await capture("settings")
+	var options: Control = app.modal_card.get_child(0).body
+	await check_scroll(app, options.find_children("*", "Button", true, false)[0])
+	app.close_modal()
+	app.close_modal()
+	app.show_language_dialog()
+	await capture("language")
+	app.close_dialog()
+	app.login()
+	app.open_invite_link()
+	await capture("accept_link")
+	app.back()
+	app.open_recovery()
+	await capture("recovery")
+	app.back()
+	app.open_device_login()
+	await capture("device")
+	app.back()
+	app.state.data = {
+		"role": "inviter",
+		"invite": "pawmate://pair?server=https%3A%2F%2Fhome.example.test&code=ABCD1234",
+		"recovery": "RECOVERY-CODE",
+		"pair_id": "",
+		"invite_expires_at": "2026-12-20",
+	}
+	app.open_inviter_setup()
+	await capture("invite_result")
+	var waiting: Dictionary = app.state.data.duplicate(true)
+	app.back()
+	app.back()
+	assert(app.mode == "room" and room.active and app.state.data == waiting)
+	app.login()
+	app.open_invitee_accept({"server": "https://home.example.test", "code": "ABCD1234"})
+	await capture("accept_review")
+	app.demo = false
+	app.state.api.server = "http://127.0.0.1:1"
+	app.state.data = {
+		"role": "inviter",
+		"pair_id": "preview",
+		"server": app.state.api.server,
+		"profile": {"nickname": "Cat", "avatar_base64": ""},
+		"partner_profile": {"nickname": "Rabbit", "avatar_base64": ""},
+		"recovery": "RECOVERY-CODE",
+		"unread": 0,
+		"me": [0, 0],
+		"partner": [2, 0],
+	}
+	app.state.online = true
+	app.state.persistent = true
+	app.home()
+	await capture("home_real")
+	app.open_details_modal()
+	await capture("details_real")
+	quit()
+
+
+## Walk the front threshold in both directions. The full wall shadow meshes
+## and their world transforms must remain unchanged in either view.
+func check_cutaway(room):
+	var origin: Vector3 = room.player.position
+	assert(not room.roof.visible)
+	var shadows := {}
+	for node in room.building.get_children():
+		if node.is_in_group("wall_shadow"):
+			for mesh in node.get_children():
+				assert(mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
+				shadows[mesh] = mesh.global_transform
+	assert(shadows.size() >= room.walls.size() and not shadows.is_empty())
+	room.player.position = Vector3(1, 0, 5.35)
+	room.adjust_camera()
+	assert(room.roof.visible)
+	room.focus = Vector3(0, .6, -1)
+	room.adjust_camera()
+	assert(room.roof.visible)
+	room.focus = room.center
+	room.adjust_camera()
+	for wall in room.walls:
+		assert(is_equal_approx(wall.scale.y, 1.0))
+	await capture("exterior")
+	room.zoom = .56
+	room.adjust_camera()
+	await capture("grove")
+	room.zoom = 1
+	room.player.position = origin
+	room.adjust_camera()
+	assert(not room.roof.visible)
+	assert(room.walls.any(func(wall): return wall.scale.y < .3))
+	for mesh in shadows:
+		assert(mesh.is_visible_in_tree() and mesh.global_transform == shadows[mesh])
+
+
+## Route screen taps through the real GUI and world gesture recognizers.
+func tap_at(point: Vector2):
+	for down in [true, false]:
+		var event := InputEventScreenTouch.new()
+		event.position = point
+		event.pressed = down
+		root.push_input(event, true)
+
+
+## A table has a single action. Opening its editor must not leave a menu
+## attached to the furnishing that was destroyed by the rebuild.
+func check_furniture(app):
+	var room = app.room
+	var origin: Vector3 = room.player.position
+	room.player.position = Vector3(2.5, 0, .4)
+	room.adjust_camera()
+	for entry in app.interactions.targets:
+		if entry.node.get_meta("furnishing", "") == "table":
+			app.interactions.activate(entry.node)
+			break
+	assert(room.editing and not app.interactions.choices.visible)
+	app.builder_panel.finish(false)
+	room.player.position = origin
+	room.adjust_camera()
+
+
+## Native buttons under a CanvasGroup must still receive pointer events.
+func click_button(button: Button):
+	for down in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = down
+		click.position = button.get_global_rect().get_center()
+		root.push_input(click, true)
+
+
+## Keep walking sideways against each rail and across the end corners.
+## Repeated clamping at a float32 boundary used to teleport to the beach.
+func check_dock(room):
+	for side in [-1, 1]:
+		var foot := Vector3(0, 0, 16)
+		for i in 120:
+			var next: Vector3 = room.constrain_walk(foot + Vector3(side * .05, 0, .03))
+			assert(next.distance_to(foot) < .061 and room.on_land(next))
+			foot = next
+		assert(foot.z > 18.5 and foot.x * side > .9)
+		assert(room.constrain_walk(foot - Vector3.BACK * .05).z < foot.z)
+
+
+## Force a short viewport and drag from an interactive child.
+## A drag must scroll without triggering the invitation action.
+func check_scroll(app, control: Control):
+	var kind: String = app.modal_kind
+	var scroll := app.modal_card.get_child(0).body as ScrollContainer
+	app.modal.update_keyboard(455)
+	var emulation := Input.emulate_touch_from_mouse
+	Input.emulate_touch_from_mouse = true
+	for frame in 4:
+		await process_frame
+	var point := control.get_global_rect().get_center()
+	for down in [true, false]:
+		var touch := InputEventMouseButton.new()
+		touch.button_index = MOUSE_BUTTON_LEFT
+		touch.pressed = down
+		touch.position = point
+		root.push_input(touch, true)
+		if down:
+			for i in 4:
+				var drag := InputEventMouseMotion.new()
+				drag.button_mask = MOUSE_BUTTON_MASK_LEFT
+				drag.relative = Vector2(0, -14)
+				point += drag.relative
+				drag.position = point
+				root.push_input(drag, true)
+	Input.emulate_touch_from_mouse = emulation
+	assert(app.modal_kind == kind and scroll.scroll_vertical > 0)
+	app.modal.update_keyboard(0)
+	scroll.scroll_vertical = 0
+	for frame in 4:
+		await process_frame
+
+
+## Check direct picking, undo, reach and the same rebuild path used by
+## remote saves. A shortened landing must keep both players on the deck.
+func check_outdoor(app):
+	var room = app.room
+	var panel = app.builder_panel
+	var origin: Vector3 = room.player.position
+	var partner: Vector3 = room.partner.position
+	var initial: Dictionary = room.plan
+	room.player.position = Vector3(.1, 0, 6)
+	room.focus = room.player.position
+	room.adjust_camera()
+	var road := Vector3(.7, 0, 7)
+	app.interactions.select(room.camera.unproject_position(road))
+	assert(room.editing and panel.tool == "road")
+	panel.choose("erase")
+	panel.place(road)
+	assert(room.plan.road1 == "off")
+	var rail := Vector3(2.9, 0, 6.8)
+	panel.place(rail)
+	assert(room.plan.fence3 == "off")
+	panel.choose("road")
+	panel.place(road)
+	assert(not room.plan.has("road1"))
+	panel.choose("fence")
+	panel.place(rail)
+	assert(room.plan == initial)
+	panel.undo()
+	assert(room.plan.fence3 == "off")
+	await capture("yard")
+	panel.finish(false)
+	assert(room.plan == initial)
+	room.player.position = Vector3(.85, 0, 18)
+	room.partner.position = Vector3(-.85, 0, 18)
+	room.partner_target = room.partner.position
+	panel.open()
+	assert(room.editing and panel.tool == "dock")
+	await capture("dock")
+	panel.choose("erase")
+	panel.place(road)
+	assert(panel.history.is_empty() and panel.hint.text == app.l10n.t("buildCloser"))
+	panel.place(Vector3(0, 0, 15.4))
+	assert(panel.history.is_empty())
+	panel.place(Vector3(0, 0, 18))
+	assert(room.plan.dock == "3")
+	var shortened: Dictionary = room.plan
+	panel.choose("dock")
+	panel.place(Vector3(0, 0, 18))
+	assert(room.plan == initial)
+	panel.finish(true)
+	room.rebuild(shortened)
+	room.relocate()
+	for foot in [room.player.position, room.partner.position, room.partner_target]:
+		assert(room.on_land(foot) and foot.z > 17 and foot.z < 17.6)
+	room.rebuild(initial)
+	room.player.position = origin
+	room.partner.position = partner
+	room.partner_target = partner
+	room.focus = room.center
+	room.adjust_camera()
+
+
+## Sample deterministic times without changing the operating system clock.
+func check_daylight(room, app):
+	var light = room.daylight
+	light.timer.stop()
+	light.set_time(0, 4)
+	var label := app.page_root.find_child("IslandClock", true, false) as Label
+	assert(label.text == "00:04")
+	var night: float = light.sun.light_energy
+	await capture("midnight")
+	light.set_time(6, 10)
+	await capture("dawn")
+	light.set_time(12, 30)
+	assert(label.text == "12:30" and light.sun.light_energy > night)
+	light.sync()
+	light.timer.start()
+
+
+## Tide phases move the surface without moving the dock or changing collision.
+func check_tide(room):
+	var sea = room.layout.get_node("Ocean")
+	var high: float = sea.tide(sea.EPOCH)
+	var low: float = sea.tide(sea.EPOCH + 6 * 3600)
+	assert(high - low > .46 and high < -.22)
+	var previous: Vector3 = room.focus
+	var zoom: float = room.zoom
+	room.focus = Vector3(0, 0, 16)
+	room.zoom = 1.38
+	sea.position.y = low
+	room.adjust_camera()
+	await capture("low-tide")
+	sea.position.y = high
+	await capture("high-tide")
+	sea.refresh()
+	room.focus = previous
+	room.zoom = zoom
+	room.adjust_camera()
+
+
+## Explore the new shore limits and confirm the two water bodies are separate.
+func check_highlands(room):
+	var terrain = room.terrain
+	assert(room.layout.has_node("Lake") and room.layout.has_node("Ocean"))
+	var highest := Vector3.ZERO
+	for p in terrain.vertices:
+		if p.y > highest.y:
+			highest = p
+	assert(highest.y > 8 and not room.on_land(terrain.CENTER))
+	var recovered: Vector3 = room.safe_point(Vector3(highest.x, 0, highest.z))
+	assert(absf(recovered.y - highest.y) < .15)
+	for i in 64:
+		var ray := Vector3.RIGHT.rotated(Vector3.UP, i * TAU / 64.)
+		for radius in [1., 95.]:
+			var point: Vector3 = room.constrain_walk(terrain.CENTER + ray * radius)
+			assert(point.is_finite() and room.on_land(point))
+	var original: Vector3 = room.focus
+	var yaw: float = room.yaw
+	room.yaw = 0
+	room.focus = terrain.CENTER
+	room.zoom = terrain.MIN_ZOOM
+	room.adjust_camera()
+	await capture("map")
+	room.zoom = .32
+	room.focus = terrain.CENTER + Vector3(0, 3, -17)
+	room.adjust_camera()
+	await capture("ridge")
+	room.focus = original
+	room.yaw = yaw
+	room.zoom = .35
+	room.adjust_camera()

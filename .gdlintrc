@@ -1,0 +1,9 @@
+# GDScript lint configuration for the Godot client.
+# Formatting is enforced with gdformat (100-column default); lint limits are
+# slightly relaxed where painted path data and root controller entry points
+# legitimately exceed defaults.
+max-line-length: 160
+max-public-methods: 64
+max-file-lines: 1500
+disable:
+  - class-definitions-order

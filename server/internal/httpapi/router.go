@@ -41,11 +41,18 @@ func NewRouter(cfg config.Config, logger *slog.Logger, pairingService *pairing.S
 	api.DELETE("/pairing/devices/:id", revokeDeviceHandler(pairingService))
 	api.POST("/pairing/devices/login-codes", deviceLoginCodeHandler(pairingService))
 	api.POST("/pairing/devices/login-codes/redeem", redeemDeviceLoginCodeHandler(pairingService))
+	world := loadWorld(cfg.WorldPath, logger)
+	api.POST("/room", roomHandler(pairingService, world.digest))
+	api.PUT("/room/plan", savePlanHandler(pairingService))
+	api.GET("/room/model", world.serve(pairingService))
+	api.GET("/room/model/:digest", world.serve(pairingService))
 	chat := api.Group("/chat")
 	chat.Use(func(c *gin.Context) { c.Header("Cache-Control", "no-store"); c.Next() })
 	chat.GET("/messages", chatMessagesHandler(pairingService))
 	chat.POST("/messages", sendChatMessageHandler(pairingService))
 	chat.POST("/read", readChatMessagesHandler(pairingService))
+	chat.POST("/attachments", sendAttachmentHandler(pairingService))
+	chat.GET("/attachments/:id", downloadAttachmentHandler(pairingService))
 
 	return router
 }

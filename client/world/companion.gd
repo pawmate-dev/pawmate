@@ -1,0 +1,67 @@
+## Drive named rigid clay joints from distance actually travelled. A stalled
+## character relaxes instead of continuing to run against a wall.
+extends RefCounted
+
+var model: Node3D
+var joints: Dictionary = {}
+var rest: Transform3D
+var phase := 0.0
+var amount := 0.0
+
+
+## Keep imported rest transforms intact so custom GLBs may omit any joint.
+func _init(body: CharacterBody3D):
+	model = body.get_child(0)
+	rest = model.transform
+	for id in ["ArmL", "ArmR", "LegL", "LegR", "Head"]:
+		var joint := model.find_child(id, true, false) as Node3D
+		if joint:
+			joints[id] = [joint, joint.basis]
+	if model is GeometryInstance3D:
+		model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for mesh in model.find_children("*", "GeometryInstance3D", true, false):
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body.add_child(contact())
+
+
+## A continuous radial penumbra replaces the tiny moving silhouette in the
+## directional shadow map. The foot plane stays still during the walk bob.
+func contact() -> MeshInstance3D:
+	var shadow := MeshInstance3D.new()
+	shadow.name = "FootShadow"
+	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(1.31, 1.08)
+	var shader := Shader.new()
+	shader.code = """shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never;
+void fragment() {
+	float distance_to_foot = length(UV * 2.0 - 1.0);
+	ALBEDO = vec3(0.105,0.082,0.06);
+	ALPHA = 0.37 * (1.0 - smoothstep(0.2,1.0,distance_to_foot));
+}"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	plane.material = material
+	shadow.mesh = plane
+	shadow.position.y = .009
+	return shadow
+
+
+## Hip and shoulder pairs oppose each other, with a smaller head counterturn.
+func step(distance: float, delta: float):
+	phase = fmod(phase + minf(distance, delta * 3.4) * 3.8, TAU)
+	amount = lerpf(amount, clampf(distance / maxf(.0001, delta * 2.6), 0, 1), 1 - exp(-16 * delta))
+	var swing := sin(phase) * amount
+	var angles := {
+		"ArmL": -.51 * swing,
+		"ArmR": .51 * swing,
+		"LegL": .64 * swing,
+		"LegR": -.64 * swing,
+		"Head": .095 * swing
+	}
+	for id in joints:
+		var pair: Array = joints[id]
+		pair[0].basis = Basis(Vector3.UP if id == "Head" else Vector3.RIGHT, angles[id]) * pair[1]
+	model.position = rest.origin + Vector3.UP * .047 * absf(swing)
+	model.basis = Basis(Vector3.BACK, .038 * swing) * rest.basis

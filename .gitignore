@@ -12,37 +12,35 @@
 .swiftpm/
 migrate_working_dir/
 
-# IntelliJ related
+# IntelliJ / VS Code
 *.iml
 *.ipr
 *.iws
 .idea/
 .vscode/
 
-# The .vscode folder contains launch configuration and tasks you configure in
-# VS Code which you may wish to be included in version control, so this line
-# is commented out by default.
-#.vscode/
-
-# Flutter/Dart/Pub related
-**/doc/api/
-**/ios/Flutter/.last_build_id
-.dart_tool/
-.flutter-plugins-dependencies
-.pub-cache/
-.pub/
+# Build output and local test data
 /build/
 /coverage/
+*.apk
+*.aab
 
-# Symbolication related
-app.*.symbols
+# Godot imports and generated default assets
+/client/.godot/
+/client/world/*.glb
+/client/world/*.glb.import
+/client/world/*.import
+/client/export_credentials.cfg
 
-# Obfuscation related
-app.*.map.json
+# Local Blender asset-generation scripts (not distributed with the client)
+/tools/**/*.py
+*.blend
+*.blend1
 
-# Android Studio will place build artifacts here
-/android/app/debug
-/android/app/profile
-/android/app/release
-
-/android.sh
+# Local environment files and databases
+/server/.env
+*.db
+*.sqlite
+*.sqlite3
+/client/debug_clay.paw
+/client/assets/clay_icons/

@@ -1,0 +1,463 @@
+# 3D toy-house room controller: camera, actors, collision and touch input.
+#
+# The room loads a GLB node convention: Foundation defines bounds,
+# COL_* meshes become static box colliders, and Inviter/Invitee are the
+# two character models reparented under CharacterBody3D actors. The
+# orthographic camera, deterministic pan limit and floating joystick
+# give the 2.5D dollhouse feel requested by the product.
+extends Node3D
+
+const Terrain = preload("res://world/terrain.gd")
+var terrain: Terrain
+const Plan = preload("res://world/plan.gd")
+signal tapped(point: Vector3)
+signal object_tapped(point: Vector2)
+signal building_changed
+var mailbox: Node3D
+signal installed
+## Only the building is rebuilt on edits. The optional downloaded kit is kept
+## hidden outside the active scene so it cannot add lights or colliders.
+var kit: Node3D
+var building: Node3D
+## View-only cutaway state, derived from the local avatar and floor plan.
+var roof: MeshInstance3D
+var walls: Array[Node3D] = []
+var editing := false
+var plan: Dictionary = {}
+var yaw := PI / 6
+var before_edit := []
+var tap_id := -1
+
+signal moved(position: Vector2, facing: float)
+# Camera state. `center`/`extent` come from the room floor bounds; `focus`
+# is the current pan target and `zoom` is a multiplier over extent.
+var daylight := preload("res://world/daylight.gd").new()
+var camera := Camera3D.new()
+var focus := Vector3.ZERO
+var center := Vector3.ZERO
+var extent := 10.0
+var zoom := 1.0
+# Actors and mounted layout. `partner_target` is the latest server-reported
+# position, interpolated in _physics_process.
+var player: CharacterBody3D
+var partner: CharacterBody3D
+var partner_target: Vector3
+var partner_facing_target := PI / 4.0
+var layout: Node3D
+## Modals suspend input without destroying the scene.
+var active := true
+# Touch/joystick tracking: touch index -> last screen position. `stick`
+# owns the active single finger; two fingers switch to pinch/pan.
+var touches := {}
+var stick := -1
+# Joystick maths: anchor screen point, normalized drag axis and walk cycle
+# phase.
+var anchor := Vector2.ZERO
+var axis := Vector2.ZERO
+const Companion = preload("res://world/companion.gd")
+var local_pose: Companion
+var remote_pose: Companion
+## A pinch owns the view until the player starts walking again.
+var following := false
+var camera_distance := 0.0
+var last_position := Vector3.ZERO
+
+
+## Creates the orthographic camera, a soft directional light and the
+## paper-colored environment. Warm ambient light keeps the toy-house
+## look without flattening material detail.
+func _ready():
+	add_child(camera)
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.keep_aspect = Camera3D.KEEP_WIDTH
+	camera.rotation_degrees = Vector3(-44, 30, 0)
+	camera.current = true
+	add_child(daylight)
+
+
+## Installs a GLB scene as the room, extracts bounds and actors, builds
+## collision bodies for every COL_* MeshInstance3D and creates both
+## CharacterBody3D actors with saved or default positions. Returns false
+## (freeing the scene) if required nodes are missing.
+func install(scene: Node3D, role: String, snapshot: Dictionary) -> bool:
+	var replacement: Node3D
+	if scene.name == "PawmateKit" or scene.find_child("PawmateKit", true, false):
+		replacement = scene
+		scene = FallbackHome.build(replacement)
+	var island: bool = scene.get_meta("island", false) == true
+	var a := scene.find_child("Inviter", true, false) as Node3D
+	var b := scene.find_child("Invitee", true, false) as Node3D
+	var base := scene.find_child("Foundation", true, false) as MeshInstance3D
+	if not a or not b or (not island and (not base or not base.mesh)):
+		if replacement:
+			replacement.free()
+		scene.free()
+		return false
+	if kit:
+		kit.free()
+	kit = replacement
+	building = null
+	roof = null
+	walls.clear()
+	if layout:
+		remove_child(layout)
+		layout.queue_free()
+	layout = scene
+	terrain = scene.get_meta("terrain") if island else null
+	add_child(scene)
+	mailbox = preload("res://world/mailbox.gd").build(scene) if island else null
+	if island:
+		center = Vector3(0, .6, 0)
+		extent = 12.5
+		rebuild(snapshot.get("plan", Plan.initial()))
+	else:
+		var bounds: AABB = base.global_transform * base.get_aabb()
+		center = bounds.get_center()
+		center.y = .65
+		extent = maxf(3, (bounds.size.x + bounds.size.z) * .76)
+	for obj in [] if island else scene.find_children("COL_*", "MeshInstance3D", true, false):
+		var blocker := StaticBody3D.new()
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		var local: AABB = obj.get_aabb()
+		box.size = local.size
+		shape.shape = box
+		shape.position = local.get_center()
+		obj.add_child(blocker)
+		blocker.add_child(shape)
+	player = actor(
+		a if role == "inviter" else b,
+		snapshot.get("me", []),
+		float(snapshot.get("me_facing", PI / 4.0))
+	)
+	partner = actor(
+		b if role == "inviter" else a,
+		snapshot.get("partner", []),
+		float(snapshot.get("partner_facing", PI / 4.0))
+	)
+	relocate()
+	partner_target = partner.position
+	partner_facing_target = partner.rotation.y
+	local_pose = Companion.new(player)
+	remote_pose = Companion.new(partner)
+	last_position = player.position
+	following = false
+	focus = center
+	adjust_camera()
+	installed.emit()
+	return true
+
+
+## Wraps one character model in a floating CharacterBody3D with a
+## capsule-like cylinder collider. Snapshot coords are [x, z].
+func actor(model: Node3D, coords: Array, facing := PI / 4.0) -> CharacterBody3D:
+	var body := CharacterBody3D.new()
+	layout.add_child(body)
+	body.global_position = model.global_position
+	model.reparent(body)
+	body.motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+	var collider := CollisionShape3D.new()
+	collider.shape = CylinderShape3D.new()
+	collider.shape.radius = .34
+	collider.shape.height = 1.4
+	collider.position.y = .7
+	body.add_child(collider)
+	if coords.size() == 2:
+		body.position = Vector3(coords[0], 0, coords[1])
+	body.rotation.y = facing
+	return body
+
+
+## The kit is an unattached template, so it must be released explicitly.
+func _exit_tree():
+	if kit:
+		kit.free()
+
+
+## Project onto the nearest part of the walkable union. Float rounding
+## at a deck edge must never switch the next step to the distant beach.
+func constrain_walk(point: Vector3) -> Vector3:
+	var beach := terrain.ground(point)
+	if Plan.Outdoor.length_in_sections(plan) == 0:
+		return beach
+	var deck := Vector3(
+		clampf(point.x, -.92, .92), 0, clampf(point.z, 13.6, Plan.Outdoor.deck_end(plan))
+	)
+	return deck if point.distance_squared_to(deck) < point.distance_squared_to(beach) else beach
+
+
+func on_land(point: Vector3) -> bool:
+	return point.distance_squared_to(constrain_walk(point)) < .00001
+
+
+## Avoid spawning inside newly placed furniture after offline or remote edits.
+func safe_point(p: Vector3) -> Vector3:
+	if not building:
+		return p
+	# A remote dock removal returns occupants to the new end of the deck.
+	p = constrain_walk(p)
+	var blocks := building.find_children("*", "CollisionShape3D", true, false)
+	# Try nearby positions before the indoor fallback grid. In particular,
+	# a new end piling can occupy the previous position at the side rail.
+	var candidates := [p]
+	if p.z >= 13.4:
+		candidates.append(Vector3(0, 0, p.z))
+	if p.z >= 6:
+		candidates.append(p + Vector3.BACK * .65)
+		candidates.append(p - Vector3.BACK * .65)
+	for i in candidates.size() + 100:
+		var index: int = i - candidates.size()
+		var sample: Vector3 = (
+			candidates[i] if index < 0 else Vector3(index % 10 - 4.5, 0, floori(index / 10.) - 4.5)
+		)
+		var clear := on_land(sample)
+		for shape in blocks:
+			var d: Vector3 = (sample - shape.global_position).abs() - shape.shape.size * .5
+			if d.x < .36 and d.z < .36:
+				clear = false
+				break
+		if clear:
+			return sample
+	return Vector3(0, 0, 7)
+
+
+## Keep both avatars and the interpolated destination out of new blockers.
+func relocate():
+	player.position = safe_point(player.position)
+	partner.position = safe_point(partner.position)
+	partner_target = safe_point(partner_target)
+	update_cutaway()
+
+
+## Network layouts and edit snapshots share the same validation boundary.
+func rebuild(value: Dictionary):
+	plan = value if Plan.valid(value) else Plan.initial()
+	if building:
+		building.free()
+	building = FallbackHome.house(
+		plan, kit, editing, player.position if editing else Vector3.ZERO, layout.get_meta("trail")
+	)
+	layout.add_child(building)
+	roof = building.get_node("Roof")
+	walls.clear()
+	for node in building.get_children():
+		if node.is_in_group("cutaway"):
+			walls.append(node)
+	adjust_camera()
+	if player and player.get_parent() == layout:
+		building_changed.emit()
+
+
+## Preserve the player's viewpoint while editing in a near-vertical view.
+func edit_mode(enabled: bool, value: Dictionary):
+	release()
+	editing = enabled
+	if enabled:
+		before_edit = [focus, zoom, yaw]
+		# Frame the local work area above the three rows of tools.
+		focus = player.position + Vector3.BACK * 3.0
+		following = false
+		zoom = extent / 14.0
+		yaw = 0
+	else:
+		focus = before_edit[0]
+		zoom = before_edit[1]
+		yaw = before_edit[2]
+	player.visible = not enabled
+	partner.visible = not enabled
+	rebuild(value)
+	if not enabled:
+		relocate()
+		last_position = player.position
+		moved.emit(Vector2(player.position.x, player.position.z), wrapf(player.rotation.y, -PI, PI))
+
+
+## Project gesture midpoints onto the ground instead of using a fixed yaw.
+func ground(point: Vector2) -> Vector3:
+	return Plane(Vector3.UP, 0).intersects_ray(
+		camera.project_ray_origin(point), camera.project_ray_normal(point)
+	)
+
+
+## Test the avatar's feet against the actual floor grid, including furnished
+## cells. The camera may orbit or pan across the threshold independently.
+func update_cutaway():
+	if not building or not is_instance_valid(player):
+		return
+	var p := player.position
+	var inside := plan.has(Plan.key(floori(p.x / 2), floori(p.z / 2)))
+	roof.visible = not editing and not inside
+	for node in walls:
+		var normal := node.basis.z
+		var front: bool = (node.position - p).dot(normal) * camera.basis.z.dot(normal) > .01
+		node.scale.y = .22 if editing or (inside and front) else 1.0
+
+
+## Applies zoom and pan. The camera sits back along its forward axis so
+## the orthographic near plane never clips the room.
+func adjust_camera():
+	camera.rotation = Vector3(deg_to_rad(-85 if editing else -44), yaw, 0)
+	camera.size = extent / zoom
+	update_cutaway()
+	# In orthographic mode the default 4000 m depth range loses precision
+	# on mobile. Fit the pitched ground and leave clearance for tree crowns.
+	var half_height := camera.size * .5 / get_viewport().get_visible_rect().size.aspect()
+	camera_distance = maxf(
+		extent + 10, half_height / tan(-camera.rotation.x) + 22 + absf(focus.y) * 2
+	)
+	camera.near = 1.0
+	camera.far = camera_distance * 2
+	camera.position = focus + camera.basis.z * camera_distance
+
+
+## Clears touch/joystick state when the room is paused by a modal or
+## backgrounding, preventing stuck movement.
+func release():
+	tap_id = -1
+	touches.clear()
+	axis = Vector2.ZERO
+	stick = -1
+
+
+## Handles finger down/up. First finger starts the floating joystick;
+## a second finger cancels the stick so the gesture becomes pinch/pan.
+func touch(index: int, point: Vector2, down: bool):
+	if not down:
+		if tap_id == index and point.distance_to(anchor) < 16:
+			if editing:
+				tapped.emit(ground(point))
+			else:
+				object_tapped.emit(point)
+		tap_id = -1
+		touches.erase(index)
+		if stick == index:
+			stick = -1
+			axis = Vector2.ZERO
+		return
+	touches[index] = point
+	if touches.size() == 1:
+		anchor = point
+		tap_id = index
+		if not editing:
+			stick = index
+	else:
+		tap_id = -1
+		stick = -1
+		axis = Vector2.ZERO
+
+
+## Handles drag updates: pinch distance changes zoom and two-finger
+## midpoint shifts pan (clamped around the room center); single-finger
+## drag moves the joystick knob up to unit radius at a 47px throw.
+func drag(index: int, point: Vector2):
+	if not touches.has(index):
+		return
+	if touches.size() == 2:
+		following = false
+		var other: Vector2 = touches.values()[1 if touches.keys()[0] == index else 0]
+		var old: Vector2 = touches[index]
+		var pivot := ground((old + other) * .5)
+		var span := old.distance_to(other)
+		if span > 12 and point.distance_to(other) > 12:
+			yaw = wrapf(yaw + (old - other).angle_to(point - other), -PI, PI)
+			zoom = clampf(
+				zoom * point.distance_to(other) / span,
+				Terrain.MIN_ZOOM if terrain and not editing else .35,
+				3.5
+			)
+		adjust_camera()
+		focus += pivot - ground((point + other) * .5)
+		var pivot_center: Vector3 = (
+			player.position if editing else (Terrain.CENTER if terrain else center)
+		)
+		var reach := 58. if terrain and not editing else extent
+		focus = pivot_center + (focus - pivot_center).limit_length(reach)
+		adjust_camera()
+	elif point.distance_to(anchor) > 10 or tap_id == -1:
+		tap_id = -1
+		if stick == index:
+			axis = ((point - anchor) / 47).limit_length()
+	touches[index] = point
+
+
+## Translates touch events into joystick/pan interactions and maps mouse
+## input to touch for desktop debugging. Emulated mouse events from
+## touchscreens are ignored to avoid double handling.
+func _unhandled_input(event):
+	if not active:
+		return
+	if event is InputEventScreenTouch:
+		touch(event.index, event.position, event.pressed)
+	elif event is InputEventScreenDrag:
+		drag(event.index, event.position)
+	elif event.device != InputEvent.DEVICE_ID_EMULATION:
+		if event is InputEventMouseButton:
+			if event.button_index == MOUSE_BUTTON_LEFT:
+				touch(0, event.position, event.pressed)
+			elif (
+				event.pressed
+				and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]
+			):
+				zoom = clampf(
+					zoom * (1.12 if event.button_index == MOUSE_BUTTON_WHEEL_UP else .89),
+					Terrain.MIN_ZOOM if terrain and not editing else .35,
+					3.5
+				)
+				adjust_camera()
+		elif event is InputEventMouseMotion:
+			drag(0, event.position)
+
+
+## Moves the player with physics collision, orients the model toward
+## velocity, drives the walk bob/roll cycle, interpolates the partner
+## toward the server target.
+func _physics_process(delta):
+	if not player:
+		return
+	last_position = player.position
+	var previous_partner := partner.position
+	# Long offline gaps may put the destination across the lake.
+	# Do not visibly interpolate a straight line through water.
+	if terrain and partner.position.distance_to(partner_target) > 8:
+		partner.position = partner_target
+		previous_partner = partner_target
+	elif partner.position != partner_target:
+		var next := partner.position.move_toward(partner_target, delta * 5)
+		partner.position = constrain_walk(next) if terrain else next
+	partner.rotation.y = lerp_angle(
+		partner.rotation.y, partner_facing_target, clampf(delta * 8.0, 0.0, 1.0)
+	)
+	var input := axis
+	if input.is_zero_approx():
+		input = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+	var walking := active and not editing and input.length() > .09
+	if walking:
+		player.velocity = Vector3(input.x, 0, input.y).rotated(Vector3.UP, yaw) * 3.4
+		player.rotation.y = lerp_angle(
+			player.rotation.y, atan2(player.velocity.x, player.velocity.z), .24
+		)
+		player.move_and_slide()
+		if building:
+			player.position = constrain_walk(player.position)
+		following = true
+		update_cutaway()
+		moved.emit(Vector2(player.position.x, player.position.z), wrapf(player.rotation.y, -PI, PI))
+	local_pose.step(last_position.distance_to(player.position), delta)
+	remote_pose.step(previous_partner.distance_to(partner.position), delta)
+
+
+## Follow at display cadence, including the tail after input stops. Interpolate
+## between physics samples and use a frame-rate independent time constant.
+## No distance threshold toggles camera movement at wide zoom.
+func _process(delta):
+	if not player or not following or editing or not active or touches.size() > 1:
+		return
+	var target := (
+		last_position.lerp(player.position, Engine.get_physics_interpolation_fraction())
+		+ Vector3.UP * .65
+	)
+	focus = focus.lerp(target, 1.0 - exp(-6.5 * delta))
+	if focus.distance_squared_to(target) < .000001 and last_position == player.position:
+		focus = target
+		following = false
+	camera.position = focus + camera.basis.z * camera_distance
