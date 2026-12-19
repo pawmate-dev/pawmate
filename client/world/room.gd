@@ -42,6 +42,7 @@ var zoom := 1.0
 var player: CharacterBody3D
 var partner: CharacterBody3D
 var partner_target: Vector3
+var partner_filtered: Vector3
 var partner_facing_target := PI / 4.0
 var layout: Node3D
 ## Modals suspend input without destroying the scene.
@@ -137,6 +138,7 @@ func install(scene: Node3D, role: String, snapshot: Dictionary) -> bool:
 	)
 	relocate()
 	partner_target = partner.position
+	partner_filtered = partner.position
 	partner_facing_target = partner.rotation.y
 	local_pose = Companion.new(player)
 	remote_pose = Companion.new(partner)
@@ -190,6 +192,14 @@ func on_land(point: Vector3) -> bool:
 	return point.distance_squared_to(constrain_walk(point)) < .00001
 
 
+## The peer already resolved collisions with its own physics body. Rebuild
+## only terrain height and shore limits here. A slightly different plan or
+## contact tolerance must never send a live position to a fallback spawn.
+func receive_partner(point: Vector3, facing: float):
+	partner_target = constrain_walk(point) if terrain else point
+	partner_facing_target = facing
+
+
 ## Avoid spawning inside newly placed furniture after offline or remote edits.
 func safe_point(p: Vector3) -> Vector3:
 	if not building:
@@ -226,6 +236,7 @@ func relocate():
 	player.position = safe_point(player.position)
 	partner.position = safe_point(partner.position)
 	partner_target = safe_point(partner_target)
+	partner_filtered = partner.position
 	update_cutaway()
 
 
@@ -408,6 +419,30 @@ func _unhandled_input(event):
 			drag(0, event.position)
 
 
+## Two cascaded low-pass filters smooth the stair steps in network samples.
+## The exact damped solution stays between received positions even if packets
+## stop. Snap long reconnects instead of animating a path across the lake.
+func advance_partner(delta: float) -> float:
+	var previous := partner.position
+	var gap := previous.distance_to(partner_target)
+	if gap > 8 or gap < .001:
+		partner.position = partner_target
+		partner_filtered = partner_target
+	else:
+		var t := 10. * delta
+		var decay := exp(-t)
+		var next := (
+			partner_target
+			+ ((previous - partner_target) + (partner_filtered - partner_target) * t) * decay
+		)
+		partner_filtered = partner_target.lerp(partner_filtered, decay)
+		partner.position = constrain_walk(next) if terrain else next
+	partner.rotation.y = lerp_angle(
+		partner.rotation.y, partner_facing_target, 1. - exp(-12. * delta)
+	)
+	return 0. if gap > 8 else previous.distance_to(partner.position)
+
+
 ## Moves the player with physics collision, orients the model toward
 ## velocity, drives the walk bob/roll cycle, interpolates the partner
 ## toward the server target.
@@ -415,18 +450,7 @@ func _physics_process(delta):
 	if not player:
 		return
 	last_position = player.position
-	var previous_partner := partner.position
-	# Long offline gaps may put the destination across the lake.
-	# Do not visibly interpolate a straight line through water.
-	if terrain and partner.position.distance_to(partner_target) > 8:
-		partner.position = partner_target
-		previous_partner = partner_target
-	elif partner.position != partner_target:
-		var next := partner.position.move_toward(partner_target, delta * 5)
-		partner.position = constrain_walk(next) if terrain else next
-	partner.rotation.y = lerp_angle(
-		partner.rotation.y, partner_facing_target, clampf(delta * 8.0, 0.0, 1.0)
-	)
+	var partner_step := advance_partner(delta)
 	var input := axis
 	if input.is_zero_approx():
 		input = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
@@ -443,7 +467,7 @@ func _physics_process(delta):
 		update_cutaway()
 		moved.emit(Vector2(player.position.x, player.position.z), wrapf(player.rotation.y, -PI, PI))
 	local_pose.step(last_position.distance_to(player.position), delta)
-	remote_pose.step(previous_partner.distance_to(partner.position), delta)
+	remote_pose.step(partner_step, delta)
 
 
 ## Follow at display cadence, including the tail after input stops. Interpolate

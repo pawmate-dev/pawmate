@@ -99,6 +99,7 @@ func check():
 		)
 		assert(room.layout.find_children("*", "MultiMeshInstance3D", true, false).size() >= 8)
 		assert(room.player.has_node("FootShadow"))
+	check_partner_motion(room)
 	await check_tide(room)
 	check_dock(room)
 	await check_outdoor(app)
@@ -550,3 +551,26 @@ func check_chat(app):
 	button.pressed.emit()
 	assert(app.image_preview.photo.texture != null)
 	app.close_preview()
+
+
+## Uneven packet arrival must not cause full stops between updates.
+## With no further packets the partner settles at the last known point.
+func check_partner_motion(room):
+	var original: Vector3 = room.partner.position
+	var facing: float = room.partner.rotation.y
+	room.partner.position = Vector3(-2, 0, 6)
+	room.partner_filtered = room.partner.position
+	for frame in 72:
+		if frame % 12 in [0, 7]:
+			room.receive_partner(Vector3(-2 + (frame + 6) * 3.4 / 60., 0, 6), facing)
+		var step: float = room.advance_partner(1. / 60.)
+		if frame > 24:
+			assert(step > .025 and step < .09)
+		assert(room.partner.position.x <= room.partner_target.x)
+	for frame in 90:
+		room.advance_partner(1. / 60.)
+	assert(room.partner.position == room.partner_target)
+	room.partner.position = original
+	room.partner_filtered = original
+	room.partner_target = original
+	room.partner.rotation.y = facing

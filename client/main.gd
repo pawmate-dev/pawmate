@@ -31,6 +31,8 @@ var busy := false
 var loading_layout := false
 var next_attempt := 0
 var next_sync := 0.0
+## Both peers poll faster during movement, then fall back to idle polling.
+var motion_window := 0.0
 var last_keyboard := -1
 var badge: PanelContainer
 var badge_label: Label
@@ -216,16 +218,21 @@ func _process(delta):
 			toast_panel.visible = false
 	if demo or not room or not state.active:
 		return
+	motion_window = maxf(0., motion_window - delta)
+	if state.partner_changed:
+		motion_window = 1.
 	next_sync -= delta
 	if next_sync <= 0:
-		next_sync = .5
+		next_sync = .1 if motion_window > 0 else .5
 		state.room_tick()
 	if state.partner_changed:
 		state.partner_changed = false
 		var partner_value: Array = state.data.get("partner", [])
 		if partner_value.size() == 2:
-			room.partner_target = room.safe_point(Vector3(partner_value[0], 0, partner_value[1]))
-			room.partner_facing_target = float(state.data.get("partner_facing", PI / 4.0))
+			room.receive_partner(
+				Vector3(partner_value[0], 0, partner_value[1]),
+				float(state.data.get("partner_facing", PI / 4.0))
+			)
 
 
 ## Tears down pages, room and modal references before mounting or replacing a screen.
@@ -740,6 +747,9 @@ func home(snapshot: Dictionary = {}):
 	if not demo:
 		room.moved.connect(
 			func(point: Vector2, facing: float):
+				if motion_window <= 0:
+					next_sync = 0.
+				motion_window = 1.
 				state.data.me = [point.x, point.y]
 				state.data.me_facing = facing
 				state.schedule_save()
