@@ -43,35 +43,47 @@ func batch(root: Node3D, node: Node3D, local: Transform3D, placements: Array):
 			batch(root, child, local, placements)
 
 
-## Matching ring indices avoid seams between water, sand and turf.
-func shore():
+## Use one contour for water and sand. Keep the meadow stream stable
+## when changing the resolution of the ocean.
+func shore(root: Node3D):
+	var radii := PackedFloat32Array()
+	for i in 192:
+		var a := TAU * i / 192.
+		radii.append(15. + .63 * sin(5 * a) + .34 * cos(9 * a) + .17 * sin(19 * a))
+	var ring := beach(root, Vector3.ZERO, radii)
+	for i in ring.size():
+		ink.tri(Vector3(0, -.08, 0), ring[i - 1], ring[i], Color("#b0bd72"))
+	# Preserve positions of existing trees and rocks after removing static ripples.
+	for i in 190 * 3:
+		rng.randf()
+
+
+## Slope matches the bed attribute in the water shader. The surface
+## physically intersects this strip at different radii as the tide moves.
+func beach(root: Node3D, center: Vector3, radii: PackedFloat32Array, lake := false) -> Array:
+	var water := preload("res://world/water.gd").new()
+	water.name = "Lake" if lake else "Ocean"
+	water.build(center, radii, lake)
+	root.add_child(water)
+	var grass := []
 	var previous := []
-	for tier in [
-		[15.0, -.08, "b0bd72"],
-		[15.2, -.38, "9bb467"],
-		[16.3, -.42, "e3c17e"],
-		[16.65, -.69, "ffcc81"],
-		[16.9, -.7, "e8fff1"],
-		[18.4, -.71, "83c8c1"],
-		[21, -.73, "6ab9bd"],
-		[90, -.8, "61a4b1"]
-	]:
+	for offset in [0., .28, 1.55, 3.3]:
 		var ring := []
-		for i in 96:
-			var a := TAU * i / 96
-			var r: float = tier[0] + .63 * sin(5 * a) + .34 * cos(9 * a) + .17 * sin(19 * a)
-			ring.append(Vector3(cos(a) * r, tier[1], sin(a) * r))
-		for i in 96:
-			if previous.is_empty():
-				ink.tri(Vector3(0, -.08, 0), ring[i - 1], ring[i], Color(tier[2]))
-			else:
-				ink.quad(previous[i - 1], ring[i - 1], ring[i], previous[i], Color(tier[2]))
+		for i in radii.size():
+			var a := TAU * i / radii.size()
+			var r: float = radii[i] + (-offset if lake else offset)
+			ring.append(center + Vector3(cos(a) * r, -.08 - offset * .38, sin(a) * r))
+		if previous.is_empty():
+			grass = ring
+		else:
+			var color := Color("#99b766") if offset < .3 else Color("#f6d48c")
+			for i in ring.size():
+				if lake:
+					ink.quad(previous[i - 1], previous[i], ring[i], ring[i - 1], color)
+				else:
+					ink.quad(previous[i - 1], ring[i - 1], ring[i], previous[i], color)
 		previous = ring
-	for i in 190:
-		var p := Vector3.RIGHT.rotated(Vector3.UP, rng.randf() * TAU) * rng.randf_range(18, 36)
-		ink.box(
-			p - Vector3.UP * .68, Vector3(rng.randf_range(.15, 1.2), .01, .08), Color("#b4eee0")
-		)
+	return grass
 
 
 ## Meandering dirt trail joins the initial front doorway to the landing.
@@ -138,7 +150,7 @@ func tree(root: Node3D, p: Vector3, i: int):
 func build(root: Node3D, pack: Node3D = null):
 	templates = pack
 	rng.seed = 2318
-	shore()
+	shore(root)
 	root.set_meta("trail", path())
 	for i in 16:
 		var a := i * TAU / 16

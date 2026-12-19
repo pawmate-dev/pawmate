@@ -99,6 +99,7 @@ func check():
 		)
 		assert(room.layout.find_children("*", "MultiMeshInstance3D", true, false).size() >= 8)
 		assert(room.player.has_node("FootShadow"))
+	await check_tide(room)
 	check_dock(room)
 	await check_outdoor(app)
 	await check_cutaway(room)
@@ -448,3 +449,24 @@ func check_daylight(room, app):
 	assert(label.text == "12:30" and light.sun.light_energy > night)
 	light.sync()
 	light.timer.start()
+
+
+## Tide phases move the surface without moving the dock or changing collision.
+func check_tide(room):
+	var sea = room.layout.get_node("Ocean")
+	var high: float = sea.tide(sea.EPOCH)
+	var low: float = sea.tide(sea.EPOCH + 6 * 3600)
+	assert(high - low > .46 and high < -.22)
+	var previous: Vector3 = room.focus
+	var zoom: float = room.zoom
+	room.focus = Vector3(0, 0, 16)
+	room.zoom = 1.38
+	sea.position.y = low
+	room.adjust_camera()
+	await capture("low-tide")
+	sea.position.y = high
+	await capture("high-tide")
+	sea.refresh()
+	room.focus = previous
+	room.zoom = zoom
+	room.adjust_camera()
