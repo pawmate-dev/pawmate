@@ -32,6 +32,8 @@
             platformVersions = [ "35" "36" ];
             buildToolsVersions = [ "36.0.0" ];
             includeCmake = false;
+            includeNDK = true;
+            ndkVersion = "28.2.13676358";
           };
           sdk = "${android.androidsdk}/libexec/android-sdk";
           hasAndroid = system != "aarch64-linux";
@@ -42,6 +44,7 @@
               packages = with pkgs; [
                 godot_4_7
                 go_1_26
+                stdenv.cc
                 gdtoolkit_4
                 just
               ] ++ lib.optionals stdenv.hostPlatform.isLinux [ libsecret ]

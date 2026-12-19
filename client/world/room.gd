@@ -44,6 +44,11 @@ var player: CharacterBody3D
 var partner: CharacterBody3D
 var partner_target: Vector3
 var partner_filtered: Vector3
+var fast_motion := false
+var reduced_motion := false
+## Hide long corrections at the midpoint of a short exit/entry transition.
+var rejoining := false
+var presence := 1.
 var partner_facing_target := PI / 4.0
 var layout: Node3D
 ## Modals suspend input without destroying the scene.
@@ -139,6 +144,8 @@ func install(scene: Node3D, role: String, snapshot: Dictionary) -> bool:
 	)
 	relocate()
 	partner_target = partner.position
+	rejoining = false
+	presence = 1.
 	partner_filtered = partner.position
 	partner_facing_target = partner.rotation.y
 	local_pose = Companion.new(player)
@@ -425,26 +432,43 @@ func _unhandled_input(event):
 
 ## Two cascaded low-pass filters smooth the stair steps in network samples.
 ## The exact damped solution stays between received positions even if packets
-## stop. Snap long reconnects instead of animating a path across the lake.
+## stop. Limit catch-up speed after losses. Across a long offline gap,
+## move only while hidden so the actor never slides through the lake.
 func advance_partner(delta: float) -> float:
 	var previous := partner.position
 	var gap := previous.distance_to(partner_target)
-	if gap > 8 or gap < .001:
+	if gap > 8:
+		rejoining = true
+	var step := 1. if reduced_motion else delta / .15
+	if rejoining:
+		presence = move_toward(presence, 0., step)
+		if presence == 0.:
+			partner.hide()
+			partner.position = partner_target
+			partner_filtered = partner_target
+			partner.rotation.y = partner_facing_target
+			rejoining = false
+		return 0.
+	if presence < 1.:
+		presence = move_toward(presence, 1., step)
+		partner.visible = not editing
+	if gap < .001:
 		partner.position = partner_target
 		partner_filtered = partner_target
 	else:
-		var t := 10. * delta
+		var t := (38. if fast_motion else 10.) * delta
 		var decay := exp(-t)
 		var next := (
 			partner_target
 			+ ((previous - partner_target) + (partner_filtered - partner_target) * t) * decay
 		)
 		partner_filtered = partner_target.lerp(partner_filtered, decay)
+		next = previous.move_toward(next, 5.5 * delta)
 		partner.position = constrain_walk(next) if terrain else next
 	partner.rotation.y = lerp_angle(
-		partner.rotation.y, partner_facing_target, 1. - exp(-12. * delta)
+		partner.rotation.y, partner_facing_target, 1. - exp(-(30. if fast_motion else 12.) * delta)
 	)
-	return 0. if gap > 8 else previous.distance_to(partner.position)
+	return previous.distance_to(partner.position)
 
 
 ## Moves the player with physics collision, orients the model toward
@@ -472,6 +496,11 @@ func _physics_process(delta):
 		moved.emit(Vector2(player.position.x, player.position.z), wrapf(player.rotation.y, -PI, PI))
 	local_pose.step(last_position.distance_to(player.position), delta)
 	remote_pose.step(partner_step, delta)
+	# Scale only the artwork, never the character body or collision shape.
+	var weight := maxf(.001, smoothstep(0., 1., presence))
+	if presence < 1.:
+		remote_pose.model.basis = remote_pose.model.basis.scaled(Vector3.ONE * weight)
+	partner.get_node("FootShadow").scale = Vector3.ONE * weight
 
 
 ## Follow at display cadence, including the tail after input stops. Interpolate

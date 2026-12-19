@@ -93,6 +93,7 @@ func check():
 	await alice.room_tick()
 	assert(bob.data.partner == [3.0, 4.0])
 	assert(is_equal_approx(float(bob.data.partner_facing), 1.25))
+	await verify_realtime(alice, bob)
 	assert(alice.data.partner == [7.0, 5.0])
 	var edited := preload("res://world/plan.gd").initial()
 	edited.merge({"road1": "off", "fence3": "off", "dock": "2"})
@@ -163,3 +164,52 @@ func check():
 	assert(recovered is Dictionary and recovered.role == "invitee")
 	print("Integration passed")
 	quit()
+
+
+## No HTTP polls between sending and receiving these updates. Test both
+## directions, including the ordered stream while poses change.
+func verify_realtime(alice, bob):
+	var deadline := Time.get_ticks_msec() + 4000
+	while not (alice.realtime.ready and bob.realtime.ready) and Time.get_ticks_msec() < deadline:
+		await process_frame
+	assert(alice.realtime.ready and bob.realtime.ready)
+	var inputs := []
+	var events := []
+	bob.realtime.game_input.connect(func(_seq, packet): inputs.append(packet))
+	alice.realtime.game_event.connect(func(packet): events.append(packet))
+	var started := Time.get_ticks_usec()
+	alice.data.me = [3.25, 4.25]
+	assert(alice.realtime.send_input(PackedByteArray([1, 0, 2])))
+	assert(bob.realtime.send_event(PackedByteArray([3])))
+	assert(bob.realtime.send_event(PackedByteArray([4])))
+	while Time.get_ticks_usec() - started < 1500000:
+		await process_frame
+		if bob.data.partner == alice.data.me and inputs.size() > 0 and events.size() == 2:
+			break
+	assert(bob.data.partner == alice.data.me)
+	assert(inputs == [PackedByteArray([1, 0, 2])])
+	assert(events == [PackedByteArray([3]), PackedByteArray([4])])
+	assert(not alice.realtime.send_input(PackedByteArray()))
+	print("QUIC loopback verified in ", (Time.get_ticks_usec() - started) / 1000., " ms")
+	# A client that loses UDP must still publish via HTTP. The other end
+	# stays on QUIC, including after the first client receives a new ticket.
+	alice.realtime.close()
+	assert(not alice.realtime.send_event(PackedByteArray([5])))
+	alice.data.me = [3.5, 4.5]
+	await alice.room_tick()
+	assert(not alice.realtime.ready)
+	deadline = Time.get_ticks_msec() + 1500
+	while bob.data.partner != alice.data.me and Time.get_ticks_msec() < deadline:
+		await process_frame
+	assert(bob.data.partner == alice.data.me)
+	alice.realtime.retry_at = 0
+	await alice.room_tick()
+	deadline = Time.get_ticks_msec() + 4000
+	while not alice.realtime.ready and Time.get_ticks_msec() < deadline:
+		await process_frame
+	assert(alice.realtime.ready)
+	alice.data.me = [3.75, 4.75]
+	deadline = Time.get_ticks_msec() + 1500
+	while bob.data.partner != alice.data.me and Time.get_ticks_msec() < deadline:
+		await process_frame
+	assert(bob.data.partner == alice.data.me)

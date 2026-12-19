@@ -25,9 +25,23 @@ func main() {
 	}
 	defer pairingService.Close()
 
+	port := os.Getenv("PAWMATE_QUIC_PORT")
+	if port == "" {
+		port = cfg.Port
+	}
+	var relay *httpapi.Relay
+	if port != "off" {
+		relay, err = httpapi.ListenRealtime(":"+port, pairingService)
+		if err != nil {
+			logger.Warn("QUIC unavailable, using HTTP", "error", err)
+		} else {
+			defer relay.Close()
+			logger.Info("QUIC listening", "udp_port", port)
+		}
+	}
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           httpapi.WithAttachmentTimeouts(httpapi.NewRouter(cfg, logger, pairingService)),
+		Handler:           httpapi.WithAttachmentTimeouts(httpapi.RouterWithRelay(cfg, logger, pairingService, relay)),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,

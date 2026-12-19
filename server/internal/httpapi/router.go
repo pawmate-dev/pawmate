@@ -13,6 +13,11 @@ import (
 
 // NewRouter creates the versioned HTTP API served by a Pawmate instance.
 func NewRouter(cfg config.Config, logger *slog.Logger, pairingService *pairing.Service) *gin.Engine {
+	return RouterWithRelay(cfg, logger, pairingService, nil)
+}
+
+// RouterWithRelay advertises QUIC only to authenticated, compatible clients.
+func RouterWithRelay(cfg config.Config, logger *slog.Logger, pairingService *pairing.Service, relay *Relay) *gin.Engine {
 	if cfg.Environment == "production" {
 		gin.SetMode(gin.ReleaseMode)
 	}
@@ -42,7 +47,7 @@ func NewRouter(cfg config.Config, logger *slog.Logger, pairingService *pairing.S
 	api.POST("/pairing/devices/login-codes", deviceLoginCodeHandler(pairingService))
 	api.POST("/pairing/devices/login-codes/redeem", redeemDeviceLoginCodeHandler(pairingService))
 	world := loadWorld(cfg.WorldPath, logger)
-	api.POST("/room", roomHandler(pairingService, world.digest))
+	api.POST("/room", roomHandler(pairingService, world.digest, relay))
 	api.PUT("/room/plan", savePlanHandler(pairingService))
 	api.GET("/room/model", world.serve(pairingService))
 	api.GET("/room/model/:digest", world.serve(pairingService))

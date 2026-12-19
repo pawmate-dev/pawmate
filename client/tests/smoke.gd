@@ -599,6 +599,15 @@ func check_partner_motion(room):
 	for frame in 90:
 		room.advance_partner(1. / 60.)
 	assert(room.partner.position == room.partner_target)
+	room.fast_motion = true
+	room.receive_partner(Vector3(-10, 0, 6), facing)
+	for frame in 30:
+		var before: Vector3 = room.partner.position
+		room.advance_partner(1. / 60.)
+		if room.partner.visible:
+			assert(before.distance_to(room.partner.position) < .1)
+	assert(room.partner.visible and room.partner.position == room.partner_target)
+	room.fast_motion = false
 	room.partner.position = original
 	room.partner_filtered = original
 	room.partner_target = original

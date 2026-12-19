@@ -48,13 +48,23 @@ func runGodotSession(t *testing.T, kind string) {
 	}
 	cfg := config.Config{WorldPath: worldPath}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	server := httptest.NewServer(NewRouter(cfg, logger, service))
+	relay, err := ListenRealtime("127.0.0.1:0", service)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer relay.Close()
+	server := httptest.NewServer(RouterWithRelay(cfg, logger, service, relay))
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "godot", "--headless", "--path", project, "--script", "tests/integration.gd", "--", server.URL)
 	cmd.Env = append(os.Environ(), "XDG_DATA_HOME="+t.TempDir(), "XDG_CONFIG_HOME="+t.TempDir())
 	out, err := cmd.CombinedOutput()
+	for _, line := range strings.Split(string(out), "\n") {
+		if strings.HasPrefix(line, "QUIC loopback verified in ") {
+			t.Log(line)
+		}
+	}
 	if err != nil || strings.Contains(string(out), "ERROR:") || !strings.Contains(string(out), "Integration passed") {
 		t.Fatalf("Godot integration: %v\n%s", err, out)
 	}

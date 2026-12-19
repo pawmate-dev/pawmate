@@ -96,6 +96,8 @@ func add_target(node: Node3D, options: Array, height: float, icon := ""):
 func reachable(node: Node3D) -> bool:
 	if not is_instance_valid(node) or not world.active or world.editing:
 		return false
+	if node == world.partner and world.presence < 1.:
+		return false
 	if node.has_meta("furnishing") and world.roof.visible:
 		return false
 	var feet: Vector3 = world.player.global_position
