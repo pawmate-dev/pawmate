@@ -1,11 +1,13 @@
 package httpapi
 
 import (
+	"encoding/binary"
+	"math"
 	"net/http"
-	"sync"
 
 	"github.com/gin-gonic/gin"
 	"pawmate/server/internal/pairing"
+	rt "pawmate/server/internal/realtime"
 )
 
 type roomPoint struct {
@@ -18,9 +20,10 @@ type roomPoint struct {
 
 // Each instance hosts one couple. Clients publish their initial position
 // and subsequent moves. Empty polls only read the partner position.
-func roomHandler(service *pairing.Service, digest string) gin.HandlerFunc {
-	var mu sync.Mutex
-	positions := make(map[string]roomPoint)
+func roomHandler(service *pairing.Service, digest string, relay *Relay) gin.HandlerFunc {
+	if relay == nil {
+		relay = &Relay{}
+	}
 	return func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
 		session, err := service.Authenticate(deviceBearerToken(c))
@@ -36,6 +39,7 @@ func roomHandler(service *pairing.Service, digest string) gin.HandlerFunc {
 		var request struct {
 			Revision *int64     `json:"revision"`
 			World    string     `json:"world"`
+			Realtime bool       `json:"realtime"`
 			Position *roomPoint `json:"position"`
 		}
 		if c.ShouldBindJSON(&request) != nil {
@@ -46,12 +50,18 @@ func roomHandler(service *pairing.Service, digest string) gin.HandlerFunc {
 		if session.Role == "inviter" {
 			partner = "invitee"
 		}
-		mu.Lock()
+		relay.mu.Lock()
 		if request.Position != nil && request.World == digest {
-			positions[session.Role] = *request.Position
+			point := request.Position
+			packet := make([]byte, 17)
+			packet[0] = rt.Pose
+			for i, v := range []float64{point.X, point.Y, point.Facing} {
+				binary.LittleEndian.PutUint32(packet[5+i*4:], math.Float32bits(float32(v)))
+			}
+			relay.forward(session, packet, false)
 		}
-		point, found := positions[partner]
-		mu.Unlock()
+		point, found := relay.positions[partner]
+		relay.mu.Unlock()
 		result := gin.H{}
 		if request.Revision != nil {
 			plan, err := service.ReadPlan(session.PairID, *request.Revision)
@@ -68,6 +78,9 @@ func roomHandler(service *pairing.Service, digest string) gin.HandlerFunc {
 		}
 		if found && request.World == digest {
 			result["partner"] = point
+		}
+		if relay.listener != nil && request.Realtime && request.World == digest {
+			result["realtime"] = relay.offer(deviceBearerToken(c))
 		}
 		c.JSON(http.StatusOK, result)
 	}
