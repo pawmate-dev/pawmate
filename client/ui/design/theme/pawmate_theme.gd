@@ -105,3 +105,19 @@ static func build_theme() -> Theme:
 	result.set_font("focus_font", "Button", font(500))
 	result.set_font("disabled_font", "Button", font(500))
 	return result
+
+
+## Long tokens must not set a popup's minimum width. Wrap at glyph boundaries
+## without inserting whitespace into the selectable, literal value.
+static func technical_value(value: String, typeface: Font, pixels: int) -> RichTextLabel:
+	var label := RichTextLabel.new()
+	label.bbcode_enabled = false
+	label.text = value
+	label.fit_content = true
+	label.scroll_active = false
+	label.selection_enabled = true
+	label.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+	label.add_theme_font_override("normal_font", typeface)
+	label.add_theme_font_size_override("normal_font_size", pixels)
+	label.add_theme_color_override("default_color", PawmateColors.INK)
+	return label

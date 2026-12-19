@@ -50,12 +50,7 @@ func _init(owner_app, on_refresh: Callable = Callable()):
 	column.add_child(help)
 	if not paired:
 		_gap(column, 16)
-		var link := Label.new()
-		link.text = invite_url
-		link.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-		link.add_theme_font_override("font", _mono())
-		link.add_theme_font_size_override("font_size", 13)
-		link.add_theme_color_override("font_color", PawmateColors.INK)
+		var link := PawmateTheme.technical_value(invite_url, _mono(), 13)
 		link.add_theme_constant_override("line_spacing", 2)
 		column.add_child(link)
 		_gap(column, 14)
@@ -76,6 +71,7 @@ func _init(owner_app, on_refresh: Callable = Callable()):
 		else:
 			expires = l10n.format("expiresAt", {"date": expires.substr(0, 10)})
 		var expiry_label := Label.new()
+		expiry_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		expiry_label.text = expires
 		expiry_label.add_theme_font_size_override("font_size", 12)
 		expiry_label.add_theme_color_override("font_color", PawmateColors.SOFT_BROWN)
@@ -96,6 +92,7 @@ func _init(owner_app, on_refresh: Callable = Callable()):
 	if not paired:
 		_gap(column, 10)
 		var waiting := Label.new()
+		waiting.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		waiting.text = l10n.t("waitingForPartner")
 		waiting.add_theme_font_size_override("font_size", 14)
 		waiting.add_theme_color_override("font_color", PawmateColors.SOFT_BROWN)

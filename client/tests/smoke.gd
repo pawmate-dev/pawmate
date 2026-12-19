@@ -223,13 +223,32 @@ func check():
 	app.back()
 	app.state.data = {
 		"role": "inviter",
-		"invite": "pawmate://pair?server=https%3A%2F%2Fhome.example.test&code=ABCD1234",
-		"recovery": "RECOVERY-CODE",
+		"invite":
+		"pawmate://pair?server=https%3A%2F%2Fhome.example.test&code=" + "Example1".repeat(6),
+		"recovery": "EXAMPLE1".repeat(4),
 		"pair_id": "",
 		"invite_expires_at": "2026-12-20",
 	}
+	# Headless uses a square window. Exercise the portrait design width here.
+	var aspect := root.content_scale_aspect
+	root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 	app.open_inviter_setup()
 	await capture("invite_result")
+	# The nested recovery card used to force a 422px modal on a 390px screen.
+	var bounds: Rect2 = app.modal_card.get_global_rect()
+	assert(
+		(
+			bounds.position.x > 0
+			and absf(bounds.get_center().x - root.get_visible_rect().get_center().x) <= 1
+		)
+	)
+	var values: Array = app.modal_card.find_children("*", "RichTextLabel", true, false)
+	assert(values.size() == 2)
+	for value in values:
+		assert(value.selection_enabled and value.get_line_count() > 1)
+		assert(value.get_global_rect().end.x <= bounds.end.x)
+	assert(values[0].text == app.state.data.invite and values[1].text == app.state.data.recovery)
+	root.content_scale_aspect = aspect
 	var waiting: Dictionary = app.state.data.duplicate(true)
 	app.back()
 	app.back()
@@ -245,7 +264,7 @@ func check():
 		"server": app.state.api.server,
 		"profile": {"nickname": "Cat", "avatar_base64": ""},
 		"partner_profile": {"nickname": "Rabbit", "avatar_base64": ""},
-		"recovery": "RECOVERY-CODE",
+		"recovery": "EXAMPLE1".repeat(4),
 		"unread": 0,
 		"me": [0, 0],
 		"partner": [2, 0],

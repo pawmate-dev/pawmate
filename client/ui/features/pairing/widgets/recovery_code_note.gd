@@ -15,6 +15,7 @@ func _init(recovery_code: String, copy_action: Callable = Callable(), loc: AppLo
 	column.add_theme_constant_override("separation", 0)
 	add_child(column)
 	var title := Label.new()
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title.text = loc.t("recoveryCodeTitle") if loc else ""
 	title.add_theme_font_override("font", PawmateTheme.font(700))
 	title.add_theme_font_size_override("font_size", 14)
@@ -30,12 +31,7 @@ func _init(recovery_code: String, copy_action: Callable = Callable(), loc: AppLo
 	help.text = loc.t("recoveryCodeHelp") if loc else ""
 	column.add_child(help)
 	_gap(column, 12)
-	var code_label := Label.new()
-	code_label.text = recovery_code
-	code_label.add_theme_font_override("font", _mono_bold())
-	code_label.add_theme_font_size_override("font_size", 15)
-	code_label.add_theme_color_override("font_color", PawmateColors.INK)
-	column.add_child(code_label)
+	column.add_child(PawmateTheme.technical_value(recovery_code, _mono_bold(), 15))
 	_gap(column, 8)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_END
