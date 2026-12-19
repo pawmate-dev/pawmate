@@ -131,6 +131,7 @@ func _notification(what):
 		back()
 	elif what == NOTIFICATION_APPLICATION_PAUSED:
 		state.active = false
+		state.realtime.close()
 		state.save()
 		if room:
 			room.release()
@@ -163,6 +164,8 @@ func remember_trigger(point: Vector2):
 ## This device preference is independent of the private session.
 func toggle_motion():
 	reduced_motion = not reduced_motion
+	if room:
+		room.reduced_motion = reduced_motion
 	if reduced_motion:
 		var file := FileAccess.open("user://reduced_motion", FileAccess.WRITE)
 		if file:
@@ -223,12 +226,13 @@ func _process(delta):
 		motion_window = 1.
 	next_sync -= delta
 	if next_sync <= 0:
-		next_sync = .1 if motion_window > 0 else .5
+		next_sync = 1. if state.realtime.ready else (.1 if motion_window > 0 else .5)
 		state.room_tick()
 	if state.partner_changed:
 		state.partner_changed = false
 		var partner_value: Array = state.data.get("partner", [])
 		if partner_value.size() == 2:
+			room.fast_motion = state.realtime.ready
 			room.receive_partner(
 				Vector3(partner_value[0], 0, partner_value[1]),
 				float(state.data.get("partner_facing", PI / 4.0))
@@ -672,6 +676,7 @@ func home(snapshot: Dictionary = {}):
 	_clear_root()
 	paper_background.visible = false
 	room = Room.new()
+	room.reduced_motion = reduced_motion
 	add_child(room)
 	var data: Dictionary = state.data
 	if demo:
@@ -747,7 +752,7 @@ func home(snapshot: Dictionary = {}):
 	if not demo:
 		room.moved.connect(
 			func(point: Vector2, facing: float):
-				if motion_window <= 0:
+				if motion_window <= 0 and not state.realtime.ready:
 					next_sync = 0.
 				motion_window = 1.
 				state.data.me = [point.x, point.y]

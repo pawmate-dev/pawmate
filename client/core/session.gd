@@ -20,6 +20,7 @@ const API = preload("res://core/api.gd")
 # pair_id, profile, partner_profile, history, outbox, draft, cursor,
 # read_id, partner_read_id, unread, older, me, partner, world.
 var api := API.new()
+var realtime := preload("res://core/realtime.gd").new()
 var vault := preload("res://core/vault.gd").new()
 var data := {}
 # Concurrency and lifecycle flags. Requests are serialized per pipeline
@@ -52,6 +53,8 @@ func schedule_save():
 ## while offline or inactive; sync() is also callable on demand.
 func _ready():
 	add_child(api)
+	realtime.pose.connect(_partner_pose)
+	realtime.disconnected.connect(func(): published.clear())
 	var poll := Timer.new()
 	poll.wait_time = 2
 	poll.timeout.connect(sync)
@@ -81,6 +84,8 @@ func save():
 ## Initializes a brand new session from pairing credentials. Existing
 ## history is intentionally reset because this is a new pairing.
 func start(credentials: Dictionary, role: String):
+	realtime.close()
+	published.clear()
 	api.token = credentials.get("access_token", credentials.get(role + "_token", ""))
 	api.revoked = false
 	data = {
@@ -226,6 +231,33 @@ func flush():
 	sending = false
 
 
+## Stop networking on pause or loss of authentication. A datagram updates
+## the same durable offline snapshot as a legacy room response.
+func _process(_delta):
+	if not active or not online or api.revoked:
+		realtime.close()
+		return
+	realtime.poll()
+	if realtime.ready:
+		realtime.publish(data.get("me", []), float(data.get("me_facing", 0.)))
+
+
+func _exit_tree():
+	realtime.close()
+
+
+func _partner_pose(point: Vector2, facing: float):
+	var pos := [point.x, point.y]
+	if (
+		data.get("partner", []) != pos
+		or not is_equal_approx(float(data.get("partner_facing", 0.)), facing)
+	):
+		data.partner = pos
+		data.partner_facing = facing
+		partner_changed = true
+		schedule_save()
+
+
 ## Publishes our position only when it changed since the last accepted
 ## update, while still polling for the partner and world digest.
 func room_tick():
@@ -237,25 +269,27 @@ func room_tick():
 	var snapshot := data
 	var payload := {"world": data.get("world", ""), "revision": data.get("revision", 0)}
 	var current_state := [pos[0], pos[1], facing]
-	if published != current_state:
+	var requested := Time.get_ticks_usec()
+	if realtime.wants_offer():
+		payload.realtime = true
+	if not realtime.ready and published != current_state:
 		payload.position = {"x": pos[0], "y": pos[1], "facing": facing}
 	var result = await api.request("room", payload)
 	if result is Dictionary and is_same(snapshot, data):
 		if result.get("world", "") != payload.world:
+			realtime.close()
 			layout_requested.emit(result.get("world", ""))
-		else:
-			published = current_state
-		if result.has("partner"):
-			var partner_pos := [result.partner.x, result.partner.y]
-			var partner_facing := float(result.partner.get("facing", 0.0))
-			if (
-				data.get("partner", []) != partner_pos
-				or not is_equal_approx(float(data.get("partner_facing", 0.0)), partner_facing)
-			):
-				data.partner = partner_pos
-				data.partner_facing = partner_facing
-				partner_changed = true
-				schedule_save()
+		elif active and not api.revoked and data.get("world", "") == payload.world:
+			if payload.has("position"):
+				published = current_state
+			if payload.has("realtime"):
+				realtime.open(api.server, result.get("realtime"))
+			# Never rewind to an older HTTP snapshot after a datagram arrived.
+			if result.has("partner") and realtime.last_received < requested:
+				_partner_pose(
+					Vector2(result.partner.x, result.partner.y),
+					float(result.partner.get("facing", 0.))
+				)
 		if result.has("plan"):
 			receive_plan(result.plan)
 		elif data.get("pending_plan", false) and not data.has("conflict"):
