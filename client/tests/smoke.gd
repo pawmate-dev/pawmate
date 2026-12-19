@@ -49,7 +49,7 @@ func check():
 	var invite := (
 		app.modal_card.find_children("*", "ClayActionCard", true, false)[0] as ClayActionCard
 	)
-	await check_mailbox_scroll(app, invite)
+	await check_scroll(app, invite.find_children("*", "ClayIcon", true, false)[0])
 	click_button(invite.hit)
 	assert(app.modal_kind == "inviter")
 	var form = app.modal_card.get_child(0)
@@ -198,6 +198,8 @@ func check():
 	await capture("details")
 	app.open_settings_modal()
 	await capture("settings")
+	var options: Control = app.modal_card.get_child(0).body
+	await check_scroll(app, options.find_children("*", "Button", true, false)[0])
 	app.close_modal()
 	app.close_modal()
 	app.show_language_dialog()
@@ -337,17 +339,15 @@ func check_dock(room):
 
 ## Force a short viewport and start the gesture on the illustration itself.
 ## A drag must scroll without triggering the invitation action.
-func check_mailbox_scroll(app, card: ClayActionCard):
+func check_scroll(app, control: Control):
+	var kind: String = app.modal_kind
 	var scroll := app.modal_card.get_child(0).body as ScrollContainer
 	app.modal.update_keyboard(455)
 	var emulation := Input.emulate_touch_from_mouse
 	Input.emulate_touch_from_mouse = true
 	for frame in 4:
 		await process_frame
-	var point := (
-		card.find_children("*", "ClayIcon", true, false)[0].get_global_rect().get_center()
-		as Vector2
-	)
+	var point := control.get_global_rect().get_center()
 	for down in [true, false]:
 		var touch := InputEventMouseButton.new()
 		touch.button_index = MOUSE_BUTTON_LEFT
@@ -363,7 +363,7 @@ func check_mailbox_scroll(app, card: ClayActionCard):
 				drag.position = point
 				root.push_input(drag, true)
 	Input.emulate_touch_from_mouse = emulation
-	assert(app.modal_kind == "mailbox" and scroll.scroll_vertical > 0)
+	assert(app.modal_kind == kind and scroll.scroll_vertical > 0)
 	app.modal.update_keyboard(0)
 	scroll.scroll_vertical = 0
 	for frame in 4:
