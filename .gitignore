@@ -44,3 +44,5 @@ migrate_working_dir/
 *.sqlite3
 /client/debug_clay.paw
 /client/assets/clay_icons/
+/client/native/*.so
+/client/native/libpawmate.*.h

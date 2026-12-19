@@ -1,0 +1,10 @@
+[configuration]
+entry_symbol = "pawmate_init"
+compatibility_minimum = "4.7"
+reloadable = false
+
+[libraries]
+linux.x86_64 = "res://native/libpawmate.linux.so"
+linux.arm64 = "res://native/libpawmate.arm64.so"
+macos = "res://native/libpawmate.macos.so"
+android.arm64 = "res://native/libpawmate.android.so"
