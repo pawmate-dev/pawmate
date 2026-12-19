@@ -10,6 +10,7 @@ boot_splash/show_image=false
 config/quit_on_go_back=false
 
 [display]
+window/size/mode.android=3
 window/size/viewport_width=390
 window/size/viewport_height=844
 window/stretch/mode="canvas_items"
