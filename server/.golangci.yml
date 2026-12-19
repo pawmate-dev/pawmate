@@ -1,0 +1,14 @@
+version: "2"
+
+run:
+  # Include the CGo extension as well as the standalone HTTP/QUIC server.
+  build-tags:
+    - pawmate_native
+
+linters:
+  default: none
+  enable:
+    - govet
+    - staticcheck
+    - ineffassign
+    - unused

@@ -46,3 +46,5 @@ migrate_working_dir/
 /client/assets/clay_icons/
 /client/native/*.so
 /client/native/libpawmate.*.h
+__pycache__/
+.ruff_cache/

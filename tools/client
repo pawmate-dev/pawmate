@@ -4,7 +4,10 @@ cd "$(dirname "$0")/.."
 target=${1:-run}
 case "$target" in
   format) exec gdformat client ;;
-  lint) gdformat --check client && gdlint client; exit $? ;;
+  lint)
+    gdformat --check client
+    exec gdlint client
+    ;;
 esac
 mkdir -p build
 # Render UI miniatures for every export, independently of the debug-only world pack.
@@ -12,7 +15,7 @@ render_clay() {
   local runner=(blender)
   if ! command -v blender >/dev/null; then
     case "$target" in
-      test|integration) return ;;
+      test | integration) return ;;
     esac
     runner=(nix run .#blender --)
   fi
@@ -23,7 +26,7 @@ if [[ "$target" == assets || ! -f "$marker" || assets/icons.py -nt "$marker" || 
   render_clay assets/icons.py
 fi
 case "$target" in
-  assets|android|demo|run|test|integration)
+  assets | android | demo | run | test | integration)
     if [[ "$target" == assets || ! -f build/clay.zip || assets/clay.py -nt build/clay.zip ]]; then
       render_clay assets/clay.py
     fi
@@ -47,19 +50,21 @@ case "$target" in
   demo) exec godot --path client -- --demo ;;
   integration) PAWMATE_TEST_GODOT=1 go -C server test ./internal/httpapi -count=1 -run TestGodotClient -v ;;
   test)
-    export XDG_DATA_HOME="$(mktemp -d)" XDG_CONFIG_HOME="$(mktemp -d)"
+    XDG_DATA_HOME="$(mktemp -d)"
+    XDG_CONFIG_HOME="$(mktemp -d)"
+    export XDG_DATA_HOME XDG_CONFIG_HOME
     unset DBUS_SESSION_BUS_ADDRESS
     timeout 45 godot --headless --path client --script tests/smoke.gd 2>&1 | tee build/smoke.log
     ! grep -q 'ERROR:' build/smoke.log || exit 1
     ;;
-  android|android-release)
+  android | android-release)
     : "${ANDROID_HOME:?Set ANDROID_HOME}" "${JAVA_HOME:?Set JAVA_HOME}"
     key="${ANDROID_USER_HOME:-$HOME/.android}/debug.keystore"
     if [[ ! -e "$key" ]]; then
       mkdir -p "$(dirname "$key")"
       keytool -genkeypair -keystore "$key" -storepass android -keypass android -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -validity 10000
     fi
-    cat > "$XDG_CONFIG_HOME/godot/editor_settings-4.7.tres" <<SETTINGS
+    cat >"$XDG_CONFIG_HOME/godot/editor_settings-4.7.tres" <<SETTINGS
 [gd_resource type="EditorSettings" format=3]
 [resource]
 export/android/android_sdk_path = "$ANDROID_HOME"
@@ -80,5 +85,7 @@ SETTINGS
     godot --headless --path client "--export-$mode" Android "$PWD/build/pawmate-$mode.apk"
     ;;
   desktop) godot --headless --path client --export-release "${2:-Linux}" "$PWD/build/${3:-pawmate.x86_64}" ;;
-  *) echo "Usage: tools/client [run|demo|assets|test|integration|android|android-release|desktop|format|lint]" >&2; exit 2 ;;
+  *)
+    echo "Usage: tools/client [run|demo|assets|test|integration|android|android-release|desktop|format|lint]" >&2; exit 2
+    ;;
 esac

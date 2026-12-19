@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   godot-checks:
-    name: Godot client checks
+    name: Client and source checks
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -19,8 +19,8 @@ jobs:
       - name: Install Nix
         uses: cachix/install-nix-action@v31
 
-      - name: Check formatting and lint
-        run: nix develop --command tools/client lint
+      - name: Check Shell, Python, GDScript and Go sources
+        run: nix develop --command just check-shell check-python lint-gdscript lint-go
 
       - name: Run headless smoke test
         run: nix develop --command tools/client test

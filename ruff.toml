@@ -1,0 +1,7 @@
+# Blender loads these scripts directly, outside a Python package.
+line-length = 100
+target-version = "py311"
+cache-dir = "build/ruff-cache"
+
+[lint]
+extend-select = ["I"]

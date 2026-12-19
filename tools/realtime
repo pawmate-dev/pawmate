@@ -7,6 +7,12 @@ mkdir -p build/bridge client/native
 (cd build/bridge && godot --headless --dump-gdextension-interface)
 export CGO_ENABLED=1 CGO_CFLAGS="-I$PWD/build/bridge"
 
+# Lint the tagged native package with the same generated header as a build.
+if [[ ${1:-} == lint ]]; then
+  cd server
+  exec golangci-lint run ./...
+fi
+
 build_bridge() {
   local file="libpawmate.$1.so"
   go -C server build -tags pawmate_native -buildmode=c-shared -ldflags="-s -w" \

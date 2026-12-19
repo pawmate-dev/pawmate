@@ -46,6 +46,11 @@
                 go_1_26
                 stdenv.cc
                 gdtoolkit_4
+                shfmt
+                shellcheck
+                golangci-lint
+                python3
+                ruff
                 just
               ] ++ lib.optionals stdenv.hostPlatform.isLinux [ libsecret ]
                 ++ lib.optionals hasAndroid [ jdk17 android.androidsdk ];
