@@ -55,6 +55,7 @@ func check():
 	var form = app.modal_card.get_child(0)
 	form.editor.nickname_field.text = "小花"
 	await capture("form")
+	await check_scroll(app, form.editor.nickname_field.edit)
 	app.back()
 	assert(app.modal_kind == "mailbox")
 	app.back()
@@ -337,7 +338,7 @@ func check_dock(room):
 		assert(room.constrain_walk(foot - Vector3.BACK * .05).z < foot.z)
 
 
-## Force a short viewport and start the gesture on the illustration itself.
+## Force a short viewport and drag from an interactive child.
 ## A drag must scroll without triggering the invitation action.
 func check_scroll(app, control: Control):
 	var kind: String = app.modal_kind

@@ -9,6 +9,7 @@ var timestamp := ""
 var delivery := ""
 var is_group_end := true
 var on_retry := Callable()
+var retry_start := Vector2.INF
 var content_widget: Control
 var _row: HBoxContainer
 var _surface: BubbleSurface
@@ -71,7 +72,6 @@ func _init(
 	_surface.add_child(_flow)
 	resized.connect(_rebuild)
 	if on_retry.is_valid():
-		_surface.mouse_filter = Control.MOUSE_FILTER_STOP
 		_surface.tooltip_text = status
 		_surface.gui_input.connect(_on_surface_input)
 	call_deferred("_rebuild")
@@ -91,8 +91,13 @@ static func _format_time(raw: String) -> String:
 
 ## Invokes the failed-message retry callback when the bubble is tapped.
 func _on_surface_input(event: InputEvent):
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		if on_retry.is_valid():
+	if event is InputEventMouseMotion and get_global_mouse_position().distance_to(retry_start) > 8:
+		retry_start = Vector2.INF
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			retry_start = get_global_mouse_position()
+		elif retry_start.is_finite() and on_retry.is_valid():
+			retry_start = Vector2.INF
 			on_retry.call()
 
 

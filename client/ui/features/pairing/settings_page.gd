@@ -158,11 +158,6 @@ func _init(owner_app, server_url_value := ""):
 		PawmateTextButton.new(l10n.t("restoreAccess"), func(): app.open_recovery_from_modal())
 	)
 	access_body.add_child(ClayButton.new(l10n.t("openMailbox"), app.login))
-	# Pass pointer motion from whole cards and buttons to the scroll view.
-	# ScrollContainer cancels the pending click once a drag is recognized.
-	for control in column.find_children("*", "Control", true, false):
-		if control.mouse_filter == Control.MOUSE_FILTER_STOP:
-			control.mouse_filter = Control.MOUSE_FILTER_PASS
 	var body := ClayScaffold.scroll_body(column, [24, 24, 24, 24])
 	super(l10n.t("settings"), body, [], app.close_modal)
 

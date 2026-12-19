@@ -43,6 +43,7 @@ func _init(owner_app, owner_session):
 	history = VBoxContainer.new()
 	history.add_theme_constant_override("separation", 0)
 	history.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ClayScaffold.allow_scroll(margin, scroll)
 	margin.add_child(history)
 	scroll.get_v_scroll_bar().value_changed.connect(func(_value): acknowledge.call_deferred())
 	scroll.get_v_scroll_bar().value_changed.connect(_on_scroll)

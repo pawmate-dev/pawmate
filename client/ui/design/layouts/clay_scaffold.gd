@@ -80,6 +80,7 @@ static func scroll_body(content: Control, padding: Array = [24, 0, 24, 0]) -> Sc
 	margin.add_theme_constant_override("margin_right", int(padding[2]))
 	margin.add_theme_constant_override("margin_bottom", int(padding[3]))
 	scroll.add_child(margin)
+	allow_scroll(content, scroll)
 	margin.add_child(content)
 	return scroll
 
@@ -89,3 +90,38 @@ func label_back(label: String):
 	if back:
 		back.accessibility_name = label
 		back.tooltip_text = label
+
+
+## Buttons keep clicks and keyboard focus. Vertical drags must also reach
+## the scroll view so it can cancel a pending button release. Observe future
+## children as well, including downloaded attachments and refreshed devices.
+static func allow_scroll(node: Node, scroll: ScrollContainer):
+	if node is ScrollContainer or node is ScrollBar:
+		return
+	if node is Control and node.mouse_filter == Control.MOUSE_FILTER_STOP:
+		node.mouse_filter = Control.MOUSE_FILTER_PASS
+	var visit := allow_scroll.bind(scroll)
+	if not node.child_entered_tree.is_connected(visit):
+		node.child_entered_tree.connect(visit)
+		if node is LineEdit or node is RichTextLabel:
+			node.gui_input.connect(text_drag.bind(scroll, {"delta": Vector2.ZERO}))
+		if node.is_inside_tree():
+			for child in node.get_children():
+				allow_scroll(child, scroll)
+
+
+## Native selection consumes mouse motion even with PASS. Only claim
+## vertical touch gestures, leaving horizontal caret selection intact.
+static func text_drag(event: InputEvent, scroll: ScrollContainer, gesture: Dictionary):
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		gesture.delta = Vector2.ZERO
+		gesture.start = scroll.scroll_vertical
+	elif (
+		event is InputEventMouseMotion
+		and event.button_mask & MOUSE_BUTTON_MASK_LEFT
+		and gesture.has("start")
+	):
+		gesture.delta += event.relative
+		var offset: Vector2 = gesture.delta
+		if absf(offset.y) > maxf(8, absf(offset.x)):
+			scroll.scroll_vertical = gesture.start - roundi(offset.y)
