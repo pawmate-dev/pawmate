@@ -192,8 +192,9 @@ func check():
 	app.state.data.read_id = 1
 	app.conversation()
 	await capture("chat")
-	app.chat.composer.text = "draft"
-	app.chat.edited()
+	await check_chat(app)
+	app.chat.composer.input.insert_text_at_caret("draft")
+	await process_frame
 	app.close_panel()
 	app.conversation()
 	assert(app.chat.composer.text == "draft")
@@ -504,3 +505,20 @@ func check_highlands(room):
 	room.yaw = yaw
 	room.zoom = .35
 	room.adjust_camera()
+
+
+## Exercise the TextEdit signal and actual button hit area without calling
+## page internals.
+func check_chat(app):
+	app.state.online = false
+	var composer: ChatComposer = app.chat.composer
+	composer.input.insert_text_at_caret("你好")
+	await process_frame
+	assert(not composer.send_button.disabled and app.state.data.draft == "你好")
+	for pressed in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.position = composer.send_button.get_global_rect().get_center()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = pressed
+		root.push_input(click, true)
+	assert(composer.text.is_empty() and app.state.data.outbox[0].text == "你好")

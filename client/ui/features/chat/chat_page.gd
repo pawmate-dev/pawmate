@@ -58,7 +58,7 @@ func _init(owner_app, owner_session):
 		l10n.t("sendMessage")
 	)
 	composer.text = str(session.data.get("draft", ""))
-	composer.text_changed.connect(_edited)
+	composer.text_changed.connect(_edited.unbind(1))
 	composer.attachments_pressed.connect(_show_attachments)
 	composer.stickers_pressed.connect(_show_stickers)
 	composer.send_pressed.connect(_submit)
@@ -76,11 +76,6 @@ func _connection():
 		return
 	if not session.online and is_instance_valid(composer):
 		pass
-
-
-## Debounced draft edit entry point kept for the smoke test and composer callbacks.
-func edited():
-	_edited()
 
 
 ## Saves the draft, updates send validation and shows the 4000-character error.
@@ -246,7 +241,7 @@ func _update_latest_button():
 
 ## Scrolls to the newest message when the unread jump button is pressed.
 func _show_latest():
-	if not scroll.has_clients():
+	if not scroll.is_inside_tree():
 		return
 	scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
 
