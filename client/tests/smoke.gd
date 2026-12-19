@@ -31,6 +31,7 @@ func check():
 	app.apply_locale("zh")
 	assert(app.demo and app.state.data.is_empty())
 	var room = app.room
+	await check_daylight(room, app)
 	await capture("entry")
 	tap_at(room.camera.unproject_position(room.mailbox.global_position + Vector3.UP * .8))
 	assert(app.modal_kind == "mailbox" and not room.active)
@@ -430,3 +431,20 @@ func check_outdoor(app):
 	room.partner_target = partner
 	room.focus = room.center
 	room.adjust_camera()
+
+
+## Sample deterministic times without changing the operating system clock.
+func check_daylight(room, app):
+	var light = room.daylight
+	light.timer.stop()
+	light.set_time(0, 4)
+	var label := app.page_root.find_child("IslandClock", true, false) as Label
+	assert(label.text == "00:04")
+	var night: float = light.sun.light_energy
+	await capture("midnight")
+	light.set_time(6, 10)
+	await capture("dawn")
+	light.set_time(12, 30)
+	assert(label.text == "12:30" and light.sun.light_energy > night)
+	light.sync()
+	light.timer.start()

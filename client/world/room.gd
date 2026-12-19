@@ -29,6 +29,7 @@ var tap_id := -1
 signal moved(position: Vector2, facing: float)
 # Camera state. `center`/`extent` come from the room floor bounds; `focus`
 # is the current pan target and `zoom` is a multiplier over extent.
+var daylight := preload("res://world/daylight.gd").new()
 var camera := Camera3D.new()
 var focus := Vector3.ZERO
 var center := Vector3.ZERO
@@ -69,21 +70,7 @@ func _ready():
 	camera.keep_aspect = Camera3D.KEEP_WIDTH
 	camera.rotation_degrees = Vector3(-44, 30, 0)
 	camera.current = true
-	var light := DirectionalLight3D.new()
-	light.rotation_degrees = Vector3(-56, -32, 0)
-	light.light_energy = .27
-	light.shadow_enabled = true
-	light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	light.directional_shadow_max_distance = 128
-	add_child(light)
-	var sky := WorldEnvironment.new()
-	sky.environment = Environment.new()
-	sky.environment.background_mode = Environment.BG_COLOR
-	sky.environment.background_color = Color("#fff8e7")
-	sky.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	sky.environment.ambient_light_color = Color("#fff4ec")
-	sky.environment.ambient_light_energy = .4
-	add_child(sky)
+	add_child(daylight)
 
 
 ## Installs a GLB scene as the room, extracts bounds and actors, builds

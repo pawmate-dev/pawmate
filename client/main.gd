@@ -719,7 +719,23 @@ func home(snapshot: Dictionary = {}):
 		l10n.t("openCoupleDetails"), open_details_modal, avatars
 	)
 	portraits.mouse_filter = Control.MOUSE_FILTER_STOP
-	top.add_child(portraits)
+	var identity := VBoxContainer.new()
+	identity.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(identity)
+	identity.add_child(portraits)
+	var clock := Label.new()
+	clock.name = "IslandClock"
+	clock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	clock.add_theme_font_override("font", PawmateTheme.font(700))
+	clock.add_theme_font_size_override("font_size", 15)
+	clock.add_theme_color_override("font_color", PawmateColors.INK)
+	clock.add_theme_stylebox_override("normal", PawmateColors.surface(PawmateColors.PAPER, 12, 2))
+	clock.custom_minimum_size.y = 25
+	clock.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	identity.add_child(clock)
+	clock.text = room.daylight.display
+	room.daylight.minute_changed.connect(func(value): clock.text = value)
 	_gap_horizontal(top)
 	if not demo:
 		room.moved.connect(
