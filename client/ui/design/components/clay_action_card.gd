@@ -1,5 +1,5 @@
-## Port of Flutter `HanddrawnActionCard` with native button focus/activation.
-class_name HanddrawnActionCard
+## Port of Flutter `ClayActionCard` with native button focus/activation.
+class_name ClayActionCard
 extends PanelContainer
 
 var label := ""
@@ -21,7 +21,7 @@ func _init(
 	description = description_text
 	color = card_color
 	on_pressed = action
-	add_theme_stylebox_override("panel", HanddrawnCard.stylebox(color, PawmateColors.INK, 2, 0))
+	add_theme_stylebox_override("panel", ClayCard.stylebox(color, 0))
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var content := MarginContainer.new()
@@ -58,6 +58,9 @@ func _init(
 	column.add_child(body)
 	_hit_ignore(column)
 	hit = Button.new()
+	# Let ScrollContainer claim a vertical drag and cancel the pending tap.
+	mouse_filter = Control.MOUSE_FILTER_PASS
+	hit.mouse_filter = Control.MOUSE_FILTER_PASS
 	hit.flat = true
 	hit.focus_mode = Control.FOCUS_ALL
 	hit.accessibility_name = label

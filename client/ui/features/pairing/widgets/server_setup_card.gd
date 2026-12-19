@@ -1,11 +1,11 @@
 ## Port of Flutter `ServerSetupCard`.
 class_name ServerSetupCard
-extends HanddrawnCard
+extends ClayCard
 
 var app
 var profile_editor: MemberProfileEditor
-var server_field: HanddrawnTextField
-var create_button: HanddrawnButton
+var server_field: ClayTextField
+var create_button: ClayButton
 var _loading := false
 
 
@@ -22,7 +22,7 @@ func _init(owner_app, editor: MemberProfileEditor = null, on_create: Callable = 
 		column.add_child(editor)
 	else:
 		var center := CenterContainer.new()
-		center.add_child(AccessDoodleIcon.new("createInvitation", 80.0))
+		center.add_child(ClayIcon.new("createInvitation", true, 80.0))
 		column.add_child(center)
 	_add_gap(column, 12)
 	var title := Label.new()
@@ -41,14 +41,12 @@ func _init(owner_app, editor: MemberProfileEditor = null, on_create: Callable = 
 	help.add_theme_constant_override("line_spacing", 2)
 	column.add_child(help)
 	_add_gap(column, 18)
-	server_field = HanddrawnTextField.new(
-		l10n.t("serverUrlDomain"), l10n.t("serverUrlHint"), "link"
-	)
+	server_field = ClayTextField.new(l10n.t("serverUrlDomain"), l10n.t("serverUrlHint"), "link")
 	if not app.state.data.is_empty():
 		server_field.text = str(app.state.data.get("server", ""))
 	column.add_child(server_field)
 	_add_gap(column, 18)
-	create_button = HanddrawnButton.new(
+	create_button = ClayButton.new(
 		l10n.t("createInvitationAction"), on_create, true, "favorite_border"
 	)
 	column.add_child(create_button)

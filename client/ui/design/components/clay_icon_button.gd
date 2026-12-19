@@ -1,5 +1,5 @@
-## Port of Flutter `CrayonIconButton`: 44px hit area, tooltip/semantics, no ink.
-class_name CrayonIconButton
+## Focusable icon with a 44px hit area and a localized tooltip.
+class_name ClayIconButton
 extends Button
 
 var icon_control: Control
@@ -32,3 +32,6 @@ func _init(label: String, icon: Control, action: Callable):
 	add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	center.add_child(icon_control)
+	button_down.connect(func(): center.position.y = 2)
+	button_up.connect(func(): center.position.y = 0)
+	mouse_exited.connect(func(): center.position.y = 0)

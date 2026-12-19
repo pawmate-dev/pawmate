@@ -1,8 +1,4 @@
-## Root application controller for the Godot Pawmate client.
-##
-## Mirrors the Flutter navigation state machine while keeping the new 3D
-## room: onboarding/pairing pages use the ported design components, the room
-## hosts the two characters, and chat/details/settings open as paper modals.
+## Island lifecycle, guest entry and native clay modals for the Godot client.
 extends Node
 
 const Room = preload("res://world/room.gd")
@@ -17,24 +13,20 @@ var canvas := CanvasLayer.new()
 var screen := MarginContainer.new()
 var paper_background := ColorRect.new()
 var page_root := Control.new()
-var page: Control
 var room: Room
 var chat: ChatPage
-var modal: Control
-var modal_card: HanddrawnCard
+var modal: ClayPopup
+var modal_card: ClayCard
 var modal_kind := ""
 var modal_builder: Callable
 var modal_stack: Array[Dictionary] = []
-var dialog_layer: Control
-var dialog: Control
+var dialog: ClayPopup
 var image_preview: ChatImagePreviewPage
 var toast_panel: PanelContainer
 var toast_label: Label
 var toast_left := 0.0
 var demo := false
 var mode := ""
-var current_builder: Callable
-var page_stack: Array[Dictionary] = []
 var busy := false
 var loading_layout := false
 var next_attempt := 0
@@ -42,10 +34,12 @@ var next_sync := 0.0
 var last_keyboard := -1
 var badge: PanelContainer
 var badge_label: Label
-var modal_margin: MarginContainer
+var trigger := Vector2(.5, .5)
+var reduced_motion := FileAccess.file_exists("user://reduced_motion")
+var retiring: ClayPopup
 var keyboard_inset := 0
 var last_notice := ""
-var play_button: HanddrawnButton
+var interactions
 var builder_panel
 var show_recovery_note := false
 
@@ -79,12 +73,7 @@ func _ready():
 		preview()
 		return
 	state.restore()
-	if state.data.is_empty():
-		login()
-	elif str(state.data.get("pair_id", "")).is_empty():
-		open_inviter_setup()
-	else:
-		home()
+	home()
 	state.sync()
 
 
@@ -110,15 +99,10 @@ func _build_toast():
 	margin.add_child(center)
 	toast_panel = PanelContainer.new()
 	toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var box := StyleBoxFlat.new()
-	box.bg_color = PawmateColors.INK
-	box.set_corner_radius_all(4)
+	var box := PawmateColors.surface(PawmateColors.INK, 19, 3)
 	box.set_content_margin_all(12)
 	box.content_margin_left = 16
 	box.content_margin_right = 16
-	box.shadow_color = Color(0, 0, 0, 0.16)
-	box.shadow_offset = Vector2(0, 2)
-	box.shadow_size = 4
 	toast_panel.add_theme_stylebox_override("panel", box)
 	center.add_child(toast_panel)
 	toast_label = Label.new()
@@ -149,7 +133,7 @@ func _notification(what):
 		if room:
 			room.release()
 	elif what == NOTIFICATION_APPLICATION_RESUMED:
-		state.active = not demo
+		state.active = true
 		if state.active and is_inside_tree():
 			state.sync()
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
@@ -158,9 +142,33 @@ func _notification(what):
 
 ## Routes cancel/back key input through the same back stack as Android back.
 func _input(event):
+	if (event is InputEventScreenTouch or event is InputEventMouseButton) and event.pressed:
+		remember_trigger(event.position)
+	elif event is InputEventKey and event.pressed:
+		var focus := get_viewport().gui_get_focus_owner()
+		if focus:
+			remember_trigger(focus.get_global_rect().get_center())
 	if event.is_action_pressed("ui_cancel"):
 		back()
 		get_viewport().set_input_as_handled()
+
+
+## Use world projection for object actions and the tap or focus point for UI.
+func remember_trigger(point: Vector2):
+	trigger = (point / get_viewport().get_visible_rect().size).clamp(Vector2.ZERO, Vector2.ONE)
+
+
+## This device preference is independent of the private session.
+func toggle_motion():
+	reduced_motion = not reduced_motion
+	if reduced_motion:
+		var file := FileAccess.open("user://reduced_motion", FileAccess.WRITE)
+		if file:
+			file.close()
+	else:
+		DirAccess.remove_absolute("user://reduced_motion")
+	if is_instance_valid(modal):
+		modal.still = reduced_motion or DisplayServer.get_name() == "headless"
 
 
 ## Resolves the back gesture top-down: preview, dialog, modal, room exit, page stack, then login.
@@ -173,23 +181,11 @@ func back():
 		close_modal()
 	elif mode == "room" and room and room.editing:
 		builder_panel.finish(false)
-	elif mode == "room":
-		if demo:
-			login()
-		elif OS.has_feature("android"):
-			state.save()
-			get_tree().quit()
-	elif not page_stack.is_empty() and not busy:
-		var previous: Dictionary = page_stack.pop_back()
-		_mount_page(previous.builder, previous.mode)
-	elif mode == "login":
-		if demo:
-			login()
-		elif OS.has_feature("android"):
-			state.save()
-			get_tree().quit()
-	elif not busy:
-		login()
+	elif is_instance_valid(interactions) and interactions.target:
+		interactions.dismiss()
+	elif OS.has_feature("android"):
+		state.save()
+		get_tree().quit()
 
 
 ## Build a playable island even before the first authenticated download.
@@ -212,8 +208,8 @@ func _process(delta):
 		)
 		keyboard_inset = int(maxi(0, keyboard) * factor)
 		screen.add_theme_constant_override("margin_bottom", keyboard_inset)
-		if is_instance_valid(modal_margin):
-			modal_margin.add_theme_constant_override("margin_bottom", 10 + keyboard_inset)
+		if is_instance_valid(modal):
+			modal.update_keyboard(keyboard_inset)
 	if toast_panel and toast_panel.visible:
 		toast_left -= delta
 		if toast_left <= 0:
@@ -243,41 +239,19 @@ func _clear_root():
 		room.process_mode = Node.PROCESS_MODE_DISABLED
 		room.queue_free()
 		room = null
-	page = null
 	modal = null
 	modal_card = null
 	chat = null
 	badge = null
 	badge_label = null
 	last_notice = ""
-	play_button = null
+	interactions = null
 
 
-## Replaces the page root with a freshly constructed page and resets room HUD references.
-func _mount_page(builder: Callable, next_mode: String):
-	_clear_root()
-	paper_background.visible = true
-	current_builder = builder
-	mode = next_mode
-	page = builder.call()
-	page_root.add_child(page)
-	page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-
-
-## Pushes the current page builder onto the back stack before mounting the next page.
-func _push_page(builder: Callable, next_mode: String):
-	if current_builder.is_valid() and mode != "room" and mode != "waiting":
-		page_stack.append({"builder": current_builder, "mode": mode})
-	_mount_page(builder, next_mode)
-
-
-## Mounts the Flutter LoginMethodsPage and clears the navigation stack.
+## The mailbox keeps onboarding in the same modal stack as chat and settings.
+## Closing it leaves the current pose, layout, camera and session untouched.
 func login():
-	if demo:
-		state.active = true
-	demo = false
-	page_stack.clear()
-	_mount_page(func(): return LoginMethodsPage.new(self), "login")
+	_open_modal_page(func(): return LoginMethodsPage.new(self), "mailbox")
 
 
 ## Compatibility entry point mapping the four pairing actions to their ported pages.
@@ -295,40 +269,38 @@ func form(action: String):
 
 ## Navigates to the ported InviterSetupPage.
 func open_inviter_setup():
-	_push_page(func(): return InviterSetupPage.new(self), "inviter")
+	_open_modal_page(func(): return InviterSetupPage.new(self), "inviter")
 
 
 ## Navigates to the ported InviteLinkEntryPage.
 func open_invite_link():
-	_push_page(func(): return InviteLinkEntryPage.new(self), "accept_link")
+	_open_modal_page(func(): return InviteLinkEntryPage.new(self), "accept_link")
 
 
 ## Navigates to the ported InviteeAcceptPage with a parsed invite link.
 func open_invitee_accept(invite_link: Dictionary):
-	_push_page(func(): return InviteeAcceptPage.new(self, invite_link), "invitee")
+	_open_modal_page(func(): return InviteeAcceptPage.new(self, invite_link), "invitee")
 
 
 ## Navigates to the ported DeviceLoginPage.
 func open_device_login():
-	_push_page(func(): return DeviceLoginPage.new(self), "addDevice")
+	_open_modal_page(func(): return DeviceLoginPage.new(self), "addDevice")
 
 
 ## Navigates to the ported PairingRecoveryPage with an optional prefilled server URL.
 func open_recovery(initial_server := ""):
-	_push_page(func(): return PairingRecoveryPage.new(self, initial_server), "restoreData")
+	_open_modal_page(func(): return PairingRecoveryPage.new(self, initial_server), "restoreData")
 
 
 ## Builds the Material SimpleDialog equivalent with English/简体中文 choices.
 func show_language_dialog():
 	if is_instance_valid(dialog):
 		return
-	dialog = Control.new()
-	dialog.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dialog = ClayPopup.new(trigger, reduced_motion)
+	dialog.theme = screen.theme
 	dialog.z_index = 40
 	canvas.add_child(dialog)
-	var scrim := ColorRect.new()
-	scrim.color = Color(0, 0, 0, 0.32)
-	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var scrim := dialog.backdrop
 	scrim.gui_input.connect(
 		func(event):
 			if (
@@ -338,19 +310,13 @@ func show_language_dialog():
 			):
 				close_dialog()
 	)
-	dialog.add_child(scrim)
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	dialog.add_child(center)
+	dialog.surface.add_child(center)
 	var card := PanelContainer.new()
-	var box := StyleBoxFlat.new()
-	box.bg_color = PawmateColors.CARD
-	box.set_corner_radius_all(28)
+	var box := PawmateColors.surface(PawmateColors.CARD, 28, 3)
 	box.set_content_margin_all(24)
-	box.shadow_color = Color(0, 0, 0, 0.16)
-	box.shadow_offset = Vector2(0, 2)
-	box.shadow_size = 6
 	card.add_theme_stylebox_override("panel", box)
 	card.custom_minimum_size.x = minf(320, get_viewport().get_visible_rect().size.x - 80)
 	center.add_child(card)
@@ -389,7 +355,7 @@ func _dialog_option(text: String, code: String) -> Button:
 ## Frees the currently open lightweight dialog overlay.
 func close_dialog():
 	if is_instance_valid(dialog):
-		dialog.queue_free()
+		dialog.dismiss()
 	dialog = null
 
 
@@ -401,22 +367,32 @@ func set_language(code: String):
 	apply_locale(code)
 
 
-## Reloads translations and remounts the current page or room modal without resetting saved data.
+## Rebuild localized chrome in place. Keep the world and its camera mounted
+## while a language picker belongs to the mailbox or settings.
 func apply_locale(code: String):
 	l10n = AppLocalizations.load_locale(code)
-	if mode == "room" and not demo:
-		var previous_modal := modal_kind
-		close_modal()
-		if is_instance_valid(page):
-			mode = ""
-			home()
-		if previous_modal == "settings":
-			open_settings_modal()
-	elif current_builder.is_valid() and mode != "room":
-		var builder := current_builder
-		_mount_page(builder, mode)
-	elif mode == "room":
-		home()
+	if is_instance_valid(room):
+		var builder := modal_builder
+		var kind := modal_kind
+		var previous_stack := modal_stack.duplicate()
+		var snapshot := snapshot_view()
+		home(snapshot)
+		if builder.is_valid():
+			modal_stack.assign(previous_stack)
+			_open_modal_page(builder, kind, false)
+
+
+## Temporary guest state survives locale changes without entering the vault.
+func snapshot_view() -> Dictionary:
+	return {
+		"me": [room.player.position.x, room.player.position.z],
+		"me_facing": room.player.rotation.y,
+		"partner": [room.partner.position.x, room.partner.position.z],
+		"plan": room.plan,
+		"focus": room.focus,
+		"zoom": room.zoom,
+		"yaw": room.yaw
+	}
 
 
 ## Adds a fixed vertical spacer matching Flutter `SizedBox(height: ...)`.
@@ -481,15 +457,18 @@ func submit_invite(page_node: InviterSetupPage):
 			page_node.set_error(_pairing_error(status, "requestFailed"))
 		return
 	state.api.server = base
+	state.active = true
 	state.start(response, str(response.get("role", "inviter")))
 	state.data["invite_expires_at"] = str(response.get("expires_at", ""))
 	state.save()
 	if str(state.data.get("pair_id", "")).is_empty():
-		page_stack.clear()
-		_mount_page(func(): return InviterSetupPage.new(self), "inviter")
+		if not demo:
+			# Stop publishing the old home's pose under new, unpaired credentials.
+			home()
+			login()
+		_open_modal_page(func(): return InviterSetupPage.new(self), "inviter", false)
 		state.sync()
 	else:
-		page_stack.clear()
 		home()
 		state.sync()
 
@@ -530,9 +509,9 @@ func submit_accept(page_node: InviteeAcceptPage):
 		)
 		return
 	state.api.server = base
+	state.active = true
 	state.start(response, str(response.get("role", "invitee")))
 	show_recovery_note = true
-	page_stack.clear()
 	home()
 	state.sync()
 
@@ -575,9 +554,9 @@ func submit_recovery(page_node: PairingRecoveryPage):
 			page_node.set_error(l10n.t("couldNotRestore"))
 		return
 	state.api.server = base
+	state.active = true
 	state.start(response, str(response.get("role", "inviter")))
 	show_recovery_note = true
-	page_stack.clear()
 	home()
 	state.sync()
 
@@ -620,8 +599,8 @@ func submit_device(page_node: DeviceLoginPage):
 		)
 		return
 	state.api.server = base
+	state.active = true
 	state.start(response, str(response.get("role", "inviter")))
-	page_stack.clear()
 	home()
 	state.sync()
 
@@ -635,22 +614,17 @@ func refresh_pairing(page_node: InviterSetupPage):
 	if not is_instance_valid(page_node):
 		return
 	page_node.set_loading(false)
-	if not str(state.data.get("pair_id", "")).is_empty():
-		page_stack.clear()
+	if demo and not str(state.data.get("pair_id", "")).is_empty():
 		home()
 
 
-## Reloads the paired device list from the server and reports unauthorized/network failures.
+## A pending invitation can complete even after leaving the mailbox.
 func refresh():
-	if (
-		mode == "inviter"
-		and not str(state.data.get("pair_id", "")).is_empty()
-		and not is_instance_valid(modal)
-	):
-		page_stack.clear()
-		home()
+	if mode != "room":
 		return
-	if mode != "room" or demo:
+	if demo:
+		if not str(state.data.get("pair_id", "")).is_empty() and state.active:
+			home()
 		return
 	var unread := int(state.data.get("unread", 0))
 	if is_instance_valid(badge) and is_instance_valid(badge_label):
@@ -677,18 +651,27 @@ func refresh():
 func preview():
 	# Suspend session polling even when an invitation is waiting for a partner.
 	state.active = false
-	demo = true
 	home()
 
 
-## Builds the 3D room HUD with CoupleHeaderAvatars, unread badge, quick actions, proximity game button and joystick.
-func home():
+## Every start lands on the island. Guests can play and build locally while
+## a pending invitation continues polling independently of room position.
+func home(snapshot: Dictionary = {}):
+	if is_instance_valid(modal):
+		modal_stack.clear()
+		close_modal()
 	mode = "room"
+	demo = not state.active or str(state.data.get("pair_id", "")).is_empty()
 	_clear_root()
 	paper_background.visible = false
 	room = Room.new()
 	add_child(room)
-	var data: Dictionary = {} if demo else state.data
+	var data: Dictionary = state.data
+	if demo:
+		data = {
+			"me": [.18, 5.46], "partner": [1.98, 5.13], "me_facing": .42, "partner_facing": -.45
+		}
+		data.merge(snapshot, true)
 	var custom = state.vault.read("user://home.paw") if str(data.get("world", "")) != "" else null
 	var scene = (
 		Assets.cached(custom, str(data.world), state.vault) if custom is PackedByteArray else null
@@ -698,6 +681,14 @@ func home():
 			data.erase("world")
 
 		room.install(default_home_scene(), str(data.get("role", "inviter")), data)
+	if demo:
+		room.focus = Vector3(0, .85, 4.2)
+		room.zoom = 1.48
+	if snapshot.has("focus"):
+		room.zoom = snapshot.zoom
+		room.focus = snapshot.focus
+		room.yaw = snapshot.yaw
+	room.adjust_camera()
 	var hud := VBoxContainer.new()
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -728,15 +719,25 @@ func home():
 		l10n.t("openCoupleDetails"), open_details_modal, avatars
 	)
 	portraits.mouse_filter = Control.MOUSE_FILTER_STOP
-	top.add_child(portraits)
+	var identity := VBoxContainer.new()
+	identity.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(identity)
+	identity.add_child(portraits)
+	var clock := Label.new()
+	clock.name = "IslandClock"
+	clock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	clock.add_theme_font_override("font", PawmateTheme.font(700))
+	clock.add_theme_font_size_override("font_size", 15)
+	clock.add_theme_color_override("font_color", PawmateColors.INK)
+	clock.add_theme_stylebox_override("normal", PawmateColors.surface(PawmateColors.PAPER, 12, 2))
+	clock.custom_minimum_size.y = 25
+	clock.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	identity.add_child(clock)
+	clock.text = room.daylight.display
+	room.daylight.minute_changed.connect(func(value): clock.text = value)
 	_gap_horizontal(top)
-	if demo:
-		top.add_child(
-			CrayonIconButton.new(
-				l10n.t("leave"), MaterialIcon.create("close", 24.0), func(): login()
-			)
-		)
-	else:
+	if not demo:
 		room.moved.connect(
 			func(point: Vector2, facing: float):
 				state.data.me = [point.x, point.y]
@@ -746,8 +747,8 @@ func home():
 		data.me = [room.player.position.x, room.player.position.z]
 		if not data.has("me_facing"):
 			data.me_facing = wrapf(room.player.rotation.y, -PI, PI)
-		var chat_icon := NavigationDoodleIcon.new("chat", false, false, 40.0)
-		var chat_button := CrayonIconButton.new(l10n.t("chat"), chat_icon, conversation)
+		var chat_icon := ClayIcon.new("chat", true, 40.0)
+		var chat_button := ClayIconButton.new(l10n.t("chat"), chat_icon, conversation)
 		top.add_child(chat_button)
 		badge = PanelContainer.new()
 		badge.add_theme_stylebox_override("panel", _badge_style())
@@ -767,34 +768,24 @@ func home():
 	builder_panel = preload("res://ui/build_panel.gd").new()
 	page_root.add_child(builder_panel)
 	builder_panel.mount(room, hud, l10n, state, demo)
-	var edit_button := HanddrawnButton.new(l10n.t("build_open"), builder_panel.open, false)
-	edit_button.custom_minimum_size.x = 70
-	edit_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	builder_panel.notice.connect(func(key): notify(l10n.t(key)))
+	var edit_button := ClayIconButton.new(
+		l10n.t("build_open"), ClayIcon.new("build", true, 44), builder_panel.open
+	)
 	edit_button.visible = room.building != null
 	room.installed.connect(func(): edit_button.visible = room.building != null)
 	top.add_child(edit_button)
 	if not demo and data.has("conflict"):
 		notify(l10n.t("build_conflict"))
-	var settings_icon := NavigationDoodleIcon.new("life", false, false, 40.0)
-	top.add_child(CrayonIconButton.new(l10n.t("settings"), settings_icon, open_settings_modal))
-	var flex := Control.new()
-	flex.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	flex.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.add_child(flex)
-	var bottom_margin := MarginContainer.new()
-	bottom_margin.add_theme_constant_override("margin_left", 24)
-	bottom_margin.add_theme_constant_override("margin_right", 24)
-	bottom_margin.add_theme_constant_override("margin_bottom", 16)
-	bottom_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.add_child(bottom_margin)
-	var bottom := VBoxContainer.new()
-	bottom.add_theme_constant_override("separation", 8)
-	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bottom_margin.add_child(bottom)
-	play_button = HanddrawnButton.new(l10n.t("playPairs"), pairs, true)
-	play_button.visible = false
-	bottom.add_child(play_button)
-	room.proximity.connect(play_button.set_visible)
+	var settings_icon := ClayIcon.new("life", true, 40.0)
+	top.add_child(ClayIconButton.new(l10n.t("settings"), settings_icon, open_settings_modal))
+	interactions = preload("res://world/interactions.gd").new()
+	room.add_child(interactions)
+	var actions := {"mailbox": login, "build_open": builder_panel.open}
+	for key in interactions.STANDING:
+		actions[key] = func(): notify(l10n.t("actionPending"))
+	interactions.mount(room, page_root, l10n, actions)
+	interactions.triggered.connect(remember_trigger)
 	var stick := Joystick.new()
 	stick.room = room
 	page_root.add_child(stick)
@@ -805,9 +796,7 @@ func home():
 
 ## Implements the ported Flutter behavior for this widget/helper with matching geometry and state rules.
 func _badge_style() -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = PawmateColors.INK
-	box.set_corner_radius_all(9)
+	var box := PawmateColors.surface(PawmateColors.INK, 9, 3)
 	box.content_margin_left = 5
 	box.content_margin_right = 5
 	box.content_margin_top = 1
@@ -823,45 +812,39 @@ func _gap_horizontal(parent: Node):
 	parent.add_child(spacer)
 
 
-## Pushes the current modal builder and mounts the dark scrim plus paper card shell.
+## Preserve the trigger when returning from nested mailbox or settings pages.
 func _modal_canvas(kind: String, builder: Callable, remember := true):
 	if remember and is_instance_valid(modal) and modal_builder.is_valid() and kind != modal_kind:
-		modal_stack.append({"builder": modal_builder, "kind": modal_kind})
+		modal_stack.append({"builder": modal_builder, "kind": modal_kind, "origin": modal.origin})
 	if is_instance_valid(modal):
 		canvas.remove_child(modal)
 		modal.queue_free()
 		chat = null
 	room.active = false
 	room.release()
-	modal = Control.new()
-	modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if interactions:
+		interactions.dismiss()
+	if is_instance_valid(retiring):
+		retiring.hide()
+		retiring.queue_free()
+	modal = ClayPopup.new(trigger, reduced_motion)
+	modal.theme = screen.theme
 	modal.z_index = 20
 	canvas.add_child(modal)
 	modal_kind = kind
 	modal_builder = builder
-	var scrim := ColorRect.new()
-	scrim.color = Color("#3c353043")
-	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	modal.add_child(scrim)
-	var margin := MarginContainer.new()
-	for side in ["left", "right", "top"]:
-		margin.add_theme_constant_override("margin_" + side, 10)
-	margin.add_theme_constant_override("margin_bottom", 10 + keyboard_inset)
-	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	modal.add_child(margin)
-	modal_margin = margin
-	modal_card = HanddrawnCard.new(PawmateColors.PAPER, 0)
-	modal_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	modal_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	margin.add_child(modal_card)
+	modal_card = ClayCard.new(PawmateColors.PAPER, 6)
+	modal.fit_card(
+		modal_card, "guest_details" if demo and kind == "details" else kind, keyboard_inset
+	)
 
 
-## Mounts a full Scaffold page inside the modal paper card and tracks its builder for back navigation.
+## Mount a localized page inside the compact modal.
 func _open_modal_page(builder: Callable, kind: String, remember := true):
 	_modal_canvas(kind, builder, remember)
-	var page_node: Control = builder.call()
+	var page_node: ClayScaffold = builder.call()
 	modal_card.add_child(page_node)
+	page_node.label_back(l10n.t("back"))
 	page_node.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	page_node.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
@@ -872,19 +855,26 @@ func close_modal():
 		close_dialog()
 	if not modal_stack.is_empty():
 		var entry: Dictionary = modal_stack.pop_back()
-		if is_instance_valid(modal):
-			canvas.remove_child(modal)
-			modal.queue_free()
+		var child := modal
+		trigger = entry.origin
 		modal = null
 		chat = null
 		_open_modal_page(entry.builder, entry.kind, false)
+		# Restore the parent at rest, behind the collapsing child.
+		modal.settle()
+		if is_instance_valid(child):
+			child.z_index = modal.z_index + 1
+			child.dismiss()
+			retiring = child
 		return
+	if is_instance_valid(retiring):
+		retiring.hide()
+		retiring.queue_free()
 	if is_instance_valid(modal):
-		canvas.remove_child(modal)
-		modal.queue_free()
+		retiring = modal
+		retiring.dismiss()
 	modal = null
 	modal_card = null
-	modal_margin = null
 	chat = null
 	modal_kind = ""
 	modal_builder = Callable()
@@ -931,9 +921,7 @@ func conversation():
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.add_child(spacer)
-	var close := CrayonIconButton.new(
-		l10n.t("back"), ComposerDoodleIcon.new("close", true, 28), close_modal
-	)
+	var close := ClayIconButton.new(l10n.t("back"), ClayIcon.new("close", true, 28), close_modal)
 	bar.add_child(close)
 	chat = ChatPage.new(self, state)
 	column.add_child(chat)
@@ -947,73 +935,6 @@ func settings():
 ## Legacy alias opening the ported CoupleDetailsPage modal.
 func details():
 	open_details_modal()
-
-
-## Closes modals and returns from the room/details to the onboarding page.
-func leave_to_login():
-	close_modal()
-	login()
-
-
-## Builds the local two-player matching game modal with hand-drawn card buttons.
-func pairs():
-	_modal_canvas("playPairs", func(): return null, true)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 10)
-	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	column.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	modal_card.add_child(column)
-	var bar := HBoxContainer.new()
-	bar.custom_minimum_size.y = 48
-	column.add_child(bar)
-	var title_margin := MarginContainer.new()
-	title_margin.add_theme_constant_override("margin_left", 12)
-	title_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar.add_child(title_margin)
-	var title := Label.new()
-	title.text = l10n.t("playPairs")
-	title.add_theme_font_override("font", PawmateTheme.font(700))
-	title.add_theme_font_size_override("font_size", 22)
-	title.add_theme_color_override("font_color", PawmateColors.INK)
-	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	title_margin.add_child(title)
-	bar.add_child(
-		CrayonIconButton.new(l10n.t("back"), ComposerDoodleIcon.new("close", true, 28), close_modal)
-	)
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 12)
-	column.add_child(grid)
-	var deck := ["♡", "☆", "☀", "♡", "☆", "☀"]
-	deck.shuffle()
-	var chosen := []
-	for mark in deck:
-		var card := HanddrawnButton.new("？", func(): pass, false)
-		card.custom_minimum_size.y = 86
-		card.set_font_size(30)
-		card.pressed.connect(
-			func():
-				if chosen.size() == 2:
-					for previous in chosen:
-						previous.set_label("？")
-						previous.set_enabled(true)
-					chosen.clear()
-				card.set_label(mark)
-				card.set_enabled(false)
-				chosen.append(card)
-				if chosen.size() == 2 and chosen[0].label_text == mark:
-					chosen.clear()
-		)
-		grid.add_child(card)
-	column.add_child(HanddrawnButton.new(l10n.t("again"), Callable(self, "_play_pairs_again")))
-
-
-## Closes and reopens the matching game with a freshly shuffled deck.
-func _play_pairs_again():
-	close_modal()
-	pairs()
 
 
 ## Opens a native image picker, validates/decodes/crops to 256px PNG and returns base64.
@@ -1136,17 +1057,15 @@ func pick_save_file(filename: String, handler: Callable):
 	dialog_node.popup_centered_ratio(0.9)
 
 
-## Shows the Flutter-style modal bottom sheet with send-file and send-photo rows.
+## Opens the attachment dialog with send-file and send-photo rows.
 func show_attachment_sheet(on_file: Callable, on_photo: Callable):
 	if is_instance_valid(dialog):
 		close_dialog()
-	dialog = Control.new()
-	dialog.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dialog = ClayPopup.new(trigger, reduced_motion)
+	dialog.theme = screen.theme
 	dialog.z_index = 45
 	canvas.add_child(dialog)
-	var scrim := ColorRect.new()
-	scrim.color = Color(0, 0, 0, 0.32)
-	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var scrim := dialog.backdrop
 	scrim.gui_input.connect(
 		func(event):
 			if (
@@ -1156,23 +1075,12 @@ func show_attachment_sheet(on_file: Callable, on_photo: Callable):
 			):
 				close_dialog()
 	)
-	dialog.add_child(scrim)
-	var align := VBoxContainer.new()
+	var align := CenterContainer.new()
 	align.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	align.alignment = BoxContainer.ALIGNMENT_END
 	align.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	dialog.add_child(align)
-	var sheet := PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = PawmateColors.PAPER
-	style.corner_radius_top_left = 28
-	style.corner_radius_top_right = 28
-	style.content_margin_left = 24
-	style.content_margin_right = 24
-	style.content_margin_top = 24
-	style.content_margin_bottom = 24
-	sheet.add_theme_stylebox_override("panel", style)
-	sheet.mouse_filter = Control.MOUSE_FILTER_STOP
+	dialog.surface.add_child(align)
+	var sheet := ClayCard.new(PawmateColors.PAPER, 24)
+	sheet.custom_minimum_size.x = minf(320, get_viewport().get_visible_rect().size.x - 64)
 	align.add_child(sheet)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 0)
@@ -1187,7 +1095,7 @@ func show_attachment_sheet(on_file: Callable, on_photo: Callable):
 	column.add_child(_sheet_option("photo", l10n.t("sendPhoto"), on_photo))
 
 
-## Builds one attachment-sheet option row with wax icon and localized label.
+## Builds one attachment-sheet option row with clay icon and localized label.
 func _sheet_option(symbol: String, label: String, callback: Callable) -> Button:
 	var button := Button.new()
 	button.flat = true
@@ -1202,7 +1110,7 @@ func _sheet_option(symbol: String, label: String, callback: Callable) -> Button:
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(row)
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	row.add_child(ComposerDoodleIcon.new(symbol, true, 28))
+	row.add_child(ClayIcon.new(symbol, true, 28))
 	var text := Label.new()
 	text.text = label
 	text.add_theme_font_override("font", PawmateTheme.font(500))

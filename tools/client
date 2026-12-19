@@ -7,16 +7,25 @@ case "$target" in
   lint) gdformat --check client && gdlint client; exit $? ;;
 esac
 mkdir -p build
-# Use the system Blender only for artwork builds. Production exports never
-# include the offline preview archive, even after an earlier debug build.
+# Render UI miniatures for every export, independently of the debug-only world pack.
+render_clay() {
+  local runner=(blender)
+  if ! command -v blender >/dev/null; then
+    case "$target" in
+      test|integration) return ;;
+    esac
+    runner=(nix run .#blender --)
+  fi
+  ALSOFT_DRIVERS=null "${runner[@]}" -b -noaudio -t 4 --factory-startup --python-exit-code 1 -P "$1"
+}
+marker=client/assets/clay_icons/Invitee.png
+if [[ "$target" == assets || ! -f "$marker" || assets/icons.py -nt "$marker" || assets/clay.py -nt "$marker" ]]; then
+  render_clay assets/icons.py
+fi
 case "$target" in
   assets|android|demo|run|test|integration)
     if [[ "$target" == assets || ! -f build/clay.zip || assets/clay.py -nt build/clay.zip ]]; then
-      if command -v blender >/dev/null; then
-        blender -b -noaudio -t 4 --factory-startup --python-exit-code 1 -P assets/clay.py
-      elif [[ "$target" == assets || "$target" == android ]]; then
-        nix run .#blender -- -b -noaudio -t 4 --factory-startup --python-exit-code 1 -P assets/clay.py
-      fi
+      render_clay assets/clay.py
     fi
     if [[ "$target" == assets ]]; then exit 0; fi
     ;;

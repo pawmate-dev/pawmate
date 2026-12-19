@@ -43,39 +43,46 @@ func batch(root: Node3D, node: Node3D, local: Transform3D, placements: Array):
 			batch(root, child, local, placements)
 
 
-## Matching ring indices avoid seams between water, sand and turf.
-func shore():
+## Use one contour for water and sand. Keep the meadow stream stable
+## when changing the resolution of the ocean.
+func shore(root: Node3D):
+	var terrain := preload("res://world/terrain.gd").new()
+	root.set_meta("terrain", terrain)
+	terrain.build(root)
+	beach(root, terrain.CENTER, terrain.coast)
+	beach(root, terrain.CENTER, terrain.lake, true)
+	# Preserve positions of existing trees and rocks after removing static ripples.
+	for i in 190 * 3:
+		rng.randf()
+
+
+## Slope matches the bed attribute in the water shader. The surface
+## physically intersects this strip at different radii as the tide moves.
+func beach(root: Node3D, center: Vector3, radii: PackedFloat32Array, lake := false):
+	var water := preload("res://world/water.gd").new()
+	water.name = "Lake" if lake else "Ocean"
+	water.build(center, radii, lake)
+	root.add_child(water)
 	var previous := []
-	for tier in [
-		[15.0, -.08, "b0bd72"],
-		[15.2, -.38, "9bb467"],
-		[16.3, -.42, "e3c17e"],
-		[16.65, -.69, "ffcc81"],
-		[16.9, -.7, "e8fff1"],
-		[18.4, -.71, "83c8c1"],
-		[21, -.73, "6ab9bd"],
-		[90, -.8, "61a4b1"]
-	]:
+	for offset in [0., .28, 1.55, 3.3]:
 		var ring := []
-		for i in 96:
-			var a := TAU * i / 96
-			var r: float = tier[0] + .63 * sin(5 * a) + .34 * cos(9 * a) + .17 * sin(19 * a)
-			ring.append(Vector3(cos(a) * r, tier[1], sin(a) * r))
-		for i in 96:
-			if previous.is_empty():
-				ink.tri(Vector3(0, -.08, 0), ring[i - 1], ring[i], Color(tier[2]))
-			else:
-				ink.quad(previous[i - 1], ring[i - 1], ring[i], previous[i], Color(tier[2]))
+		for i in radii.size():
+			var a := TAU * i / radii.size()
+			var r: float = radii[i] + (-offset if lake else offset)
+			ring.append(center + Vector3(cos(a) * r, -.08 - offset * .38, sin(a) * r))
+		if not previous.is_empty():
+			var color := Color("#99b766") if offset < .3 else Color("#f6d48c")
+			for i in ring.size():
+				if lake:
+					ink.quad(previous[i - 1], previous[i], ring[i], ring[i - 1], color)
+				else:
+					ink.quad(previous[i - 1], ring[i - 1], ring[i], previous[i], color)
 		previous = ring
-	for i in 190:
-		var p := Vector3.RIGHT.rotated(Vector3.UP, rng.randf() * TAU) * rng.randf_range(18, 36)
-		ink.box(
-			p - Vector3.UP * .68, Vector3(rng.randf_range(.15, 1.2), .01, .08), Color("#b4eee0")
-		)
 
 
 ## Meandering dirt trail joins the initial front doorway to the landing.
-func path():
+func path() -> Array:
+	var trail := [[], [], [], [], []]
 	var left := Vector3(-.9, -.055, 3.9)
 	var right := Vector3(1, -.055, 3.9)
 	for i in 41:
@@ -83,9 +90,10 @@ func path():
 		var mid := Vector3(cos(i * .091) * .55 + .45, -.055, z)
 		var l := mid - Vector3.RIGHT * rng.randf_range(.95, 1.18)
 		var r := mid + Vector3.RIGHT * rng.randf_range(.95, 1.18)
-		ink.quad(left, right, r, l, Color("#ce9360"))
+		trail[maxi(0, ceili(i / 8.) - 1)].append([left, right, r, l])
 		left = l
 		right = r
+	return trail
 
 
 ## Tilt petals toward the initial camera so flowers read against grass.
@@ -136,8 +144,8 @@ func tree(root: Node3D, p: Vector3, i: int):
 func build(root: Node3D, pack: Node3D = null):
 	templates = pack
 	rng.seed = 2318
-	shore()
-	path()
+	shore(root)
+	root.set_meta("trail", path())
 	for i in 16:
 		var a := i * TAU / 16
 		var p := Vector3(cos(a), 0, sin(a)) * rng.randf_range(10.5, 12.9)
@@ -159,33 +167,37 @@ func build(root: Node3D, pack: Node3D = null):
 				ink.oval(p, Vector3(.62, .54, .57), Color("#939aa0"))
 			Paint.block(root, p, Vector3(.9, .8, .8))
 	for side in [-1, 1]:
-		var start := Vector3(2.3 * side, 0, 6.8)
-		for j in 4:
-			var p: Vector3 = start + Vector3.RIGHT * side * j * 1.25
-			ink.box(p + Vector3.UP * .47, Vector3(.2, 1.14, .2), WOOD)
-			ink.box(p + Vector3.UP * 1.05, Vector3(.21, .05, .21), Color("#ffc083"))
-		for y in [.28, .76]:
-			ink.box(start + Vector3(side * 1.875, y, 0), Vector3(3.75, .15, .12), Color("#d38b59"))
-		Paint.block(root, start + Vector3(side * 1.875, .5, 0), Vector3(3.9, 1, .18))
-	for side in [-1, 1]:
 		for i in 8:
 			flower(
 				Vector3(side * (2.64 + .44 * i), 0, 7.22 + .13 * sin(i)),
 				[Color.WHITE, Color("#f58348"), Color("#ffd457")][i % 3]
 			)
-	# A small landing at the end of the path, with pilings on both sides.
-	for i in 16:
-		ink.box(
-			Vector3(0, -.12, 13.6 + i * .34),
-			Vector3(2.42, .22, .315),
-			Color("#b87950").lightened(.035 * (i % 3))
-		)
-	for side in [-1, 1]:
-		for z in [14.0, 16.4, 18.5]:
-			var p := Vector3(1.12 * side, 0, z)
-			ink.box(p, Vector3(.24, 1.55, .24), WOOD)
-			ink.box(p + Vector3.UP * .76, Vector3(.26, .07, .26), Color("#f3b674"))
-			Paint.block(root, p, Vector3(.24, 1.55, .24))
+	woodland(root, root.get_meta("terrain"))
 	ink.bake(root)
 	for source in instances:
 		batch(root, source, Transform3D.IDENTITY, instances[source])
+
+
+## Scatter small groves on the expanded meadow. Keep the home, high slopes
+## and beaches clear. Collision and art share each sampled ground height.
+func woodland(root: Node3D, terrain):
+	rng.seed = 4845
+	var trees: Array[Vector3] = []
+	for i in 460:
+		var candidate := Vector3(rng.randf_range(-48, 48), 0, rng.randf_range(-79, 14))
+		if candidate.length() < 15:
+			continue
+		var p: Vector3 = terrain.ground(candidate)
+		if p.y > 3 or absf(candidate.x - p.x) + absf(candidate.z - p.z) > .05:
+			continue
+		if i % 4 == 0:
+			for j in 4:
+				var at: Vector3 = terrain.ground(p + Vector3(.38 * j, 0, .4 * sin(j)))
+				flower(at, [Color.WHITE, Color("#ffd457"), Color("#9890df")][i % 3])
+		elif i % 7 == 0:
+			if not scatter("stone", p):
+				ink.oval(p, Vector3(.62, .54, .57), Color("#939aa0"))
+			Paint.block(root, p, Vector3(.9, .8, .8))
+		elif not trees.any(func(other): return p.distance_squared_to(other) < 6.25):
+			tree(root, p, i + 16)
+			trees.append(p)

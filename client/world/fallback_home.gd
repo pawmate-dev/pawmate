@@ -95,6 +95,7 @@ static func furniture(root: Node3D, id: String, p: Vector3, turn: int, pack: Nod
 	obj.position = p
 	root.add_child(obj)
 	if id != "art":
+		obj.set_meta("furnishing", id)
 		var size: Vector3 = {
 			"bed": Vector3(1.46, .9, 1.78),
 			"sofa": Vector3(1.76, 1, .96),
@@ -176,14 +177,25 @@ static func wall(root: Node3D, p: Vector3, vertical: bool, kind: String, pack: N
 
 
 ## Rebuild the small editable portion only. Island and avatars stay mounted.
-static func house(plan: Dictionary, pack: Node3D, editing: bool) -> Node3D:
+static func house(
+	plan: Dictionary, pack: Node3D, editing: bool, origin: Vector3, trail: Array
+) -> Node3D:
 	var root := Node3D.new()
 	var ink := Paint.new()
 	if editing:
+		# Dotted reach boundary and a raised marker for the hidden avatar.
+		ink.oval(origin + Vector3.UP * .08, Vector3(.23, .08, .23), PawmateColors.ROSE)
+		for step in 80:
+			var angle := TAU * step / 80
+			var dot := origin + Vector3(cos(angle), 0, sin(angle)) * Plan.BUILD_RADIUS
+			ink.oval(dot + Vector3.UP * .055, Vector3(.085, .04, .085), PawmateColors.PAPER, 8)
 		for i in range(-3, 4):
 			ink.box(Vector3(i * 2, .021, 0), Vector3(.042, .02, 12), WOOD)
 			ink.box(Vector3(0, .021, i * 2), Vector3(12, .02, .042), WOOD)
+	Plan.Outdoor.build(root, ink, plan, trail, editing)
 	for id in plan:
+		if not id.contains(","):
+			continue
 		var fields: PackedStringArray = id.split(",")
 		var p := Vector3(int(fields[0]) * 2, 0, int(fields[1]) * 2)
 		var kind: String = plan[id]

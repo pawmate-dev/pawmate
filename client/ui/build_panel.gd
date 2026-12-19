@@ -1,6 +1,8 @@
-## Paper toolbox over the live scene. An edit session owns a local undo stack;
+## Clay toolbox over the live scene. An edit session owns a local undo stack;
 ## only explicit confirmation updates the encrypted session or the server.
 extends VBoxContainer
+signal notice(key: String)
+const Outdoor = preload("res://world/outdoor.gd")
 const Plan = preload("res://world/plan.gd")
 
 var room
@@ -30,7 +32,7 @@ func mount(world, overlay: Control, strings: AppLocalizations, state, preview: b
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	alignment = BoxContainer.ALIGNMENT_END
-	var card := HanddrawnCard.new(PawmateColors.CARD, 12)
+	var card := ClayCard.new(PawmateColors.CARD, 12)
 	add_child(card)
 	var column := VBoxContainer.new()
 	card.add_child(column)
@@ -41,7 +43,7 @@ func mount(world, overlay: Control, strings: AppLocalizations, state, preview: b
 	column.add_child(hint)
 	column.add_child(tools)
 	tools.columns = 5
-	for id in Plan.TOOLS:
+	for id in Plan.TOOLS + Outdoor.TOOLS:
 		buttons[id] = button(id, choose.bind(id))
 		tools.add_child(buttons[id])
 	column.add_child(actions)
@@ -61,13 +63,24 @@ func mount(world, overlay: Control, strings: AppLocalizations, state, preview: b
 
 func button(id: String, action: Callable) -> Button:
 	var label := locale.t("build_" + id)
-	var result := HanddrawnButton.new(label, action, false)
+	var result := ClayButton.new(label, action, false)
 	result.tooltip_text = label
 	return result
 
 
 ## Take an immutable snapshot before entering the top-down workspace.
-func open():
+func open(initial_tool := "floor"):
+	var feet := Vector2(room.player.position.x, room.player.position.z)
+	var plot := Rect2(Plan.STARTER_PLOT)
+	var nearby := feet.distance_to(feet.clamp(plot.position * 2, plot.end * 2)) <= Plan.BUILD_RADIUS
+	for slot in Outdoor.slots():
+		if feet.distance_to(slot[2]) <= Plan.BUILD_RADIUS:
+			if not nearby and initial_tool == "floor":
+				initial_tool = slot[0]
+			nearby = true
+	if not nearby:
+		notice.emit("buildCloser")
+		return
 	hud.hide()
 	show()
 	var pending: bool = not demo and session.data.has("conflict")
@@ -78,7 +91,7 @@ func open():
 	revision = int(session.data.get("revision", 0))
 	history.clear()
 	room.edit_mode(true, original)
-	choose("floor")
+	choose(initial_tool)
 	if pending:
 		hint.text = locale.t("build_conflict")
 
@@ -105,8 +118,11 @@ func choose(id: String):
 			)
 		)
 	)
+	if tool in Outdoor.TOOLS:
+		hint.text = locale.t("build_dockHint" if tool == "dock" else "build_outdoorHint")
 	if tool in Plan.ITEMS:
 		hint.text += " %d°" % (turn * 90)
+	hint.text += "\n" + locale.t("buildRadius")
 
 
 ## Turn the last placed furnishing when possible and retain that angle for
@@ -128,7 +144,37 @@ func rotate_item():
 func place(point: Vector3):
 	if conflict.visible:
 		return
-	var next := Plan.edit(room.plan, point, tool, turn)
+	var next: Dictionary
+	var slot := Outdoor.pick(point, tool)
+	# Indoor floors own overlapping taps. An outdoor tool can still
+	# restore the original trail after the floor has been removed.
+	var floor_id := Plan.key(floori(point.x / 2), floori(point.z / 2))
+	if tool == "erase" and not slot.is_empty() and not Outdoor.present(room.plan, slot):
+		slot = []
+	if (
+		tool == "erase"
+		and (room.plan.has(floor_id) or Plan.selection(room.plan, point, tool).y != 0)
+	):
+		slot = []
+	if not slot.is_empty():
+		var feet := Vector2(room.player.position.x, room.player.position.z)
+		if feet.distance_to(slot[2]) > Plan.BUILD_RADIUS:
+			hint.text = locale.t("buildCloser")
+			return
+		next = Outdoor.edit(room.plan, slot, tool == "erase")
+		if next == room.plan:
+			hint.text = locale.t("build_dockHint" if slot[0] == "dock" else "build_outdoorHint")
+			return
+	elif tool in Outdoor.TOOLS:
+		hint.text = locale.t("outsidePlot")
+		return
+	else:
+		var target := Plan.selection(room.plan, point, tool)
+		var reason := Plan.restriction(target, room.player.position)
+		if not reason.is_empty():
+			hint.text = locale.t(reason)
+			return
+		next = Plan.edit(room.plan, target, point, tool, turn)
 	if next == room.plan:
 		hint.text = locale.t("build_invalid")
 		return

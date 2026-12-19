@@ -1,6 +1,6 @@
 ## Port of Flutter `DevicesCard`: paired devices and one-time login codes.
 class_name DevicesCard
-extends HanddrawnCard
+extends ClayCard
 
 var app
 var devices: Array = []
@@ -173,9 +173,7 @@ func _rebuild_footer():
 	var refresh_button := PawmateTextButton.new(l10n.t("refreshDevices"), refresh, "refresh")
 	refresh_button.set_enabled(not busy)
 	footer.add_child(refresh_button)
-	var add_button := HanddrawnButton.new(
-		l10n.t("addDeviceAction"), add_device, true, "add_to_queue"
-	)
+	var add_button := ClayButton.new(l10n.t("addDeviceAction"), add_device, true, "add_to_queue")
 	add_button.set_enabled(not busy)
 	footer.add_child(add_button)
 	if not code.is_empty():

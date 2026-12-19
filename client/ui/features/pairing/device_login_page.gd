@@ -1,12 +1,12 @@
 ## Port of Flutter `DeviceLoginPage`.
 class_name DeviceLoginPage
-extends HanddrawnScaffold
+extends ClayScaffold
 
 var app
-var server_field: HanddrawnTextField
-var code_field: HanddrawnTextField
-var name_field: HanddrawnTextField
-var sign_in_button: HanddrawnButton
+var server_field: ClayTextField
+var code_field: ClayTextField
+var name_field: ClayTextField
+var sign_in_button: ClayButton
 var error_wrap: MarginContainer
 var error_note: PairingErrorNote
 
@@ -18,13 +18,13 @@ func _init(owner_app):
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 0)
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var card := HanddrawnCard.new(PawmateColors.CARD)
+	var card := ClayCard.new(PawmateColors.CARD)
 	column.add_child(card)
 	var inner := VBoxContainer.new()
 	inner.add_theme_constant_override("separation", 0)
 	card.add_child(inner)
 	var icon_center := CenterContainer.new()
-	icon_center.add_child(AccessDoodleIcon.new("addDevice", 80.0, PawmateColors.LAVENDER))
+	icon_center.add_child(ClayIcon.new("addDevice", true, 80.0))
 	inner.add_child(icon_center)
 	_gap(inner, PawmateSpace.LARGE)
 	var title := Label.new()
@@ -44,17 +44,17 @@ func _init(owner_app):
 	help.add_theme_constant_override("line_spacing", 2)
 	inner.add_child(help)
 	_gap(inner, 20)
-	server_field = HanddrawnTextField.new(l10n.t("serverUrl"), l10n.t("serverUrlHint"))
+	server_field = ClayTextField.new(l10n.t("serverUrl"), l10n.t("serverUrlHint"))
 	inner.add_child(server_field)
 	_gap(inner, 12)
-	code_field = HanddrawnTextField.new(l10n.t("deviceLoginCode"))
+	code_field = ClayTextField.new(l10n.t("deviceLoginCode"))
 	inner.add_child(code_field)
 	_gap(inner, 12)
-	name_field = HanddrawnTextField.new(l10n.t("deviceName"))
+	name_field = ClayTextField.new(l10n.t("deviceName"))
 	name_field.text = l10n.t("myDeviceName")
 	inner.add_child(name_field)
 	_gap(inner, 20)
-	sign_in_button = HanddrawnButton.new(
+	sign_in_button = ClayButton.new(
 		l10n.t("signIn"), func(): app.submit_device(self), true, "devices"
 	)
 	inner.add_child(sign_in_button)
@@ -66,7 +66,7 @@ func _init(owner_app):
 	error_wrap.visible = false
 	error_wrap.add_theme_constant_override("margin_top", 16)
 	column.add_child(error_wrap)
-	var body := HanddrawnScaffold.scroll_body(column, [20, 20, 20, 20])
+	var body := ClayScaffold.scroll_body(column, [20, 20, 20, 20])
 	super(l10n.t("bringHome"), body, [], app.back)
 
 

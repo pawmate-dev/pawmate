@@ -7,8 +7,13 @@
 # give the 2.5D dollhouse feel requested by the product.
 extends Node3D
 
+const Terrain = preload("res://world/terrain.gd")
+var terrain: Terrain
 const Plan = preload("res://world/plan.gd")
 signal tapped(point: Vector3)
+signal object_tapped(point: Vector2)
+signal building_changed
+var mailbox: Node3D
 signal installed
 ## Only the building is rebuilt on edits. The optional downloaded kit is kept
 ## hidden outside the active scene so it cannot add lights or colliders.
@@ -23,12 +28,10 @@ var yaw := PI / 6
 var before_edit := []
 var tap_id := -1
 
-# Emitted when the two actors cross the interaction distance in either
-# direction; main.gd shows/hides the play button in response.
-signal proximity(near: bool)
 signal moved(position: Vector2, facing: float)
 # Camera state. `center`/`extent` come from the room floor bounds; `focus`
 # is the current pan target and `zoom` is a multiplier over extent.
+var daylight := preload("res://world/daylight.gd").new()
 var camera := Camera3D.new()
 var focus := Vector3.ZERO
 var center := Vector3.ZERO
@@ -41,9 +44,7 @@ var partner: CharacterBody3D
 var partner_target: Vector3
 var partner_facing_target := PI / 4.0
 var layout: Node3D
-# Interaction state: `active` is false while a modal is open, and `near`
-# latches proximity to avoid duplicate signals.
-var near := false
+## Modals suspend input without destroying the scene.
 var active := true
 # Touch/joystick tracking: touch index -> last screen position. `stick`
 # owns the active single finger; two fingers switch to pinch/pan.
@@ -71,21 +72,7 @@ func _ready():
 	camera.keep_aspect = Camera3D.KEEP_WIDTH
 	camera.rotation_degrees = Vector3(-44, 30, 0)
 	camera.current = true
-	var light := DirectionalLight3D.new()
-	light.rotation_degrees = Vector3(-56, -32, 0)
-	light.light_energy = .27
-	light.shadow_enabled = true
-	light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	light.directional_shadow_max_distance = 128
-	add_child(light)
-	var sky := WorldEnvironment.new()
-	sky.environment = Environment.new()
-	sky.environment.background_mode = Environment.BG_COLOR
-	sky.environment.background_color = Color("#fff8e7")
-	sky.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	sky.environment.ambient_light_color = Color("#fff4ec")
-	sky.environment.ambient_light_energy = .4
-	add_child(sky)
+	add_child(daylight)
 
 
 ## Installs a GLB scene as the room, extracts bounds and actors, builds
@@ -116,7 +103,9 @@ func install(scene: Node3D, role: String, snapshot: Dictionary) -> bool:
 		remove_child(layout)
 		layout.queue_free()
 	layout = scene
+	terrain = scene.get_meta("terrain") if island else null
 	add_child(scene)
+	mailbox = preload("res://world/mailbox.gd").build(scene) if island else null
 	if island:
 		center = Vector3(0, .6, 0)
 		extent = 12.5
@@ -185,19 +174,42 @@ func _exit_tree():
 		kit.free()
 
 
-## The timber landing extends beyond the beach. Clamp at the edge while
-## allowing characters to return to the mainland through the entrance.
+## Project onto the nearest part of the walkable union. Float rounding
+## at a deck edge must never switch the next step to the distant beach.
+func constrain_walk(point: Vector3) -> Vector3:
+	var beach := terrain.ground(point)
+	if Plan.Outdoor.length_in_sections(plan) == 0:
+		return beach
+	var deck := Vector3(
+		clampf(point.x, -.92, .92), 0, clampf(point.z, 13.6, Plan.Outdoor.deck_end(plan))
+	)
+	return deck if point.distance_squared_to(deck) < point.distance_squared_to(beach) else beach
+
+
 func on_land(point: Vector3) -> bool:
-	return point.length() <= 14 or (absf(point.x) <= .92 and point.z >= 13.6 and point.z <= 18.64)
+	return point.distance_squared_to(constrain_walk(point)) < .00001
 
 
 ## Avoid spawning inside newly placed furniture after offline or remote edits.
 func safe_point(p: Vector3) -> Vector3:
 	if not building:
 		return p
+	# A remote dock removal returns occupants to the new end of the deck.
+	p = constrain_walk(p)
 	var blocks := building.find_children("*", "CollisionShape3D", true, false)
-	for i in 101:
-		var sample := p if i == 0 else Vector3((i - 1) % 10 - 4.5, 0, floori((i - 1) / 10.0) - 4.5)
+	# Try nearby positions before the indoor fallback grid. In particular,
+	# a new end piling can occupy the previous position at the side rail.
+	var candidates := [p]
+	if p.z >= 13.4:
+		candidates.append(Vector3(0, 0, p.z))
+	if p.z >= 6:
+		candidates.append(p + Vector3.BACK * .65)
+		candidates.append(p - Vector3.BACK * .65)
+	for i in candidates.size() + 100:
+		var index: int = i - candidates.size()
+		var sample: Vector3 = (
+			candidates[i] if index < 0 else Vector3(index % 10 - 4.5, 0, floori(index / 10.) - 4.5)
+		)
 		var clear := on_land(sample)
 		for shape in blocks:
 			var d: Vector3 = (sample - shape.global_position).abs() - shape.shape.size * .5
@@ -222,7 +234,9 @@ func rebuild(value: Dictionary):
 	plan = value if Plan.valid(value) else Plan.initial()
 	if building:
 		building.free()
-	building = FallbackHome.house(plan, kit, editing)
+	building = FallbackHome.house(
+		plan, kit, editing, player.position if editing else Vector3.ZERO, layout.get_meta("trail")
+	)
 	layout.add_child(building)
 	roof = building.get_node("Roof")
 	walls.clear()
@@ -230,6 +244,8 @@ func rebuild(value: Dictionary):
 		if node.is_in_group("cutaway"):
 			walls.append(node)
 	adjust_camera()
+	if player and player.get_parent() == layout:
+		building_changed.emit()
 
 
 ## Preserve the player's viewpoint while editing in a near-vertical view.
@@ -238,7 +254,8 @@ func edit_mode(enabled: bool, value: Dictionary):
 	editing = enabled
 	if enabled:
 		before_edit = [focus, zoom, yaw]
-		focus = Vector3(0, 0, 1)
+		# Frame the local work area above the three rows of tools.
+		focus = player.position + Vector3.BACK * 3.0
 		following = false
 		zoom = extent / 14.0
 		yaw = 0
@@ -285,7 +302,9 @@ func adjust_camera():
 	# In orthographic mode the default 4000 m depth range loses precision
 	# on mobile. Fit the pitched ground and leave clearance for tree crowns.
 	var half_height := camera.size * .5 / get_viewport().get_visible_rect().size.aspect()
-	camera_distance = maxf(extent + 10, half_height / tan(-camera.rotation.x) + 10)
+	camera_distance = maxf(
+		extent + 10, half_height / tan(-camera.rotation.x) + 22 + absf(focus.y) * 2
+	)
 	camera.near = 1.0
 	camera.far = camera_distance * 2
 	camera.position = focus + camera.basis.z * camera_distance
@@ -305,7 +324,10 @@ func release():
 func touch(index: int, point: Vector2, down: bool):
 	if not down:
 		if tap_id == index and point.distance_to(anchor) < 16:
-			tapped.emit(ground(point))
+			if editing:
+				tapped.emit(ground(point))
+			else:
+				object_tapped.emit(point)
 		tap_id = -1
 		touches.erase(index)
 		if stick == index:
@@ -315,9 +337,8 @@ func touch(index: int, point: Vector2, down: bool):
 	touches[index] = point
 	if touches.size() == 1:
 		anchor = point
-		if editing:
-			tap_id = index
-		else:
+		tap_id = index
+		if not editing:
 			stick = index
 	else:
 		tap_id = -1
@@ -339,13 +360,23 @@ func drag(index: int, point: Vector2):
 		var span := old.distance_to(other)
 		if span > 12 and point.distance_to(other) > 12:
 			yaw = wrapf(yaw + (old - other).angle_to(point - other), -PI, PI)
-			zoom = clampf(zoom * point.distance_to(other) / span, .35, 3.5)
+			zoom = clampf(
+				zoom * point.distance_to(other) / span,
+				Terrain.MIN_ZOOM if terrain and not editing else .35,
+				3.5
+			)
 		adjust_camera()
 		focus += pivot - ground((point + other) * .5)
-		focus = center + (focus - center).limit_length(extent)
+		var pivot_center: Vector3 = (
+			player.position if editing else (Terrain.CENTER if terrain else center)
+		)
+		var reach := 58. if terrain and not editing else extent
+		focus = pivot_center + (focus - pivot_center).limit_length(reach)
 		adjust_camera()
-	elif stick == index:
-		axis = ((point - anchor) / 47).limit_length()
+	elif point.distance_to(anchor) > 10 or tap_id == -1:
+		tap_id = -1
+		if stick == index:
+			axis = ((point - anchor) / 47).limit_length()
 	touches[index] = point
 
 
@@ -368,7 +399,9 @@ func _unhandled_input(event):
 				and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]
 			):
 				zoom = clampf(
-					zoom * (1.12 if event.button_index == MOUSE_BUTTON_WHEEL_UP else .89), .35, 3.5
+					zoom * (1.12 if event.button_index == MOUSE_BUTTON_WHEEL_UP else .89),
+					Terrain.MIN_ZOOM if terrain and not editing else .35,
+					3.5
 				)
 				adjust_camera()
 		elif event is InputEventMouseMotion:
@@ -377,13 +410,20 @@ func _unhandled_input(event):
 
 ## Moves the player with physics collision, orients the model toward
 ## velocity, drives the walk bob/roll cycle, interpolates the partner
-## toward the server target and toggles proximity interaction state.
+## toward the server target.
 func _physics_process(delta):
 	if not player:
 		return
 	last_position = player.position
 	var previous_partner := partner.position
-	partner.position = partner.position.move_toward(partner_target, delta * 5)
+	# Long offline gaps may put the destination across the lake.
+	# Do not visibly interpolate a straight line through water.
+	if terrain and partner.position.distance_to(partner_target) > 8:
+		partner.position = partner_target
+		previous_partner = partner_target
+	elif partner.position != partner_target:
+		var next := partner.position.move_toward(partner_target, delta * 5)
+		partner.position = constrain_walk(next) if terrain else next
 	partner.rotation.y = lerp_angle(
 		partner.rotation.y, partner_facing_target, clampf(delta * 8.0, 0.0, 1.0)
 	)
@@ -396,23 +436,14 @@ func _physics_process(delta):
 		player.rotation.y = lerp_angle(
 			player.rotation.y, atan2(player.velocity.x, player.velocity.z), .24
 		)
-		var previous := player.position
 		player.move_and_slide()
-		if building and not on_land(player.position):
-			if previous.z > 13.6 and absf(previous.x) <= .92:
-				player.position.x = clampf(player.position.x, -.92, .92)
-				player.position.z = minf(player.position.z, 18.64)
-			else:
-				player.position = player.position.limit_length(14)
+		if building:
+			player.position = constrain_walk(player.position)
 		following = true
 		update_cutaway()
 		moved.emit(Vector2(player.position.x, player.position.z), wrapf(player.rotation.y, -PI, PI))
 	local_pose.step(last_position.distance_to(player.position), delta)
 	remote_pose.step(previous_partner.distance_to(partner.position), delta)
-	var close := player.position.distance_to(partner.position) < 1.85
-	if close != near:
-		near = close
-		proximity.emit(near)
 
 
 ## Follow at display cadence, including the tail after input stops. Interpolate

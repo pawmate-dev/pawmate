@@ -15,16 +15,23 @@ type Plan struct {
 }
 
 var cellPattern = regexp.MustCompile(`^-?[0-3],-?[0-3],[fhv]$`)
+var removedSection = regexp.MustCompile(`^(road[0-4]|fence[0-5])$`)
 var furnishing = regexp.MustCompile(`^(floor|(bed|pot|sofa|table)[0-3])$`)
 
 // Validate the same finite vocabulary and door clearance as the client.
 // No arbitrary model paths, transforms or scripts enter shared state.
 func (p Plan) Valid() bool {
-	if len(p.Cells) > 120 || p.Revision < 0 {
+	if len(p.Cells) > 132 || p.Revision < 0 {
 		return false
 	}
-	floors := 0
+	floors, indoor := 0, 0
 	for id, kind := range p.Cells {
+		// Original sections are implicit. A shorter dock is always connected to shore.
+		if (removedSection.MatchString(id) && kind == "off") ||
+			(id == "dock" && len(kind) == 1 && kind[0] >= '0' && kind[0] <= '3') {
+			continue
+		}
+		indoor++
 		if !cellPattern.MatchString(id) || strings.Contains(id, "-0") {
 			return false
 		}
@@ -66,7 +73,7 @@ func (p Plan) Valid() bool {
 			return false
 		}
 	}
-	return floors > 0
+	return floors > 0 && indoor <= 120
 }
 
 // Only deserialize the plan when the caller is behind.

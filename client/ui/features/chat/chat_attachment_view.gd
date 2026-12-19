@@ -15,8 +15,8 @@ var saving := false
 var content_column: VBoxContainer
 var metadata_row: HBoxContainer
 var image_slot: HBoxContainer
-var save_button: CrayonIconButton
-var save_icon: ComposerDoodleIcon
+var save_button: ClayIconButton
+var save_icon: ClayIcon
 
 
 ## Builds the attachment content column: optional image thumbnail, wax kind icon, size label and save button.
@@ -40,7 +40,7 @@ func _init(owner_app, owner_session, item: Dictionary, bytes_override: Variant =
 	metadata_row = HBoxContainer.new()
 	metadata_row.add_theme_constant_override("separation", 0)
 	content_column.add_child(metadata_row)
-	var kind_icon := ComposerDoodleIcon.new(
+	var kind_icon := ClayIcon.new(
 		"photo" if str(attachment.get("kind", "file")) == "image" else "file", true, 28
 	)
 	metadata_row.add_child(kind_icon)
@@ -55,8 +55,8 @@ func _init(owner_app, owner_session, item: Dictionary, bytes_override: Variant =
 	size_label.add_theme_color_override("font_color", PawmateColors.INK)
 	size_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	metadata_row.add_child(size_label)
-	save_icon = ComposerDoodleIcon.new("save", true, 28)
-	save_button = CrayonIconButton.new(app.l10n.t("saveAttachment"), save_icon, func(): save())
+	save_icon = ClayIcon.new("save", true, 28)
+	save_button = ClayIconButton.new(app.l10n.t("saveAttachment"), save_icon, func(): save())
 	metadata_row.add_child(save_button)
 	if str(attachment.get("kind", "file")) == "image":
 		_load_image.call_deferred()
@@ -84,7 +84,7 @@ func _show_loading():
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	button.add_child(row)
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	row.add_child(ComposerDoodleIcon.new("photo", true, 28))
+	row.add_child(ClayIcon.new("photo", true, 28))
 	var label := Label.new()
 	label.text = app.l10n.t("loading")
 	label.add_theme_font_override("font", PawmateTheme.font(500))

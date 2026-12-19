@@ -1,6 +1,6 @@
 ## Port of Flutter `PairingRecoveryPage`.
 class_name PairingRecoveryPage
-extends HanddrawnScaffold
+extends ClayScaffold
 
 var app
 var recovery_card: PairingRecoveryCard
@@ -15,13 +15,13 @@ func _init(owner_app, initial_server := ""):
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 0)
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var intro := HanddrawnCard.new(PawmateColors.SUN_PAPER)
+	var intro := ClayCard.new(PawmateColors.SUN_PAPER)
 	column.add_child(intro)
 	var intro_column := VBoxContainer.new()
 	intro_column.add_theme_constant_override("separation", 0)
 	intro.add_child(intro_column)
 	var icon_center := CenterContainer.new()
-	icon_center.add_child(AccessDoodleIcon.new("restoreHome", 80.0, PawmateColors.LAVENDER))
+	icon_center.add_child(ClayIcon.new("restoreHome", true, 80.0))
 	intro_column.add_child(icon_center)
 	_gap(intro_column, 10)
 	var title := Label.new()
@@ -56,7 +56,7 @@ func _init(owner_app, initial_server := ""):
 	error_wrap.visible = false
 	error_wrap.add_theme_constant_override("margin_top", 18)
 	column.add_child(error_wrap)
-	var body := HanddrawnScaffold.scroll_body(column, [20, 16, 20, 32])
+	var body := ClayScaffold.scroll_body(column, [20, 16, 20, 32])
 	super(l10n.t("restoreHome"), body, [], app.back)
 
 

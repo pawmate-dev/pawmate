@@ -15,18 +15,25 @@ func _init(status := "sent"):
 	size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
 
-## Paints the deterministic seeded crayon artwork; geometry never depends on frame time.
+## Small delivery glyphs maintain their shape at chat text size.
 func _draw():
-	var marks := CrayonStrokes.new(self, 2909 + DELIVERIES.find(delivery) * 31)
 	var tint := PawmateColors.ERROR if delivery == "failed" else PawmateColors.SOFT_BROWN
 	match delivery:
 		"failed":
-			marks.stroke("M8 2 L8 9", tint, 2.2)
-			marks.stroke_paths([CrayonStrokes.ellipse(Vector2(8, 13), 1, 1, 12)], tint, 1.6)
+			draw_line(Vector2(8, 2), Vector2(8, 9), tint, 2, true)
+			draw_circle(Vector2(8, 13), 1.25, tint)
 		"sent", "read":
-			var offsets := [0.0, 6.0] if delivery == "read" else [0.0]
-			for dx in offsets:
-				marks.stroke("M%d 8 L%d 12 L%d 3" % [2 + dx, 6 + dx, 14 + dx], tint, 1.8)
+			for dx in [0, 6] if delivery == "read" else [0]:
+				draw_polyline(
+					PackedVector2Array(
+						[Vector2(2 + dx, 8), Vector2(6 + dx, 12), Vector2(14 + dx, 3)]
+					),
+					tint,
+					1.8,
+					true
+				)
 		"sending":
-			marks.stroke_paths([CrayonStrokes.ellipse(Vector2(8, 8), 6, 6, 24)], tint, 1.4)
-			marks.stroke("M8 5 L8 8 L10 9", tint, 1.4)
+			draw_arc(Vector2(8, 8), 6, 0, TAU, 28, tint, 1.5, true)
+			draw_polyline(
+				PackedVector2Array([Vector2(8, 4), Vector2(8, 8), Vector2(11, 9)]), tint, 1.5, true
+			)

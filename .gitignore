@@ -43,3 +43,4 @@ migrate_working_dir/
 *.sqlite
 *.sqlite3
 /client/debug_clay.paw
+/client/assets/clay_icons/

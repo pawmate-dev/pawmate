@@ -1,6 +1,6 @@
 ## Port of Flutter `PairingErrorNote`.
 class_name PairingErrorNote
-extends HanddrawnCard
+extends ClayCard
 
 
 ## Builds the soft-red error card with info icon and wrapped ink message matching Flutter PairingErrorNote.

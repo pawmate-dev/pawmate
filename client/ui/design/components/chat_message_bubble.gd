@@ -9,6 +9,7 @@ var timestamp := ""
 var delivery := ""
 var is_group_end := true
 var on_retry := Callable()
+var retry_start := Vector2.INF
 var content_widget: Control
 var _row: HBoxContainer
 var _surface: BubbleSurface
@@ -20,79 +21,20 @@ var _content_width := 0.0
 
 class BubbleSurface:
 	extends PanelContainer
-	var own := false
-	var is_group_end := true
 
-	## Creates the aligned bubble row, BubbleSurface painter child and the content HFlow container; schedules Flutter-like inline wrapping.
-	func _init(is_own: bool, group_end: bool):
-		own = is_own
-		is_group_end = group_end
-		var edges := StyleBoxEmpty.new()
-		edges.content_margin_left = (
-			PawmateSpace.MEDIUM
-			+ (0.0 if own else (PawmateSpace.CHAT_BUBBLE_TAIL if is_group_end else 0.0))
-		)
-		edges.content_margin_right = (
-			PawmateSpace.MEDIUM + (PawmateSpace.CHAT_BUBBLE_TAIL if own and is_group_end else 0.0)
-		)
+	## A short flattened corner joins consecutive bubbles by the same author.
+	func _init(own: bool, group_end: bool):
+		var fill := PawmateColors.ROSE_PAPER if own else PawmateColors.MINT_PAPER
+		var edges := PawmateColors.surface(fill, 18, 3)
+		if own:
+			edges.corner_radius_bottom_right = 12 if group_end else 5
+		else:
+			edges.corner_radius_bottom_left = 12 if group_end else 5
+		edges.content_margin_left = PawmateSpace.MEDIUM
+		edges.content_margin_right = PawmateSpace.MEDIUM
 		edges.content_margin_top = PawmateSpace.CHAT_BUBBLE_VERTICAL_PADDING
 		edges.content_margin_bottom = PawmateSpace.CHAT_BUBBLE_VERTICAL_PADDING
 		add_theme_stylebox_override("panel", edges)
-		resized.connect(queue_redraw)
-
-	## Implements the ported Flutter behavior for this widget/helper with matching geometry and state rules.
-	func _quad(a: Vector2, control: Vector2, b: Vector2, out: PackedVector2Array):
-		for step in range(1, 13):
-			var t := step / 12.0
-			out.append(a.lerp(control, t).lerp(control.lerp(b, t), t))
-
-	## Computes Flutter's canonical left-facing bubble path then mirrors it for own messages.
-	func _outline() -> PackedVector2Array:
-		var width := maxf(size.x, 2.0)
-		var height := maxf(size.y, 2.0)
-		var tail := PawmateSpace.CHAT_BUBBLE_TAIL if is_group_end else 0.0
-		var left := tail + 1.0
-		var right := width - 1.0
-		var bottom := height - 1.0
-		var r1 := clampf(PawmateSpace.CHAT_BUBBLE_RADIUS, 0.0, (height - 2.0) / 2.0)
-		var r3 := PawmateSpace.CHAT_BUBBLE_JOINED_RADIUS
-		var points := PackedVector2Array()
-		points.append(Vector2(left + r1, 1))
-		points.append(Vector2(right - r1, 1))
-		_quad(Vector2(right - r1, 1), Vector2(right, 1), Vector2(right, 1 + r1), points)
-		points.append(Vector2(right, bottom - r1))
-		_quad(
-			Vector2(right, bottom - r1), Vector2(right, bottom), Vector2(right - r1, bottom), points
-		)
-		points.append(Vector2(left + r3, bottom))
-		if is_group_end:
-			_quad(Vector2(left + r3, bottom), Vector2(left, bottom), Vector2(1, bottom), points)
-			_quad(Vector2(1, bottom), Vector2(left, bottom - 3), Vector2(left, bottom - 10), points)
-		else:
-			_quad(
-				Vector2(left + r3, bottom),
-				Vector2(left, bottom),
-				Vector2(left, bottom - r3),
-				points
-			)
-			points.append(Vector2(left, bottom))
-		points.append(Vector2(left, 1 + r1))
-		_quad(Vector2(left, 1 + r1), Vector2(left, 1), Vector2(left + r1, 1), points)
-		if own:
-			for index in points.size():
-				points[index].x = width - points[index].x
-		if points[0].distance_to(points[points.size() - 1]) > 0.01:
-			points.append(points[0])
-		return points
-
-	## Paints the deterministic seeded crayon artwork; geometry never depends on frame time.
-	func _draw():
-		if size.x <= 2 or size.y <= 2:
-			return
-		var outline := _outline()
-		draw_colored_polygon(outline, PawmateColors.ROSE_PAPER if own else PawmateColors.CARD)
-		var strokes := CrayonStrokes.new(self, 3301 + (17 if own else 0))
-		strokes.stroke_paths([outline], PawmateColors.SOFT_BROWN, 1.7)
 
 
 ## Creates the aligned bubble row, BubbleSurface painter child and the content HFlow container; schedules Flutter-like inline wrapping.
@@ -130,7 +72,6 @@ func _init(
 	_surface.add_child(_flow)
 	resized.connect(_rebuild)
 	if on_retry.is_valid():
-		_surface.mouse_filter = Control.MOUSE_FILTER_STOP
 		_surface.tooltip_text = status
 		_surface.gui_input.connect(_on_surface_input)
 	call_deferred("_rebuild")
@@ -150,8 +91,13 @@ static func _format_time(raw: String) -> String:
 
 ## Invokes the failed-message retry callback when the bubble is tapped.
 func _on_surface_input(event: InputEvent):
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		if on_retry.is_valid():
+	if event is InputEventMouseMotion and get_global_mouse_position().distance_to(retry_start) > 8:
+		retry_start = Vector2.INF
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			retry_start = get_global_mouse_position()
+		elif retry_start.is_finite() and on_retry.is_valid():
+			retry_start = Vector2.INF
 			on_retry.call()
 
 

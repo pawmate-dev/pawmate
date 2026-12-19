@@ -1,28 +1,28 @@
 ## Port of Flutter `InviteLinkEntryPage`.
 class_name InviteLinkEntryPage
-extends HanddrawnScaffold
+extends ClayScaffold
 
 const API = preload("res://core/api.gd")
 var app
-var link_field: HanddrawnTextField
+var link_field: ClayTextField
 var error_wrap: MarginContainer
 var error_note: PairingErrorNote
 
 
-## Composes the accept-invitation card with crayon icon, help copy, URL field, paste and review buttons.
+## Composes the accept-invitation card with clay miniature, help copy, URL field, paste and review buttons.
 func _init(owner_app):
 	app = owner_app
 	var l10n: AppLocalizations = app.l10n
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 0)
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var card := HanddrawnCard.new(PawmateColors.CARD)
+	var card := ClayCard.new(PawmateColors.CARD)
 	column.add_child(card)
 	var inner := VBoxContainer.new()
 	inner.add_theme_constant_override("separation", 0)
 	card.add_child(inner)
 	var icon_center := CenterContainer.new()
-	icon_center.add_child(AccessDoodleIcon.new("acceptInvitation", 80.0))
+	icon_center.add_child(ClayIcon.new("acceptInvitation", true, 80.0))
 	inner.add_child(icon_center)
 	_gap(inner, PawmateSpace.LARGE)
 	var title := Label.new()
@@ -42,17 +42,17 @@ func _init(owner_app):
 	help.add_theme_constant_override("line_spacing", 2)
 	inner.add_child(help)
 	_gap(inner, PawmateSpace.PAGE)
-	link_field = HanddrawnTextField.new(l10n.t("invitationLink"), l10n.t("invitationLinkHint"))
+	link_field = ClayTextField.new(l10n.t("invitationLink"), l10n.t("invitationLinkHint"))
 	inner.add_child(link_field)
 	_gap(inner, PawmateSpace.MEDIUM)
-	inner.add_child(HanddrawnButton.new(l10n.t("pasteLink"), _paste, false, "content_paste"))
+	inner.add_child(ClayButton.new(l10n.t("pasteLink"), _paste, false, "content_paste"))
 	_gap(inner, PawmateSpace.LARGE)
-	inner.add_child(HanddrawnButton.new(l10n.t("reviewInvitation"), _review))
+	inner.add_child(ClayButton.new(l10n.t("reviewInvitation"), _review))
 	error_wrap = MarginContainer.new()
 	error_wrap.visible = false
 	error_wrap.add_theme_constant_override("margin_top", int(PawmateSpace.LARGE))
 	column.add_child(error_wrap)
-	var body := HanddrawnScaffold.scroll_body(column, [24, 24, 24, 24])
+	var body := ClayScaffold.scroll_body(column, [24, 24, 24, 24])
 	super(l10n.t("acceptInvitation"), body, [], app.back)
 
 

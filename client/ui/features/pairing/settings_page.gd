@@ -1,6 +1,6 @@
 ## Port of Flutter `SettingsPage`.
 class_name SettingsPage
-extends HanddrawnScaffold
+extends ClayScaffold
 
 var app
 var server_url := ""
@@ -16,7 +16,7 @@ class RadioDot:
 		custom_minimum_size = Vector2(24, 24)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	## Paints the deterministic seeded crayon artwork; geometry never depends on frame time.
+	## Paints the selection dot and an outline that remains visible on light backgrounds.
 	func _draw():
 		var center := size / 2.0
 		draw_arc(
@@ -86,7 +86,7 @@ func _init(owner_app, server_url_value := ""):
 	column.add_theme_constant_override("separation", 0)
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	# Language card.
-	var language_card := HanddrawnCard.new(PawmateColors.CARD)
+	var language_card := ClayCard.new(PawmateColors.CARD)
 	column.add_child(language_card)
 	var language_body := VBoxContainer.new()
 	language_body.add_theme_constant_override("separation", 0)
@@ -96,9 +96,27 @@ func _init(owner_app, server_url_value := ""):
 	language_body.add_child(_language_tile("en", l10n.t("english")))
 	language_body.add_child(_language_tile("zh", l10n.t("chinese")))
 	_gap(column, PawmateSpace.LARGE)
+	var accessibility := ClayCard.new(PawmateColors.CARD)
+	column.add_child(accessibility)
+	var options := VBoxContainer.new()
+	accessibility.add_child(options)
+	options.add_child(_card_title(l10n.t("accessibility")))
+	_gap(options, PawmateSpace.SMALL)
+	var motion := ClayButton.new("", Callable(), false)
+	var label_motion := func():
+		motion.set_label(("✓ " if app.reduced_motion else "") + l10n.t("reduceMotion"))
+	motion.pressed.connect(
+		func():
+			app.toggle_motion()
+			label_motion.call()
+	)
+	label_motion.call()
+	options.add_child(motion)
+	_gap(column, PawmateSpace.LARGE)
 	# Server connection card.
-	var server_card := HanddrawnCard.new(PawmateColors.CARD)
+	var server_card := ClayCard.new(PawmateColors.CARD)
 	column.add_child(server_card)
+	server_card.visible = not app.demo
 	var server_body := VBoxContainer.new()
 	server_body.add_theme_constant_override("separation", 0)
 	server_card.add_child(server_body)
@@ -118,11 +136,11 @@ func _init(owner_app, server_url_value := ""):
 	status_label.add_theme_color_override("font_color", PawmateColors.INK)
 	server_body.add_child(status_label)
 	var retry := PawmateTextButton.new(l10n.t("revalidateConnection"), func(): app.state.sync())
-	retry.set_enabled(not app.demo)
+
 	server_body.add_child(retry)
 	_gap(column, PawmateSpace.LARGE)
 	# Access and recovery card.
-	var access_card := HanddrawnCard.new(PawmateColors.CARD)
+	var access_card := ClayCard.new(PawmateColors.CARD)
 	column.add_child(access_card)
 	var access_body := VBoxContainer.new()
 	access_body.add_theme_constant_override("separation", 0)
@@ -139,13 +157,8 @@ func _init(owner_app, server_url_value := ""):
 	access_body.add_child(
 		PawmateTextButton.new(l10n.t("restoreAccess"), func(): app.open_recovery_from_modal())
 	)
-	if not app.demo:
-		access_body.add_child(
-			PawmateTextButton.new(l10n.t("chooseSignInMethod"), func(): app.leave_to_login())
-		)
-	else:
-		access_body.add_child(PawmateTextButton.new(l10n.t("leave"), func(): app.leave_to_login()))
-	var body := HanddrawnScaffold.scroll_body(column, [24, 24, 24, 24])
+	access_body.add_child(ClayButton.new(l10n.t("openMailbox"), app.login))
+	var body := ClayScaffold.scroll_body(column, [24, 24, 24, 24])
 	super(l10n.t("settings"), body, [], app.close_modal)
 
 

@@ -5,20 +5,20 @@ extends VBoxContainer
 var app
 var enabled := true
 var avatar := ""
-var avatar_button: CrayonAvatarButton
+var avatar_button: ClayAvatarButton
 var avatar_caption: Label
 var avatar_error: Label
-var nickname_field: HanddrawnTextField
+var nickname_field: ClayTextField
 var _picking := false
 
 
-## Builds the 112px CrayonAvatarButton, upload/change caption, error label, 24px gap and nickname HanddrawnTextField.
+## Builds the 112px ClayAvatarButton, upload/change caption, error label, 24px gap and nickname ClayTextField.
 func _init(owner_app, is_enabled := true):
 	app = owner_app
 	enabled = is_enabled
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_theme_constant_override("separation", 0)
-	avatar_button = CrayonAvatarButton.new("", "", _pick)
+	avatar_button = ClayAvatarButton.new("", "", _pick)
 	add_child(avatar_button)
 	_add_gap(PawmateSpace.SMALL)
 	avatar_caption = Label.new()
@@ -37,7 +37,7 @@ func _init(owner_app, is_enabled := true):
 	err_wrap.add_child(avatar_error)
 	add_child(err_wrap)
 	_add_gap(PawmateSpace.PAGE)
-	nickname_field = HanddrawnTextField.new(
+	nickname_field = ClayTextField.new(
 		app.l10n.t("nickname"), app.l10n.t("nicknameHint"), "", enabled
 	)
 	add_child(nickname_field)
@@ -82,8 +82,8 @@ func apply_localization():
 
 
 ## Updates the accessible name of a ported text field.
-func _set_field_label(field: HanddrawnTextField, value: String):
-	# HanddrawnTextField has no runtime label setter; pages rebuild when
+func _set_field_label(field: ClayTextField, value: String):
+	# ClayTextField has no runtime label setter; pages rebuild when
 	# language changes, so this is intentionally only called at construction.
 	field.edit.accessibility_name = value
 

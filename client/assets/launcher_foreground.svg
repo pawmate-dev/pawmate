@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="432" height="432" viewBox="0 0 432 432">
+  <!-- Both circles fit in the launcher's centered 66 dp safe circle. -->
+  <circle cx="191" cy="191" r="90" fill="#8c7acb"/>
+  <circle cx="241" cy="241" r="90" fill="#f4b8e4" fill-opacity="0.72"/>
+</svg>

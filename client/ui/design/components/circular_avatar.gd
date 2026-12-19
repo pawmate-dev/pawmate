@@ -21,15 +21,15 @@ void fragment() {
 	return _shader
 
 
-## Creates a circular clipped avatar texture or falls back to the placeholder doodle.
+## Creates a circular clipped avatar texture or falls back to the clay portrait.
 static func create(encoded_base64: String, pixels: float) -> Control:
 	if encoded_base64.is_empty():
-		var placeholder := ProfileDoodleIcon.new(false, true, true, pixels)
+		var placeholder := ClayIcon.new("Inviter", true, pixels)
 		return placeholder
 	var image := Image.new()
 	var bytes := Marshalls.base64_to_raw(encoded_base64)
 	if image.load_png_from_buffer(bytes) != OK and image.load_jpg_from_buffer(bytes) != OK:
-		return ProfileDoodleIcon.new(false, true, true, pixels)
+		return ClayIcon.new("Inviter", true, pixels)
 	var texture := ImageTexture.create_from_image(image)
 	var node := ClippedAvatar.new()
 	node.texture = texture

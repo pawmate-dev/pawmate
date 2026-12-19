@@ -2,7 +2,7 @@
 
 These guidelines define the visual language and implementation constraints for
 the Pawmate Godot client. Pawmate is a private two-person digital home. Its
-interface should feel like a shared hand-made journal: warm, personal, and
+interface should feel like part of the shared clay island, warm, personal, and
 slightly imperfect while remaining predictable, readable, accessible, and easy
 to operate.
 
@@ -12,22 +12,16 @@ server in `server/`.
 
 ## Visual language
 
-Use the following design direction for new screens and reusable components:
-
-```text
-Pawmate Hand-drawn Home Journal
-warm / intimate / doodled / paper-based / calm / lightly imperfect
-```
-
-The hand-drawn character comes from paper surfaces, ink outlines, restrained
-crayon accents, stickers, and stable organic geometry. Do not make the UI look
-random or unfinished. Decoration must support navigation and emotional tone,
-never obscure content or actions.
+Pawmate Clay UI uses warm cream surfaces, cocoa lettering, peach primary
+actions and soft mint secondary accents. Match the miniature island with
+rounded matte shapes, shallow contact shadows and a small lower rim.
+Use recessed wells for inputs and distinct focus rings for navigation.
+Keep text and controls native so they remain legible and accessible.
 
 ## Island art direction
 
 The island is a hand-sculpted clay diorama viewed through a portrait
-orthographic camera. Pair the dimensional world with the hand-drawn paper
+orthographic camera. Pair the dimensional world with the rounded clay
 controls described above. Keep silhouettes readable at walking distance
 and at the widest island view.
 
@@ -38,7 +32,7 @@ and at the widest island view.
 - Keep daylight colors light and slightly desaturated for phone displays.
   Use meadow grass `#b0bd72`, sage `#80a575`, teal pine `#599486`, honey
   maple `#ebbb58`, ochre paths `#ce9360` and terracotta tiles `#cb7059`.
-  Keep darker accents for hair, eyes and small details. Preserve the paper
+  Keep darker accents for hair, eyes and small details. Preserve the clay
   UI palette independently of world lighting.
 - Give each companion a large rounded head, simple expressive eyes, short
   limbs and one recognizable accessory. Animate the head, shoulders and
@@ -63,22 +57,22 @@ and at the widest island view.
 
 ## Design tokens
 
-Centralize these values in the Godot design system (`client/ui/journal.gd`,
-`client/ui/crayon.gd`). Do not scatter equivalent color or spacing literals
-through feature scripts.
+Keep colors and surface styles in `client/ui/design/theme/colors.gd`.
+Use the shared theme and spacing helpers across screens.
 
 ### Color tokens
 
 ```gdscript
-const PAPER = Color("#fff8e7")
-const INK = Color("#3c3530")
-const BROWN = Color("#8b7666")
-const ROSE = Color("#e98b8b")
-const LAVENDER = Color("#a99bd6")
-const MINT = Color("#9bc7b0")
-const SUN = Color("#f3c969")
-const SKY = Color("#9dc6d8")
-const CARD = Color("#fffcf3")
+const PAPER := Color("#fff5de")
+const INK := Color("#513d34")
+const SOFT_BROWN := Color("#70574a")
+const ROSE := Color("#f5aa91")
+const LAVENDER := Color("#779d90")
+const MINT := Color("#a9c99b")
+const SUN := Color("#f6d58b")
+const SKY := Color("#94d2cd")
+const ERROR := Color("#a13932")
+const CARD := Color("#fffcf2")
 ```
 
 - Use `PAPER` as the primary application surface and `INK` instead of pure
@@ -91,11 +85,8 @@ const CARD = Color("#fffcf3")
 
 ### Geometry and elevation tokens
 
-- Standard outline width: `2.0`; emphasis outline width: `3.0` logical pixels.
-- Use organic rounded rectangles with small, bounded radius variation rather
-  than unrelated shapes per widget.
-- Use short, low-opacity, slightly offset shadows instead of heavy elevation.
-  Shadows should suggest paper separation, not depth-heavy cards.
+- Use the shared raised or inset surface with a 2px keyboard focus ring.
+  Give pressed buttons a shallower rim and keep shadows short and soft.
 - Use a consistent spacing scale (for example 4, 8, 12, 16, 24, 32 logical
   pixels) and preserve a minimum 44x44 logical-pixel touch target.
 
@@ -105,12 +96,13 @@ const CARD = Color("#fffcf3")
 client/
   main.gd            root controller, navigation, modals, lifecycle
   core/              API transport, session/outbox state, encrypted vault
-  ui/                design-system helpers, crayon/painter components, chat
+  ui/                design-system helpers, clay components, chat
   world/             3D room, characters, joystick, custom GLB loading
   tests/             headless smoke and loopback integration drivers
 tools/
   client             development/export/format/test command wrapper
 assets/
+  icons.py           Blender source for clay UI miniatures
   clay.py            Blender source for replaceable island models
 ```
 
@@ -119,37 +111,25 @@ assets/
   reach into transport details directly.
 - Business UI stays native Godot Control nodes. Text, controls, chat bubbles,
   and errors must never be baked into images or 3D meshes.
-- Reuse the shared paper/card/button/field/icon factories in
-  `client/ui/journal.gd`; avoid one-off cards, buttons, fields, or borders.
+- Reuse the shared card/button/field/icon factories in
+  `client/ui/design/`; avoid one-off cards, buttons, fields, or borders.
 - Components must expose accessible labels/tooltips, keyboard/focus behavior,
   and minimum touch targets.
 - The house is true 3D rendered with an orthographic camera. Interactions open
-  native paper modals over the paused room; keep the bottom navigation bar
+  native clay modals over the paused room; keep the bottom navigation bar
   removed and keep top-right quick actions.
 
-## Stable hand-drawn rendering
+## World interactions and artwork
 
-### Crayon and oil-pastel icon language
-
-This is a core Pawmate visual requirement: icon strokes should have visible
-pigment grain, bounded hand-drawn jitter or irregular pressure overdraw, with
-slightly rough or intermittently broken edges. Simulate crayon or oil pastel
-catching on paper for a casual, warm, handmade feel. Do not substitute clean
-uniform vector outlines or blurry noise for this texture. Silhouettes must
-remain recognizable and actions must retain readable native text labels.
-
-- Implement line icons and paper details with `client/ui/crayon.gd` and Godot
-  `_draw()` painters. Keep the fixed-seed stroke algorithm deterministic across
-  rebuilds, screenshots, and tests.
-- Never generate a new random shape or seed in `_draw`/`_process` from frame
-  state; derive seeds from widget identity or symbol order.
-- Do not commit generated PNG/WebP renders to GitHub. Default 3D models and
-  artwork are generated from scripts or description; `tools/**/*.py` and
-  generated `client/world/*.glb` files stay ignored.
-- Keep decorative geometry lightweight and prefer procedural low-contrast
-  paper detail over full-screen high-resolution textures.
-- Material/Godot primitives may provide behavior, but their visual styling must
-  be adapted through the Pawmate theme and hand-drawn components.
+- Start on the island with or without a session. The mailbox opens pairing,
+  recovery and device access in the existing modal stack.
+- Register object actions in `client/world/interactions.gd`. Activate single
+  actions directly. For multiple actions, place a vertical native menu over
+  the camera-facing anchor, follow zoom and recheck distance on selection.
+- Generate miniatures with `tools/client assets`. Keep source scripts under
+  `assets/` and generated PNG, GLB and preview archives out of Git.
+- Keep all artwork deterministic across redraws. Give icon buttons accessible
+  names, localized tooltips and at least a 44px target.
 
 ## GDScript standards
 
@@ -191,7 +171,7 @@ information architecture:
 
 ```text
 header: title + optional small illustration or couple status
-content: primary paper/card surface
+content: primary clay surface
 navigation: stable, labeled, easy to reach
 decoration: restrained stickers, tape, doodles, or notes
 ```
@@ -214,7 +194,7 @@ Use Godot tween/animation primitives for short, purposeful feedback:
 - page transition: 220–300 ms;
 - celebratory pairing or milestone animation: 600–900 ms.
 
-Motion may suggest paper unfolding, a button settling, a sticker wobbling, or
+Motion may suggest a button settling, a miniature wobbling, or
 two pieces joining. Keep animations subtle, interruptible, and non-blocking.
 Provide an equivalent static state when animations are reduced. Do not use
 motion as the only way to communicate success, failure, or progress.
@@ -250,7 +230,7 @@ backups are sensitive in different ways:
 For a visual Godot change, reviewers should check:
 
 - [ ] The screen uses shared Pawmate components and design tokens.
-- [ ] Hand-drawn geometry is stable across rebuilds and fixed-seed redraws.
+- [ ] Clay geometry is stable across rebuilds and fixed-seed redraws.
 - [ ] Decorative elements do not reduce readability or touch targets.
 - [ ] Loading, empty, error, and success states are designed.
 - [ ] Text remains readable with larger accessibility sizes and the Android

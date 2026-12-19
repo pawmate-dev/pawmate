@@ -259,11 +259,12 @@ material.use_nodes = True
 shader = material.node_tree.nodes.get("Principled BSDF")
 shader.inputs["Roughness"].default_value = .94
 shader.inputs["Specular IOR Level"].default_value = .04
-companion("Inviter", True)
-companion("Invitee", False)
-grove()
-furniture()
-(OUT / "manifest.json").write_text(json.dumps(manifest, sort_keys=True))
-with zipfile.ZipFile(OUT.parent / "clay.zip", "w", zipfile.ZIP_DEFLATED) as archive:
-    for filename in ["manifest.json"] + [k + ".glb" for k in sorted(manifest)]:
-        archive.write(OUT / filename, filename)
+if __name__ == "__main__":
+    companion("Inviter", True)
+    companion("Invitee", False)
+    grove()
+    furniture()
+    (OUT / "manifest.json").write_text(json.dumps(manifest, sort_keys=True))
+    with zipfile.ZipFile(OUT.parent / "clay.zip", "w", zipfile.ZIP_DEFLATED) as archive:
+        for filename in ["manifest.json"] + [k + ".glb" for k in sorted(manifest)]:
+            archive.write(OUT / filename, filename)

@@ -39,7 +39,9 @@ func _init(
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	custom_minimum_size = Vector2(avatar_size * (2.0 - OVERLAP / AVATAR_SIZE), avatar_size)
 	# Right portrait first so the left portrait always paints on top.
-	var partner := _portrait(partner_avatar, _label(partner_role, partner_nickname), avatar_size)
+	var partner := _portrait(
+		partner_avatar, _label(partner_role, partner_nickname), avatar_size, "Invitee"
+	)
 	add_child(partner)
 	partner.position = Vector2(custom_minimum_size.x - avatar_size, 0)
 	var member := _portrait(member_avatar, _label(member_role, member_nickname), avatar_size)
@@ -47,8 +49,10 @@ func _init(
 	member.position = Vector2.ZERO
 
 
-## Builds one overlapping circular portrait with paper backing and crayon frame.
-static func _portrait(avatar_base64: String, label_value: String, pixels: float) -> Control:
+## Builds one overlapping circular portrait with a raised cream rim.
+static func _portrait(
+	avatar_base64: String, label_value: String, pixels: float, fallback := "Inviter"
+) -> Control:
 	var root := Control.new()
 	root.custom_minimum_size = Vector2(pixels, pixels)
 	root.size = Vector2(pixels, pixels)
@@ -56,7 +60,7 @@ static func _portrait(avatar_base64: String, label_value: String, pixels: float)
 	root.accessibility_name = label_value
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var circle := Panel.new()
-	var style := StyleBoxFlat.new()
+	var style := PawmateColors.surface(PawmateColors.PAPER, 22, 3)
 	style.bg_color = PawmateColors.PAPER
 	style.set_corner_radius_all(int(pixels / 2.0))
 	circle.add_theme_stylebox_override("panel", style)
@@ -64,13 +68,13 @@ static func _portrait(avatar_base64: String, label_value: String, pixels: float)
 	root.add_child(circle)
 	circle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var inset := pixels * 5.0 / AVATAR_SIZE
-	var avatar_node := ClippedAvatar.create(avatar_base64, pixels - inset * 2.0)
+	var avatar_node := (
+		ClippedAvatar.create(avatar_base64, pixels - inset * 2.0)
+		if avatar_base64
+		else ClayIcon.new(fallback, true, pixels - inset * 2)
+	)
 	root.add_child(avatar_node)
 	avatar_node.position = Vector2(inset, inset)
-	var doodle := ProfileDoodleIcon.new(false, false, false, pixels)
-	root.add_child(doodle)
-	doodle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	doodle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return root
 
 

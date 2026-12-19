@@ -1,6 +1,6 @@
 ## Port of Flutter `InviterSetupPage` + `ServerSetupCard` + `InviteResultCard`.
 class_name InviterSetupPage
-extends HanddrawnScaffold
+extends ClayScaffold
 
 var app
 var server_card: ServerSetupCard
@@ -28,9 +28,6 @@ func _init(owner_app):
 	error_wrap.add_theme_constant_override("margin_top", 18)
 	column.add_child(error_wrap)
 	if has_invite:
-		if OS.is_debug_build():
-			column.add_child(LoginMethodsPage.offline_button(app))
-			_gap(column, PawmateSpace.LARGE)
 		result_card = InviteResultCard.new(app, func(): app.refresh_pairing(self))
 		column.add_child(result_card)
 	else:
@@ -39,7 +36,7 @@ func _init(owner_app):
 		column.add_child(server_card)
 		error_wrap.add_theme_constant_override("margin_top", 18)
 		column.move_child(error_wrap, 2)
-	var body := HanddrawnScaffold.scroll_body(column, [20, 12, 20, 32])
+	var body := ClayScaffold.scroll_body(column, [20, 12, 20, 16])
 	super(l10n.t("invitePartner"), body, [], app.back)
 	editor = editor if has_invite == false else null
 
