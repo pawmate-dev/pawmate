@@ -4,6 +4,7 @@
 # round-trip, read receipts, device revocation and recovery using the
 # real Api/Session/Assets/Room scripts. Requires a loopback server URL.
 extends SceneTree
+const Play = preload("res://core/play.gd")
 
 const API = preload("res://core/api.gd")
 const Session = preload("res://core/session.gd")
@@ -171,6 +172,7 @@ func verify_realtime(alice, bob):
 	while not (alice.realtime.ready and bob.realtime.ready) and Time.get_ticks_msec() < deadline:
 		await process_frame
 	assert(alice.realtime.ready and bob.realtime.ready)
+	await verify_games(alice, bob)
 	var inputs := []
 	var events := []
 	bob.realtime.game_input.connect(func(_seq, packet): inputs.append(packet))
@@ -211,3 +213,41 @@ func verify_realtime(alice, bob):
 	while bob.data.partner != alice.data.me and Time.get_ticks_msec() < deadline:
 		await process_frame
 	assert(bob.data.partner == alice.data.me)
+
+
+## Exchange invitations, co-op echoes, race results and poses over real QUIC.
+func verify_games(alice, bob):
+	var a = Play.new()
+	var b = Play.new()
+	for peer in [a, b]:
+		root.add_child(peer)
+		peer.mount(alice if peer == a else bob)
+		peer.demo = false
+	var poses := []
+	b.gesture.connect(func(id): poses.append(id))
+	assert(a.pose("hug"))
+	for mode in ["coop", "race"]:
+		a.start("kings", mode)
+		var end := Time.get_ticks_msec() + 4000
+		while b.phase != "offer" and Time.get_ticks_msec() < end:
+			await process_frame
+		assert(b.phase == "offer")
+		b.accept()
+		while a.phase != "playing" and Time.get_ticks_msec() < end:
+			await process_frame
+		assert(a.board.solution == b.board.solution)
+		for y in b.board.N:
+			var i: int = b.board.solution[y] + y * b.board.N
+			var actor = b if mode == "race" or y % 2 else a
+			actor.move(i, i)
+		while b.phase != "done" and Time.get_ticks_msec() < end:
+			await process_frame
+		assert(a.phase == "done" and b.phase == "done" and a.elapsed == b.elapsed)
+		assert(a.result == ("loss" if mode == "race" else "complete"))
+		assert(b.result == ("win" if mode == "race" else "complete"))
+		a.leave()
+		b.leave()
+	assert(poses == ["hug"])
+	assert(b.history()[Time.get_date_string_from_system()].kings_race.wins == 1)
+	a.free()
+	b.free()

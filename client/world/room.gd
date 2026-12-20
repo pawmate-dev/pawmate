@@ -53,6 +53,36 @@ var partner_facing_target := PI / 4.0
 var layout: Node3D
 ## Modals suspend input without destroying the scene.
 var active := true
+signal released_hands
+var preview := false
+var gesture := ""
+var leading := false
+var gesture_time := 0.
+
+
+## Hold hands until released or separated. Each device moves only its own
+## physics body. In debug the second body is driven locally.
+func emote(action: String, leader: bool):
+	gesture = "" if action == "release" else action
+	leading = leader
+	gesture_time = 0.
+
+
+func release_hands():
+	if gesture == "holdHands":
+		released_hands.emit()
+	gesture = ""
+
+
+func follow_hand(follower: CharacterBody3D, guide: CharacterBody3D, delta: float):
+	var target := guide.position + guide.basis.x * 1.03
+	follower.velocity = (target - follower.position).limit_length(2.85 * delta) / delta
+	follower.move_and_slide()
+	if terrain:
+		follower.position = constrain_walk(follower.position)
+	follower.rotation.y = lerp_angle(follower.rotation.y, guide.rotation.y, 1 - exp(-12 * delta))
+
+
 # Touch/joystick tracking: touch index -> last screen position. `stick`
 # owns the active single finger; two fingers switch to pinch/pan.
 var touches := {}
@@ -284,6 +314,7 @@ func rebuild(value: Dictionary):
 ## Preserve the player's viewpoint while editing in a near-vertical view.
 func edit_mode(enabled: bool, value: Dictionary):
 	release()
+	release_hands()
 	editing = enabled
 	if enabled:
 		before_edit = [focus, zoom, yaw]
@@ -490,13 +521,39 @@ func _physics_process(delta):
 	if not player:
 		return
 	last_position = player.position
-	var partner_step := advance_partner(delta)
+	var together := gesture == "holdHands"
+	var last_partner := partner.position
+	if together and preview:
+		follow_hand(partner, player, delta)
+		partner_target = partner.position
+		partner_filtered = partner.position
+		partner_facing_target = partner.rotation.y
+	else:
+		advance_partner(delta)
+	var partner_step := last_partner.distance_to(partner.position)
 	var input := axis
 	if input.is_zero_approx():
 		input = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	var walking := active and not editing and input.length() > .09
-	if walking:
-		player.velocity = Vector3(input.x, 0, input.y).rotated(Vector3.UP, yaw) * 3.4
+	if (
+		gesture
+		and (
+			player.position.distance_to(partner.position) > 2.65
+			or not active
+			or (walking and not leading)
+		)
+	):
+		release_hands()
+		together = false
+	if together and not leading:
+		follow_hand(player, partner, delta)
+		following = true
+		update_cutaway()
+		moved.emit(Vector2(player.position.x, player.position.z), wrapf(player.rotation.y, -PI, PI))
+	elif walking:
+		player.velocity = (
+			Vector3(input.x, 0, input.y).rotated(Vector3.UP, yaw) * (1.84 if together else 3.4)
+		)
 		player.rotation.y = lerp_angle(
 			player.rotation.y, atan2(player.velocity.x, player.velocity.z), .24
 		)
@@ -508,6 +565,15 @@ func _physics_process(delta):
 		moved.emit(Vector2(player.position.x, player.position.z), wrapf(player.rotation.y, -PI, PI))
 	local_pose.step(last_position.distance_to(player.position), delta)
 	remote_pose.step(partner_step, delta)
+	if gesture:
+		gesture_time += delta
+		var weight := smoothstep(0, .29, gesture_time)
+		if not together:
+			weight *= 1. - smoothstep(1.25, 1.65, gesture_time)
+		local_pose.pose(player, partner, gesture, leading, weight)
+		remote_pose.pose(partner, player, gesture, not leading, weight)
+		if not together and gesture_time > 1.65:
+			gesture = ""
 	# Scale only the artwork, never the character body or collision shape.
 	var weight := maxf(.001, smoothstep(0., 1., presence))
 	if presence < 1.:

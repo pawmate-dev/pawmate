@@ -5,11 +5,9 @@ extends Node3D
 
 signal triggered(point: Vector2)
 
-## Keep chat and profiles in the HUD. Holding hands will later enter a
-## shared walking state and must not change either actor's pose yet.
 const STANDING := ["games", "kiss", "hug", "holdHands"]
 const Outdoor = preload("res://world/outdoor.gd")
-const RADIUS := 3.25
+const RADIUS := 2.15
 const HEIGHT := 2.06
 var world
 var target: Node3D
@@ -66,7 +64,7 @@ func register():
 	if is_instance_valid(world.mailbox):
 		add_target(world.mailbox, ["mailbox"], 1.64, "mail")
 	if is_instance_valid(world.partner):
-		add_target(world.partner, STANDING, HEIGHT, "game")
+		add_target(world.partner, STANDING, HEIGHT, "together")
 	if world.building:
 		for item in world.building.get_children():
 			if item.has_meta("furnishing"):
@@ -156,11 +154,31 @@ func activate(node: Node3D):
 		target = node
 		actions = entry.options
 		for key in actions:
-			var button := ClayButton.new(locale.t(key), perform.bind(key), key == "games")
-			var font := PawmateTheme.font(500)
-			var width := font.get_string_size(locale.t(key), HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
-			button.custom_minimum_size.x = maxf(156, width + 32)
+			var button := ClayIconButton.new(
+				locale.t(key),
+				ClayIcon.new("game" if key == "games" else key, true, 39),
+				perform.bind(key)
+			)
+			button.flat = false
+			for state in ["normal", "pressed", "hover"]:
+				button.add_theme_stylebox_override(
+					state, PawmateColors.surface(PawmateColors.PAPER, 24, 3)
+				)
 			choices.add_child(button)
+			if not world.reduced_motion:
+				button.icon_control.pivot_offset = Vector2.ONE * 19.5
+				button.icon_control.scale = Vector2.ONE * .08
+				button.modulate.a = 0
+				var tween := button.create_tween()
+				tween.tween_interval((actions.size() - choices.get_child_count()) * .04)
+				tween.tween_property(button, "modulate:a", 1., .12)
+				(
+					tween
+					. parallel()
+					. tween_property(button.icon_control, "scale", Vector2.ONE, .21)
+					. set_trans(Tween.TRANS_BACK)
+					. set_ease(Tween.EASE_OUT)
+				)
 		pointer.show()
 		choices.show()
 		choices.reset_size()

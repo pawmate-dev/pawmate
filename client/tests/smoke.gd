@@ -5,6 +5,7 @@
 # interaction menu. In graphical mode it also saves reference screenshots
 # to /tmp (never into the repository).
 extends SceneTree
+const Play = preload("res://core/play.gd")
 
 
 ## Deferred entry point so SceneTree is ready before nodes are added.
@@ -26,6 +27,7 @@ func capture(name: String):
 ## Assertion-driven flow test. Fails fast on broken input, persistence
 ## or layout behavior when run via `tools/client test`.
 func check():
+	verify_puzzles()
 	var app = preload("res://main.tscn").instantiate()
 	app.bundled_world = false
 	root.add_child(app)
@@ -93,8 +95,24 @@ func check():
 	assert(app.interactions.global_basis.is_equal_approx(room.camera.global_basis))
 	var choice: Button = app.interactions.choices.get_child(0)
 	click_button(choice)
-	assert(not is_instance_valid(app.modal) and app.toast_label.text == app.l10n.t("actionPending"))
+	assert(app.modal_kind == "games")
+	var games = app.modal_card.get_child(0)
+	games.select_game("pipes")
+	app.play.start("pipes", "solo")
+	assert(games.cells.size() == 25)
+	await capture("puzzle")
+	games.menu()
+	games.calendar()
+	await capture("calendar")
+	app.back()
 	app.toast_panel.hide()
+	for action in ["kiss", "hug", "holdHands"]:
+		app.interact(action)
+		assert(room.gesture == action)
+		room._physics_process(.1)
+		assert(room.local_pose.model.transform.is_finite())
+	app.interact("holdHands")
+	assert(room.gesture == "")
 	room.player.position = Vector3(0, 0, -12)
 	app.interactions.activate(room.partner)
 	assert(not app.interactions.choices.visible)
@@ -632,3 +650,31 @@ func check_partner_motion(room):
 	room.partner_filtered = original
 	room.partner_target = original
 	room.partner.rotation.y = facing
+
+
+## Replay generated solutions through public moves, including both endpoints.
+func verify_puzzles():
+	for key in Play.GAMES:
+		var plugin = Play.GAMES[key]
+		for number in range(1, 101):
+			var puzzle = plugin.new(number)
+			assert(not puzzle.solved() and puzzle.solution == plugin.new(number).solution)
+			match key:
+				"kings":
+					for y in puzzle.N:
+						var i: int = puzzle.solution[y] + y * puzzle.N
+						puzzle.play(i, i)
+				"pipes":
+					for i in puzzle.COUNT:
+						for n in 4:
+							if puzzle.values[i] != puzzle.solution[i]:
+								puzzle.play(i, i)
+				"atoms":
+					for i in puzzle.COUNT:
+						for d in [1, 2]:
+							if puzzle.solution[i] & (1 << d):
+								puzzle.play(i, puzzle.neighbor(i, d))
+				"shikaku":
+					for pair in puzzle.solution:
+						puzzle.play(pair[0], pair[1])
+			assert(puzzle.solved())

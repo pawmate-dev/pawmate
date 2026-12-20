@@ -9,6 +9,7 @@ const Joystick = preload("res://world/joystick.gd")
 
 var l10n: AppLocalizations
 var state := Session.new()
+var play := preload("res://core/play.gd").new()
 var canvas := CanvasLayer.new()
 var screen := MarginContainer.new()
 var paper_background := ColorRect.new()
@@ -66,6 +67,10 @@ func _ready():
 	paper_background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_build_toast()
 	add_child(state)
+	add_child(play)
+	play.mount(state)
+	play.offered.connect(receive_offer)
+	play.gesture.connect(receive_pose)
 	state.connection.connect(refresh)
 	state.changed.connect(refresh)
 	state.layout_requested.connect(fetch_layout)
@@ -694,11 +699,15 @@ func home(snapshot: Dictionary = {}):
 	if is_instance_valid(modal):
 		modal_stack.clear()
 		close_modal()
+	play.leave()
 	mode = "room"
 	demo = not state.active or str(state.data.get("pair_id", "")).is_empty()
 	_clear_root()
 	paper_background.visible = false
+	play.demo = demo
 	room = Room.new()
+	room.preview = demo
+	room.released_hands.connect(func(): play.pose("release"))
 	room.reduced_motion = reduced_motion
 	add_child(room)
 	var data: Dictionary = state.data
@@ -820,6 +829,7 @@ func show_world(data: Dictionary, snapshot: Dictionary):
 	)
 	edit_button.visible = room.building != null
 	room.installed.connect(func(): edit_button.visible = room.building != null)
+	top.add_child(ClayIconButton.new(l10n.t("games"), ClayIcon.new("game", true, 38), open_games))
 	top.add_child(edit_button)
 	if not demo and data.has("conflict"):
 		notify(l10n.t("build_conflict"))
@@ -829,7 +839,7 @@ func show_world(data: Dictionary, snapshot: Dictionary):
 	room.add_child(interactions)
 	var actions := {"mailbox": login, "build_open": builder_panel.open}
 	for key in interactions.STANDING:
-		actions[key] = func(): notify(l10n.t("actionPending"))
+		actions[key] = open_games if key == "games" else interact.bind(key)
 	interactions.mount(room, page_root, l10n, actions)
 	interactions.triggered.connect(remember_trigger)
 	var stick := Joystick.new()
@@ -841,6 +851,36 @@ func show_world(data: Dictionary, snapshot: Dictionary):
 
 
 ## Implements the ported Flutter behavior for this widget/helper with matching geometry and state rules.
+func open_games():
+	_open_modal_page(func(): return preload("res://ui/play_page.gd").new(self), "games")
+
+
+## Never displace a chat draft, login or edit session for a game invitation.
+func receive_offer():
+	if not room or not room.player or room.editing or is_instance_valid(modal):
+		play.leave()
+	else:
+		open_games()
+
+
+func interact(key: String):
+	if key == "holdHands" and room.gesture == key:
+		key = "release"
+	if play.pose(key):
+		room.emote(key, true)
+	else:
+		notify(l10n.t("unavailable"))
+
+
+func receive_pose(key: String):
+	if not room or not room.player:
+		return
+	if key == "release" or (room.active and interactions and interactions.reachable(room.partner)):
+		room.emote(key, false)
+	elif key == "holdHands":
+		play.pose("release")
+
+
 func _badge_style() -> StyleBoxFlat:
 	var box := PawmateColors.surface(PawmateColors.INK, 9, 3)
 	box.content_margin_left = 5
@@ -897,6 +937,8 @@ func _open_modal_page(builder: Callable, kind: String, remember := true):
 
 ## Closes the current modal page or restores the previous modal page from the modal stack.
 func close_modal():
+	if modal_kind == "games":
+		play.leave()
 	if is_instance_valid(dialog):
 		close_dialog()
 	if not modal_stack.is_empty():
