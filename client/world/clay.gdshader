@@ -3,7 +3,9 @@
 shader_type spatial;
 render_mode diffuse_lambert_wrap, specular_disabled;
 
+uniform bool autumn = false;
 void vertex() {
+ if (autumn && COLOR.g > COLOR.r) COLOR.rgb=vec3(.84,.49,.105);
 	if (OUTPUT_IS_SRGB) {
 		COLOR.rgb = max(1.055 * pow(COLOR.rgb, vec3(1.0 / 2.4)) - 0.055, vec3(0.0));
 	}

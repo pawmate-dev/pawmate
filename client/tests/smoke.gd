@@ -27,10 +27,29 @@ func capture(name: String):
 ## or layout behavior when run via `tools/client test`.
 func check():
 	var app = preload("res://main.tscn").instantiate()
+	app.bundled_world = false
 	root.add_child(app)
+	assert(not app.room.player and not app.room.layout and app.room.mailbox)
+	app.login()
+	assert(app.modal_kind == "mailbox")
+	app.back()
+	app.bundled_world = true
 	app.apply_locale("zh")
 	assert(app.demo and app.state.data.is_empty())
 	var room = app.room
+	var Climate = preload("res://world/climate.gd")
+	var seen := {}
+	for month in [1, 6]:
+		for day in range(1, 29):
+			for hour in 24:
+				var forecast = Climate.predict(
+					{"year": 2026, "month": month, "day": day, "hour": hour}
+				)
+				assert(
+					forecast in (["snow", "clear"] if month == 1 else ["rain", "storm", "clear"])
+				)
+				seen[forecast] = true
+	assert(seen.size() == 4)
 	await check_daylight(room, app)
 	await capture("entry")
 	tap_at(room.camera.unproject_position(room.mailbox.global_position + Vector3.UP * .8))
@@ -503,7 +522,7 @@ func check_highlands(room):
 	for p in terrain.vertices:
 		if p.y > highest.y:
 			highest = p
-	assert(highest.y > 8 and not room.on_land(terrain.CENTER))
+	assert(highest.y > 95 and not room.on_land(terrain.CENTER) and room.on_land(terrain.ISLET))
 	var recovered: Vector3 = room.safe_point(Vector3(highest.x, 0, highest.z))
 	assert(absf(recovered.y - highest.y) < .15)
 	for i in 64:
@@ -519,7 +538,7 @@ func check_highlands(room):
 	room.adjust_camera()
 	await capture("map")
 	room.zoom = .32
-	room.focus = terrain.CENTER + Vector3(0, 3, -17)
+	room.focus = highest
 	room.adjust_camera()
 	await capture("ridge")
 	room.focus = original

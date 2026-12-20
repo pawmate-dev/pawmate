@@ -300,7 +300,7 @@ func room_tick():
 ## Commit locally first, including when the network is unavailable. The next
 ## room poll checks for intervening writes before attempting publication.
 func stage_plan(value: Dictionary, base: int):
-	data.plan = value.duplicate()
+	data.plan = Plan.Outdoor.migrate(value).duplicate()
 	data.pending_plan = true
 	data.revision = base
 	save()

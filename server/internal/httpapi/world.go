@@ -38,8 +38,11 @@ func loadKit(dir string, logger *slog.Logger) worldAsset {
 	index := map[string]string{}
 	parts := map[string][]byte{}
 	total := 0
-	for _, slot := range []string{"Inviter", "Invitee", "oak", "maple", "pine", "stone", "daisy", "marigold", "aster", "poppy", "pot", "sofa", "bed", "art", "table"} {
+	for _, slot := range []string{"bare", "world", "Inviter", "Invitee", "oak", "maple", "pine", "stone", "daisy", "marigold", "aster", "poppy", "pot", "sofa", "bed", "art", "table"} {
 		path := filepath.Join(dir, slot+".glb")
+		if slot == "world" {
+			path = filepath.Join(dir, "world.pwi")
+		}
 		info, err := os.Lstat(path)
 		if os.IsNotExist(err) {
 			continue
@@ -48,7 +51,19 @@ func loadKit(dir string, logger *slog.Logger) worldAsset {
 			logger.Error("invalid kit file")
 			return worldAsset{}
 		}
-		model := loadModel(path, logger)
+		var model worldAsset
+		if slot == "world" {
+			if info.Size() != 4+512*99*4 {
+				return worldAsset{}
+			}
+			raw, err := os.ReadFile(path)
+			if err != nil || len(raw) != 4+512*99*4 || string(raw[:4]) != "PWI1" {
+				return worldAsset{}
+			}
+			model = worldAsset{data: raw, digest: fmt.Sprintf("%x", sha256.Sum256(raw))}
+		} else {
+			model = loadModel(path, logger)
+		}
 		total += len(model.data)
 		if model.digest == "" || total > 32<<20 {
 			logger.Error("invalid or oversized model kit")

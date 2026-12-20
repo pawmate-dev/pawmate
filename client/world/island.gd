@@ -26,7 +26,7 @@ func scatter(id: String, at: Vector3, stretch := Vector3.ONE, turn := 0.0) -> bo
 
 
 ## One draw per mesh for each kind of tree, stone and flower.
-func batch(root: Node3D, node: Node3D, local: Transform3D, placements: Array):
+func batch(root: Node3D, node: Node3D, local: Transform3D, placements: Array, slot: String):
 	local = local * node.transform
 	if node is MeshInstance3D and node.mesh:
 		var group := MultiMeshInstance3D.new()
@@ -37,16 +37,20 @@ func batch(root: Node3D, node: Node3D, local: Transform3D, placements: Array):
 		for i in placements.size():
 			multi.set_instance_transform(i, placements[i] * local)
 		group.multimesh = multi
+		if slot in ["bare", "oak", "maple", "pine"]:
+			group.set_meta("foliage", slot)
+			if node.get_active_material(0) is ShaderMaterial:
+				group.material_override = node.get_active_material(0).duplicate()
 		root.add_child(group)
 	for child in node.get_children():
 		if child is Node3D:
-			batch(root, child, local, placements)
+			batch(root, child, local, placements, slot)
 
 
 ## Use one contour for water and sand. Keep the meadow stream stable
 ## when changing the resolution of the ocean.
 func shore(root: Node3D):
-	var terrain := preload("res://world/terrain.gd").new()
+	var terrain = templates.get_meta("terrain")
 	root.set_meta("terrain", terrain)
 	terrain.build(root)
 	beach(root, terrain.CENTER, terrain.coast)
@@ -116,9 +120,11 @@ func tree(root: Node3D, p: Vector3, i: int):
 	)
 	var id: String = ["maple", "pine", "oak", "oak"][i % 4]
 	Paint.block(root, p + Vector3.UP * .7, Vector3(.86, 1.5, .86))
+	if id != "pine":
+		scatter("bare", p, stretch, turn)
 	if scatter(id, p, stretch, turn):
 		return
-	var tint: Color = {"maple": Color("#ebbb58"), "pine": Color("#599486"), "oak": Color("#80a575")}[id]
+	var tint: Color = {"maple": Color("#91ae6c"), "pine": Color("#599486"), "oak": Color("#80a575")}[id]
 	var crown := Vector3(1.36, 1.87, 1.32) if id == "pine" else Vector3(1.65, 1.53, 1.54)
 	ink.oval(p + Vector3.UP * 1.14, Vector3(.38, 1.85, .36), WOOD)
 	ink.oval(p + Vector3.UP * h, crown * stretch, tint, 18)
@@ -163,7 +169,8 @@ func build(root: Node3D, pack: Node3D = null):
 			root.get_meta("terrain").reserve(body.position)
 	ink.bake(root)
 	for source in instances:
-		batch(root, source, Transform3D.IDENTITY, instances[source])
+		batch(root, source, Transform3D.IDENTITY, instances[source], source.name)
+	root.add_child(preload("res://world/climate.gd").new())
 
 
 ## Scatter small groves on the expanded meadow. Keep the home, high slopes
@@ -171,12 +178,12 @@ func build(root: Node3D, pack: Node3D = null):
 func woodland(root: Node3D, terrain):
 	rng.seed = 4845
 	var trees: Array[Vector3] = []
-	for i in 460:
-		var candidate := Vector3(rng.randf_range(-48, 48), 0, rng.randf_range(-79, 14))
+	for i in 2800:
+		var candidate := Vector3(rng.randf_range(-400, 400), 0, rng.randf_range(-760, 15))
 		if candidate.length() < 15:
 			continue
 		var p: Vector3 = terrain.ground(candidate)
-		if p.y > 3 or absf(candidate.x - p.x) + absf(candidate.z - p.z) > .05:
+		if p.y > 25 or absf(candidate.x - p.x) + absf(candidate.z - p.z) > .05:
 			continue
 		if i % 4 == 0:
 			for j in 4:

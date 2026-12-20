@@ -14,9 +14,6 @@ mkdir -p build
 render_clay() {
   local runner=(blender)
   if ! command -v blender >/dev/null; then
-    case "$target" in
-      test | integration) return ;;
-    esac
     runner=(nix run .#blender --)
   fi
   ALSOFT_DRIVERS=null "${runner[@]}" -b -noaudio -t 4 --factory-startup --python-exit-code 1 -P "$1"
@@ -79,6 +76,9 @@ SETTINGS
       trap 'rm -f client/debug_clay.paw' EXIT
     fi
     if [[ "$target" == android-release ]]; then
+      [[ ! -e client/debug_clay.paw ]] || {
+        echo "Refusing to bundle a debug world" >&2; exit 1
+      }
       mode=release
       : "${GODOT_ANDROID_KEYSTORE_RELEASE_PATH:?Provide release signing credentials}"
     fi

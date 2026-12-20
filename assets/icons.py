@@ -310,8 +310,8 @@ for key in [
 def portrait(name):
     obj = bpy.data.objects["Head"]
     obj.parent = None
-    obj.location = (0, 0, -0.16)
-    obj.scale = (1.93,) * 3
+    obj.location = (0, 0, -0.30)
+    obj.scale = (1.61,) * 3
     scene.render.filepath = str(out / (name + ".png"))
     bpy.ops.render.render(write_still=True)
     for item in list(scene.objects):

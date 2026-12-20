@@ -88,7 +88,14 @@ func _ready():
 ## (freeing the scene) if required nodes are missing.
 func install(scene: Node3D, role: String, snapshot: Dictionary) -> bool:
 	var replacement: Node3D
-	if scene.name == "PawmateKit" or scene.find_child("PawmateKit", true, false):
+	if scene.name == "PawmateKit":
+		if (
+			not scene.has_meta("terrain")
+			or not scene.has_node("Inviter")
+			or not scene.has_node("Invitee")
+		):
+			scene.free()
+			return false
 		replacement = scene
 		scene = FallbackHome.build(replacement)
 	var island: bool = scene.get_meta("island", false) == true
@@ -235,10 +242,6 @@ func safe_point(p: Vector3) -> Vector3:
 	var blocks := building.find_children("*", "CollisionShape3D", true, false)
 	if not overlaps_building(p, blocks):
 		return p
-	if p.z >= 13.4:
-		var deck := Vector3(0, 0, p.z)
-		if on_land(deck) and not overlaps_building(deck, blocks):
-			return deck
 	for ring in range(1, 49):
 		var radius := ring * .25
 		for i in 16:
@@ -333,7 +336,8 @@ func adjust_camera():
 	# on mobile. Fit the pitched ground and leave clearance for tree crowns.
 	var half_height := camera.size * .5 / get_viewport().get_visible_rect().size.aspect()
 	camera_distance = maxf(
-		extent + 10, half_height / tan(-camera.rotation.x) + 22 + absf(focus.y) * 2
+		extent + 10,
+		half_height / tan(-camera.rotation.x) + (185 if zoom < .25 else 22) + absf(focus.y) * 2
 	)
 	camera.near = 1.0
 	camera.far = camera_distance * 2
@@ -400,7 +404,7 @@ func drag(index: int, point: Vector2):
 		var pivot_center: Vector3 = (
 			player.position if editing else (Terrain.CENTER if terrain else center)
 		)
-		var reach := 58. if terrain and not editing else extent
+		var reach := 520. if terrain and not editing else extent
 		focus = pivot_center + (focus - pivot_center).limit_length(reach)
 		adjust_camera()
 	elif point.distance_to(anchor) > 10 or tap_id == -1:

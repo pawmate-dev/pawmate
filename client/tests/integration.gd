@@ -75,13 +75,9 @@ func check():
 	var malformed := cached.duplicate()
 	malformed.encode_u32(20 + malformed.decode_u32(12), 0)
 	assert(Assets.decode(malformed, API.digest(malformed)) == null)
-	var kit := Assets.decode(cached, API.digest(model))
-	kit.find_child("Foundation", true, false).name = "pot"
-	var marker := Node3D.new()
-	marker.name = "PawmateKit"
-	kit.add_child(marker)
-	assert(room.install(kit, "inviter", {}))
-	assert(room.building.find_child("pot", true, false) is MeshInstance3D)
+	var kit := Assets.bundled()
+	assert(kit and room.install(kit, "inviter", {}))
+	assert(room.building.find_child("pot", true, false))
 	alice.data.world = digest
 	bob.data.world = digest
 	alice.data.me = [3, 4]
@@ -96,7 +92,9 @@ func check():
 	await verify_realtime(alice, bob)
 	assert(alice.data.partner == [7.0, 5.0])
 	var edited := preload("res://world/plan.gd").initial()
-	edited.merge({"road1": "off", "fence3": "off", "dock": "2"})
+	edited.erase("0,3,f")
+	edited.erase("1,3,f")
+	edited.erase("0,10,f")
 	alice.stage_plan(edited, 0)
 	await alice.room_tick()
 	assert(alice.data.revision == 1)

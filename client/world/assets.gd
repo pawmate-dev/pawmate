@@ -79,6 +79,8 @@ static func apply_pigment(scene: Node3D):
 ## Bundled assets and self-hosted assets use the same bounded part vocabulary.
 ## Only the local build archive is opened as ZIP, never a server-provided ZIP.
 const PARTS = [
+	"bare",
+	"world",
 	"Inviter",
 	"Invitee",
 	"oak",
@@ -109,7 +111,9 @@ static func bundled() -> Node3D:
 	if not FileAccess.file_exists(path) or zip.open(path) != OK:
 		return null
 	var index := catalog(zip.read_file("manifest.json"))
-	var kit := assemble(index, func(id, _hash): return zip.read_file(id + ".glb"))
+	var kit := assemble(
+		index, func(id, _hash): return zip.read_file("world.pwi" if id == "world" else id + ".glb")
+	)
 	zip.close()
 	return kit
 
@@ -148,6 +152,18 @@ static func assemble(index: Dictionary, read: Callable) -> Node3D:
 		var bytes = read.call(id, index[id])
 		if bytes is PackedByteArray:
 			total += bytes.size()
+		if id == "world":
+			var terrain := preload("res://world/terrain.gd").new()
+			if (
+				not bytes is PackedByteArray
+				or total > 33554432
+				or API.digest(bytes) != index[id]
+				or not terrain.read(bytes)
+			):
+				kit.free()
+				return null
+			kit.set_meta("terrain", terrain)
+			continue
 		var part := (
 			decode(bytes, index[id]) if bytes is PackedByteArray and total <= 33554432 else null
 		)
