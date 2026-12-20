@@ -11,7 +11,8 @@ default:
 
 # Start the local Go server on :8080 with the development database.
 server:
-    cd server && exec go run ./cmd/pawmate-server
+    if [[ -z "${PAWMATE_WORLD:-}" && ! -f build/clay/world.pwi ]]; then tools/client assets; fi
+    export PAWMATE_WORLD="${PAWMATE_WORLD:-$PWD/build/clay}" && cd server && exec go run ./cmd/pawmate-server
 
 # Generate the default Blender house, then launch the Godot client.
 run:

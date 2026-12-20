@@ -3,8 +3,7 @@
 extends RefCounted
 
 const Outdoor = preload("res://world/outdoor.gd")
-const BUILD_RADIUS := 5.0
-const STARTER_PLOT := Rect2i(-3, -3, 6, 6)
+const BUILD_RADIUS := 12.0
 const ITEMS = ["sofa", "bed", "table", "pot"]
 const EDGES = ["wall", "door", "window", "art", "back"]
 const TOOLS = ["floor", "wall", "door", "window", "sofa", "bed", "table", "pot", "art", "erase"]
@@ -36,8 +35,6 @@ static func target_key(target: Vector3i) -> String:
 static func restriction(target: Vector3i, origin: Vector3) -> String:
 	var cell := Vector2i(target.x, target.z)
 	var side := Vector2i(int(target.y == 1), int(target.y == 2))
-	if not STARTER_PLOT.has_point(cell) and not STARTER_PLOT.has_point(cell - side):
-		return "outsidePlot"
 	var snapped := Vector2(cell * 2 + Vector2i.ONE - side)
 	return "buildCloser" if snapped.distance_to(Vector2(origin.x, origin.z)) > BUILD_RADIUS else ""
 
@@ -48,7 +45,7 @@ static func key(x: int, z: int, side := "f") -> String:
 
 ## Starting footprint and openings for an unedited couple.
 static func initial() -> Dictionary:
-	var plan := {}
+	var plan := Outdoor.migrate({})
 	for x in range(-2, 2):
 		for z in range(-2, 2):
 			plan[key(x, z)] = "floor"
@@ -70,14 +67,14 @@ static func initial() -> Dictionary:
 ## Check both network and local plans before constructing geometry. Wall
 ## decorations face an occupied floor cell and never float after demolition.
 static func valid(plan: Dictionary) -> bool:
-	if plan.size() > 132:
+	if plan.size() > 1025:
 		return false
 	var floors := 0
 	var indoor := 0
 	for id in plan:
 		if not id is String or not plan[id] is String:
 			return false
-		if Outdoor.valid(id, plan[id]):
+		if id == "grid" and plan[id] == "2":
 			continue
 		indoor += 1
 		var parts: PackedStringArray = id.split(",")
@@ -87,17 +84,15 @@ static func valid(plan: Dictionary) -> bool:
 		var z := int(parts[1])
 		var side := parts[2]
 		var kind: String = plan[id]
-		if id != key(x, z, side) or x < -3 or x > 3 or z < -3 or z > 3:
+		if id != key(x, z, side) or absi(x) > 511 or absi(z) > 511:
 			return false
 		if side == "f":
+			if kind in Outdoor.TOOLS:
+				continue
 			floors += 1
 			if (
-				x == 3
-				or z == 3
-				or (
-					kind != "floor"
-					and (kind.left(-1) not in ITEMS or kind.right(1) not in ["0", "1", "2", "3"])
-				)
+				kind != "floor"
+				and (kind.left(-1) not in ITEMS or kind.right(1) not in ["0", "1", "2", "3"])
 			):
 				return false
 		else:
@@ -105,16 +100,24 @@ static func valid(plan: Dictionary) -> bool:
 				return false
 			var front := key(x, z)
 			var back := key(x - int(side == "v"), z - int(side == "h"))
-			if not plan.has(front) and not plan.has(back):
-				return false
-			if (kind == "art" and not plan.has(front)) or (kind == "back" and not plan.has(back)):
+			if not indoor_cell(plan, front) and not indoor_cell(plan, back):
 				return false
 			if (
-				kind == "door"
-				and (plan.get(front, "floor") != "floor" or plan.get(back, "floor") != "floor")
+				(kind == "art" and not indoor_cell(plan, front))
+				or (kind == "back" and not indoor_cell(plan, back))
 			):
 				return false
-	return floors > 0 and indoor <= 120
+			if kind == "door" and (blocked(plan, front) or blocked(plan, back)):
+				return false
+	return floors > 0 and indoor <= 1024
+
+
+static func indoor_cell(plan: Dictionary, id: String) -> bool:
+	return plan.has(id) and plan[id] not in Outdoor.TOOLS
+
+
+static func blocked(plan: Dictionary, id: String) -> bool:
+	return plan.get(id, "floor") not in ["floor", "road", "dock"]
 
 
 ## Select the closest wall edge, using the tapped side for picture orientation.
@@ -130,7 +133,7 @@ static func edit(
 				next[id] = "wall"
 			else:
 				next.erase(id)
-		elif plan.get(id, "floor") == "floor":
+		elif plan.get(id, "floor") == "floor" or plan.get(id) in Outdoor.TOOLS:
 			next.erase(id)
 		else:
 			next[id] = "floor"
@@ -145,8 +148,10 @@ static func edit(
 			)
 		elif plan.get(id) not in ["art", "back"]:
 			next[id] = tool
-	elif tool == "floor" and not plan.has(id):
-		next[id] = "floor"
+	elif (tool == "floor" or tool in ["road", "dock"]) and not plan.has(id):
+		next[id] = tool
+	elif tool == "fence" and not plan.has(id):
+		next[id] = "fence" + str(turn % 2)
 	elif tool in ITEMS and plan.get(id) == "floor":
 		next[id] = tool + str(turn % 4)
 	return next if valid(next) else plan

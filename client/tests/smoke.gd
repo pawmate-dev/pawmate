@@ -5,6 +5,7 @@
 # interaction menu. In graphical mode it also saves reference screenshots
 # to /tmp (never into the repository).
 extends SceneTree
+const Play = preload("res://core/play.gd")
 
 
 ## Deferred entry point so SceneTree is ready before nodes are added.
@@ -26,11 +27,31 @@ func capture(name: String):
 ## Assertion-driven flow test. Fails fast on broken input, persistence
 ## or layout behavior when run via `tools/client test`.
 func check():
+	verify_puzzles()
 	var app = preload("res://main.tscn").instantiate()
+	app.bundled_world = false
 	root.add_child(app)
+	assert(not app.room.player and not app.room.layout and app.room.mailbox)
+	app.login()
+	assert(app.modal_kind == "mailbox")
+	app.back()
+	app.bundled_world = true
 	app.apply_locale("zh")
 	assert(app.demo and app.state.data.is_empty())
 	var room = app.room
+	var Climate = preload("res://world/climate.gd")
+	var seen := {}
+	for month in [1, 6]:
+		for day in range(1, 29):
+			for hour in 24:
+				var forecast = Climate.predict(
+					{"year": 2026, "month": month, "day": day, "hour": hour}
+				)
+				assert(
+					forecast in (["snow", "clear"] if month == 1 else ["rain", "storm", "clear"])
+				)
+				seen[forecast] = true
+	assert(seen.size() == 4)
 	await check_daylight(room, app)
 	await capture("entry")
 	tap_at(room.camera.unproject_position(room.mailbox.global_position + Vector3.UP * .8))
@@ -74,13 +95,30 @@ func check():
 	assert(app.interactions.global_basis.is_equal_approx(room.camera.global_basis))
 	var choice: Button = app.interactions.choices.get_child(0)
 	click_button(choice)
-	assert(not is_instance_valid(app.modal) and app.toast_label.text == app.l10n.t("actionPending"))
+	assert(app.modal_kind == "games")
+	var games = app.modal_card.get_child(0)
+	games.select_game("pipes")
+	app.play.start("pipes", "solo")
+	assert(games.cells.size() == 25)
+	await capture("puzzle")
+	games.menu()
+	games.calendar()
+	await capture("calendar")
+	app.back()
 	app.toast_panel.hide()
+	for action in ["kiss", "hug", "holdHands"]:
+		app.interact(action)
+		assert(room.gesture == action)
+		room._physics_process(.1)
+		assert(room.local_pose.model.transform.is_finite())
+	app.interact("holdHands")
+	assert(room.gesture == "")
 	room.player.position = Vector3(0, 0, -12)
 	app.interactions.activate(room.partner)
 	assert(not app.interactions.choices.visible)
 	app.builder_panel.open()
-	assert(not room.editing)
+	assert(room.editing)
+	app.builder_panel.finish(false)
 	app.toast_panel.hide()
 	room.player.position = Vector3(.55, 0, 2.85)
 	room.partner.position = Vector3(1.7, 0, 2.85)
@@ -113,14 +151,14 @@ func check():
 	# adjacent missing tile. Undo must return to the original roof extent.
 	var width: float = room.roof.get_aabb().size.x
 	app.builder_panel.choose("floor")
-	app.builder_panel.place(Vector3(-5, 0, -5))
+	app.builder_panel.place(Vector3(-15, 0, -5))
 	assert(
 		(
 			app.builder_panel.history.is_empty()
 			and app.builder_panel.hint.text == app.l10n.t("buildCloser")
 		)
 	)
-	app.builder_panel.place(Vector3(7, 0, 3))
+	app.builder_panel.place(Vector3(-1, 0, 7))
 	assert(app.builder_panel.hint.text == app.l10n.t("outsidePlot"))
 	app.builder_panel.place(Vector3(5, 0, 3))
 	assert(room.roof.get_aabb().size.x > width and not room.roof.visible)
@@ -353,12 +391,12 @@ func click_button(button: Button):
 ## Repeated clamping at a float32 boundary used to teleport to the beach.
 func check_dock(room):
 	for side in [-1, 1]:
-		var foot := Vector3(0, 0, 16)
+		var foot := Vector3(1, 0, 16)
 		for i in 120:
 			var next: Vector3 = room.constrain_walk(foot + Vector3(side * .05, 0, .03))
 			assert(next.distance_to(foot) < .061 and room.on_land(next))
 			foot = next
-		assert(foot.z > 18.5 and foot.x * side > .9)
+		assert(foot.z > 18.5 and (foot.x - 1) * side > .9)
 		assert(room.constrain_walk(foot - Vector3.BACK * .05).z < foot.z)
 
 
@@ -411,25 +449,25 @@ func check_outdoor(app):
 	assert(room.editing and panel.tool == "road")
 	panel.choose("erase")
 	panel.place(road)
-	assert(room.plan.road1 == "off")
+	assert(not room.plan.has("0,3,f"))
 	var rail := Vector3(2.9, 0, 6.8)
 	panel.place(rail)
-	assert(room.plan.fence3 == "off")
+	assert(not room.plan.has("1,3,f"))
 	panel.choose("road")
 	panel.place(road)
-	assert(not room.plan.has("road1"))
+	assert(room.plan["0,3,f"] == "road")
 	panel.choose("fence")
 	panel.place(rail)
 	assert(room.plan == initial)
 	panel.undo()
-	assert(room.plan.fence3 == "off")
+	assert(not room.plan.has("1,3,f"))
 	await capture("yard")
 	panel.finish(false)
 	assert(room.plan == initial)
-	room.player.position = Vector3(.85, 0, 18)
-	room.partner.position = Vector3(-.85, 0, 18)
+	room.player.position = Vector3(1.85, 0, 21)
+	room.partner.position = Vector3(.15, 0, 21)
 	room.partner_target = room.partner.position
-	panel.open()
+	panel.open("dock")
 	assert(room.editing and panel.tool == "dock")
 	await capture("dock")
 	panel.choose("erase")
@@ -437,17 +475,17 @@ func check_outdoor(app):
 	assert(panel.history.is_empty() and panel.hint.text == app.l10n.t("buildCloser"))
 	panel.place(Vector3(0, 0, 15.4))
 	assert(panel.history.is_empty())
-	panel.place(Vector3(0, 0, 18))
-	assert(room.plan.dock == "3")
+	panel.place(Vector3(1, 0, 21))
+	assert(not room.plan.has("0,10,f"))
 	var shortened: Dictionary = room.plan
 	panel.choose("dock")
-	panel.place(Vector3(0, 0, 18))
+	panel.place(Vector3(1, 0, 21))
 	assert(room.plan == initial)
 	panel.finish(true)
 	room.rebuild(shortened)
 	room.relocate()
 	for foot in [room.player.position, room.partner.position, room.partner_target]:
-		assert(room.on_land(foot) and foot.z > 17 and foot.z < 17.6)
+		assert(room.on_land(foot) and foot.z >= 19 and foot.z <= 20)
 	room.rebuild(initial)
 	room.player.position = origin
 	room.partner.position = partner
@@ -481,7 +519,7 @@ func check_tide(room):
 	assert(high - low > .46 and high < -.22)
 	var previous: Vector3 = room.focus
 	var zoom: float = room.zoom
-	room.focus = Vector3(0, 0, 16)
+	room.focus = Vector3(1, 0, 16)
 	room.zoom = 1.38
 	sea.position.y = low
 	room.adjust_camera()
@@ -502,7 +540,7 @@ func check_highlands(room):
 	for p in terrain.vertices:
 		if p.y > highest.y:
 			highest = p
-	assert(highest.y > 8 and not room.on_land(terrain.CENTER))
+	assert(highest.y > 95 and not room.on_land(terrain.CENTER) and room.on_land(terrain.ISLET))
 	var recovered: Vector3 = room.safe_point(Vector3(highest.x, 0, highest.z))
 	assert(absf(recovered.y - highest.y) < .15)
 	for i in 64:
@@ -518,7 +556,7 @@ func check_highlands(room):
 	room.adjust_camera()
 	await capture("map")
 	room.zoom = .32
-	room.focus = terrain.CENTER + Vector3(0, 3, -17)
+	room.focus = highest
 	room.adjust_camera()
 	await capture("ridge")
 	room.focus = original
@@ -612,3 +650,31 @@ func check_partner_motion(room):
 	room.partner_filtered = original
 	room.partner_target = original
 	room.partner.rotation.y = facing
+
+
+## Replay generated solutions through public moves, including both endpoints.
+func verify_puzzles():
+	for key in Play.GAMES:
+		var plugin = Play.GAMES[key]
+		for number in range(1, 101):
+			var puzzle = plugin.new(number)
+			assert(not puzzle.solved() and puzzle.solution == plugin.new(number).solution)
+			match key:
+				"kings":
+					for y in puzzle.N:
+						var i: int = puzzle.solution[y] + y * puzzle.N
+						puzzle.play(i, i)
+				"pipes":
+					for i in puzzle.COUNT:
+						for n in 4:
+							if puzzle.values[i] != puzzle.solution[i]:
+								puzzle.play(i, i)
+				"atoms":
+					for i in puzzle.COUNT:
+						for d in [1, 2]:
+							if puzzle.solution[i] & (1 << d):
+								puzzle.play(i, puzzle.neighbor(i, d))
+				"shikaku":
+					for pair in puzzle.solution:
+						puzzle.play(pair[0], pair[1])
+			assert(puzzle.solved())

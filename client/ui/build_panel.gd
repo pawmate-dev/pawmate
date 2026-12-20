@@ -16,13 +16,19 @@ var revision: int
 var tool := "floor"
 var turn := 0
 var hint := Label.new()
-var tools := GridContainer.new()
+const GROUPS = {
+	"land": ["floor", "road", "fence", "dock", "erase"],
+	"house": ["wall", "door", "window", "art", "erase"],
+	"decor": ["sofa", "bed", "pot", "table", "erase"]
+}
+var tools := HBoxContainer.new()
+var items := VBoxContainer.new()
 var actions := HBoxContainer.new()
 var buttons := {}
 var conflict := VBoxContainer.new()
 
 
-## Only the bottom paper card intercepts touch events.
+## Let touches outside the two rails and bottom actions reach the world.
 func mount(world, overlay: Control, strings: AppLocalizations, state, preview: bool):
 	room = world
 	hud = overlay
@@ -32,7 +38,24 @@ func mount(world, overlay: Control, strings: AppLocalizations, state, preview: b
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	alignment = BoxContainer.ALIGNMENT_END
-	var card := ClayCard.new(PawmateColors.CARD, 12)
+	add_child(tools)
+	tools.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tools.size_flags_horizontal = Control.SIZE_SHRINK_END
+	var categories := VBoxContainer.new()
+	for box in [items, categories]:
+		var rail := ScrollContainer.new()
+		rail.custom_minimum_size.x = 64
+		rail.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		rail.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+		rail.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		rail.custom_minimum_size.y = minf(284, get_viewport_rect().size.y * .46)
+		tools.add_child(rail)
+		rail.add_child(box)
+		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ClayScaffold.allow_scroll(box, rail)
+	for group in GROUPS:
+		categories.add_child(button(group, category.bind(group)))
+	var card := ClayCard.new(PawmateColors.CARD, 8)
 	add_child(card)
 	var column := VBoxContainer.new()
 	card.add_child(column)
@@ -41,12 +64,8 @@ func mount(world, overlay: Control, strings: AppLocalizations, state, preview: b
 	hint.add_theme_font_size_override("font_size", 14)
 	hint.add_theme_color_override("font_color", PawmateColors.INK)
 	column.add_child(hint)
-	column.add_child(tools)
-	tools.columns = 5
-	for id in Plan.TOOLS + Outdoor.TOOLS:
-		buttons[id] = button(id, choose.bind(id))
-		tools.add_child(buttons[id])
 	column.add_child(actions)
+	actions.alignment = BoxContainer.ALIGNMENT_CENTER
 	for pair in [
 		["cancel", finish.bind(false)],
 		["undo", undo],
@@ -63,24 +82,40 @@ func mount(world, overlay: Control, strings: AppLocalizations, state, preview: b
 
 func button(id: String, action: Callable) -> Button:
 	var label := locale.t("build_" + id)
-	var result := ClayButton.new(label, action, false)
-	result.tooltip_text = label
+	if id in ["local", "remote"]:
+		return ClayButton.new(label, action, false)
+	var result := ClayIconButton.new(
+		label, ClayIcon.new("close" if id == "cancel" else id, true, 40), action
+	)
+	result.custom_minimum_size = Vector2(52, 52)
+	result.flat = false
+	for style in ["normal", "hover", "pressed", "disabled"]:
+		result.add_theme_stylebox_override(
+			style,
+			PawmateColors.surface(
+				PawmateColors.MINT if style == "disabled" else PawmateColors.PAPER,
+				20,
+				1 if style == "pressed" else 3
+			)
+		)
 	return result
+
+
+## Replace only the secondary rail and keep its scroll gesture independent.
+func category(group: String, selected := ""):
+	for child in items.get_children():
+		items.remove_child(child)
+		child.queue_free()
+	buttons.clear()
+	for id in GROUPS[group]:
+		buttons[id] = button(id, choose.bind(id))
+		items.add_child(buttons[id])
+	items.get_parent().scroll_vertical = 0
+	choose(selected if selected else GROUPS[group][0])
 
 
 ## Take an immutable snapshot before entering the top-down workspace.
 func open(initial_tool := "floor"):
-	var feet := Vector2(room.player.position.x, room.player.position.z)
-	var plot := Rect2(Plan.STARTER_PLOT)
-	var nearby := feet.distance_to(feet.clamp(plot.position * 2, plot.end * 2)) <= Plan.BUILD_RADIUS
-	for slot in Outdoor.slots():
-		if feet.distance_to(slot[2]) <= Plan.BUILD_RADIUS:
-			if not nearby and initial_tool == "floor":
-				initial_tool = slot[0]
-			nearby = true
-	if not nearby:
-		notice.emit("buildCloser")
-		return
 	hud.hide()
 	show()
 	var pending: bool = not demo and session.data.has("conflict")
@@ -91,7 +126,10 @@ func open(initial_tool := "floor"):
 	revision = int(session.data.get("revision", 0))
 	history.clear()
 	room.edit_mode(true, original)
-	choose(initial_tool)
+	for group in GROUPS:
+		if initial_tool in GROUPS[group]:
+			category(group, initial_tool)
+			break
 	if pending:
 		hint.text = locale.t("build_conflict")
 
@@ -106,7 +144,6 @@ func choose(id: String):
 	tool = id
 	for name_id in buttons:
 		buttons[name_id].disabled = name_id == id
-		buttons[name_id].set_label(("✓ " if name_id == id else "") + locale.t("build_" + name_id))
 	hint.text = (
 		locale.t("build_" + tool)
 		+ " · "
@@ -118,9 +155,9 @@ func choose(id: String):
 			)
 		)
 	)
-	if tool in Outdoor.TOOLS:
+	if tool in ["dock", "road", "fence"]:
 		hint.text = locale.t("build_dockHint" if tool == "dock" else "build_outdoorHint")
-	if tool in Plan.ITEMS:
+	if tool in Plan.ITEMS or tool == "fence":
 		hint.text += " %d°" % (turn * 90)
 	hint.text += "\n" + locale.t("buildRadius")
 
@@ -129,12 +166,12 @@ func choose(id: String):
 ## the next placement. Rotation never expands an item beyond its cell.
 func rotate_item():
 	turn = (turn + 1) % 4
-	if tool in Plan.ITEMS and history.size():
+	if (tool in Plan.ITEMS or tool == "fence") and history.size():
 		var next: Dictionary = room.plan.duplicate()
 		for id in next:
 			if next[id] != history.back().get(id) and next[id].left(-1) == tool:
 				history.append(room.plan)
-				next[id] = tool + str(turn)
+				next[id] = tool + str(turn % 2 if tool == "fence" else turn)
 				room.rebuild(next)
 				break
 	choose(tool)
@@ -144,37 +181,24 @@ func rotate_item():
 func place(point: Vector3):
 	if conflict.visible:
 		return
-	var next: Dictionary
-	var slot := Outdoor.pick(point, tool)
-	# Indoor floors own overlapping taps. An outdoor tool can still
-	# restore the original trail after the floor has been removed.
-	var floor_id := Plan.key(floori(point.x / 2), floori(point.z / 2))
-	if tool == "erase" and not slot.is_empty() and not Outdoor.present(room.plan, slot):
-		slot = []
+	var target := Plan.selection(room.plan, point, tool)
+	var reason := Plan.restriction(target, room.player.position)
+	if reason:
+		hint.text = locale.t(reason)
+		return
+	var cell := Vector2i(target.x, target.z)
+	var side := Vector2i(int(target.y == 1), int(target.y == 2))
 	if (
-		tool == "erase"
-		and (room.plan.has(floor_id) or Plan.selection(room.plan, point, tool).y != 0)
+		tool != "erase"
+		and not room.terrain.open(cell, tool == "dock")
+		and not (target.y and room.terrain.open(cell - side))
 	):
-		slot = []
-	if not slot.is_empty():
-		var feet := Vector2(room.player.position.x, room.player.position.z)
-		if feet.distance_to(slot[2]) > Plan.BUILD_RADIUS:
-			hint.text = locale.t("buildCloser")
-			return
-		next = Outdoor.edit(room.plan, slot, tool == "erase")
-		if next == room.plan:
-			hint.text = locale.t("build_dockHint" if slot[0] == "dock" else "build_outdoorHint")
-			return
-	elif tool in Outdoor.TOOLS:
 		hint.text = locale.t("outsidePlot")
 		return
-	else:
-		var target := Plan.selection(room.plan, point, tool)
-		var reason := Plan.restriction(target, room.player.position)
-		if not reason.is_empty():
-			hint.text = locale.t(reason)
-			return
-		next = Plan.edit(room.plan, target, point, tool, turn)
+	var next := Plan.edit(room.plan, target, point, tool, turn)
+	if not Outdoor.connected(next, room.terrain):
+		hint.text = locale.t("build_dockHint")
+		return
 	if next == room.plan:
 		hint.text = locale.t("build_invalid")
 		return

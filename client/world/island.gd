@@ -26,7 +26,7 @@ func scatter(id: String, at: Vector3, stretch := Vector3.ONE, turn := 0.0) -> bo
 
 
 ## One draw per mesh for each kind of tree, stone and flower.
-func batch(root: Node3D, node: Node3D, local: Transform3D, placements: Array):
+func batch(root: Node3D, node: Node3D, local: Transform3D, placements: Array, slot: String):
 	local = local * node.transform
 	if node is MeshInstance3D and node.mesh:
 		var group := MultiMeshInstance3D.new()
@@ -37,16 +37,22 @@ func batch(root: Node3D, node: Node3D, local: Transform3D, placements: Array):
 		for i in placements.size():
 			multi.set_instance_transform(i, placements[i] * local)
 		group.multimesh = multi
+		if slot in ["marigold", "daisy", "poppy", "aster"]:
+			group.set_meta("summer", true)
+		if slot in ["bare", "oak", "maple", "pine"]:
+			group.set_meta("foliage", slot)
+			if node.get_active_material(0) is ShaderMaterial:
+				group.material_override = node.get_active_material(0).duplicate()
 		root.add_child(group)
 	for child in node.get_children():
 		if child is Node3D:
-			batch(root, child, local, placements)
+			batch(root, child, local, placements, slot)
 
 
 ## Use one contour for water and sand. Keep the meadow stream stable
 ## when changing the resolution of the ocean.
 func shore(root: Node3D):
-	var terrain := preload("res://world/terrain.gd").new()
+	var terrain = templates.get_meta("terrain")
 	root.set_meta("terrain", terrain)
 	terrain.build(root)
 	beach(root, terrain.CENTER, terrain.coast)
@@ -78,22 +84,6 @@ func beach(root: Node3D, center: Vector3, radii: PackedFloat32Array, lake := fal
 				else:
 					ink.quad(previous[i - 1], ring[i - 1], ring[i], previous[i], color)
 		previous = ring
-
-
-## Meandering dirt trail joins the initial front doorway to the landing.
-func path() -> Array:
-	var trail := [[], [], [], [], []]
-	var left := Vector3(-.9, -.055, 3.9)
-	var right := Vector3(1, -.055, 3.9)
-	for i in 41:
-		var z := 4 + i * .25
-		var mid := Vector3(cos(i * .091) * .55 + .45, -.055, z)
-		var l := mid - Vector3.RIGHT * rng.randf_range(.95, 1.18)
-		var r := mid + Vector3.RIGHT * rng.randf_range(.95, 1.18)
-		trail[maxi(0, ceili(i / 8.) - 1)].append([left, right, r, l])
-		left = l
-		right = r
-	return trail
 
 
 ## Tilt petals toward the initial camera so flowers read against grass.
@@ -132,9 +122,11 @@ func tree(root: Node3D, p: Vector3, i: int):
 	)
 	var id: String = ["maple", "pine", "oak", "oak"][i % 4]
 	Paint.block(root, p + Vector3.UP * .7, Vector3(.86, 1.5, .86))
+	if id != "pine":
+		scatter("bare", p, stretch, turn)
 	if scatter(id, p, stretch, turn):
 		return
-	var tint: Color = {"maple": Color("#ebbb58"), "pine": Color("#599486"), "oak": Color("#80a575")}[id]
+	var tint: Color = {"maple": Color("#91ae6c"), "pine": Color("#599486"), "oak": Color("#80a575")}[id]
 	var crown := Vector3(1.36, 1.87, 1.32) if id == "pine" else Vector3(1.65, 1.53, 1.54)
 	ink.oval(p + Vector3.UP * 1.14, Vector3(.38, 1.85, .36), WOOD)
 	ink.oval(p + Vector3.UP * h, crown * stretch, tint, 18)
@@ -145,17 +137,19 @@ func build(root: Node3D, pack: Node3D = null):
 	templates = pack
 	rng.seed = 2318
 	shore(root)
-	root.set_meta("trail", path())
+	for i in 82:
+		rng.randf()
 	for i in 16:
 		var a := i * TAU / 16
 		var p := Vector3(cos(a), 0, sin(a)) * rng.randf_range(10.5, 12.9)
 		if i != 4:
 			tree(root, p, i)
+	var tufts := Paint.new()
 	for i in 260:
 		var p := Vector3.RIGHT.rotated(Vector3.UP, rng.randf() * TAU) * rng.randf_range(6.3, 13.6)
 		if (absf(p.x) < 6.3 and absf(p.z) < 6.3) or (p.z > 0 and absf(p.x) < 2):
 			continue
-		ink.oval(p - Vector3.UP * .08, Vector3(.23, .021, .15), Color("#92ac62"), 5)
+		tufts.oval(p - Vector3.UP * .08, Vector3(.23, .021, .15), Color("#92ac62"), 5)
 		if i % 6 == 0:
 			for j in 4:
 				flower(
@@ -172,10 +166,15 @@ func build(root: Node3D, pack: Node3D = null):
 				Vector3(side * (2.64 + .44 * i), 0, 7.22 + .13 * sin(i)),
 				[Color.WHITE, Color("#f58348"), Color("#ffd457")][i % 3]
 			)
+	tufts.bake(root).set_meta("summer", true)
 	woodland(root, root.get_meta("terrain"))
+	for body in root.get_children():
+		if body is StaticBody3D:
+			root.get_meta("terrain").reserve(body.position)
 	ink.bake(root)
 	for source in instances:
-		batch(root, source, Transform3D.IDENTITY, instances[source])
+		batch(root, source, Transform3D.IDENTITY, instances[source], source.name)
+	root.add_child(preload("res://world/climate.gd").new())
 
 
 ## Scatter small groves on the expanded meadow. Keep the home, high slopes
@@ -183,12 +182,12 @@ func build(root: Node3D, pack: Node3D = null):
 func woodland(root: Node3D, terrain):
 	rng.seed = 4845
 	var trees: Array[Vector3] = []
-	for i in 460:
-		var candidate := Vector3(rng.randf_range(-48, 48), 0, rng.randf_range(-79, 14))
+	for i in 2800:
+		var candidate := Vector3(rng.randf_range(-400, 400), 0, rng.randf_range(-760, 15))
 		if candidate.length() < 15:
 			continue
 		var p: Vector3 = terrain.ground(candidate)
-		if p.y > 3 or absf(candidate.x - p.x) + absf(candidate.z - p.z) > .05:
+		if p.y > 25 or absf(candidate.x - p.x) + absf(candidate.z - p.z) > .05:
 			continue
 		if i % 4 == 0:
 			for j in 4:

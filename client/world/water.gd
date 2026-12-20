@@ -37,7 +37,7 @@ func build(center: Vector3, radii: PackedFloat32Array, lake := false):
 	for row in strips + 1:
 		for i in count:
 			var direction := Vector3(cos(TAU * i / count), 0, sin(TAU * i / count))
-			var distance := row * .4 + maxf(0, row - 36) * maxf(0, row - 36) * .65
+			var distance := row * .4 + maxf(0, row - 36) * maxf(0, row - 36) * 6.5
 			if lake:
 				distance = radii[i] * row / strips
 			var bed := -.08 - distance * .38

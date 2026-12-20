@@ -65,3 +65,30 @@ func step(distance: float, delta: float):
 		pair[0].basis = Basis(Vector3.UP if id == "Head" else Vector3.RIGHT, angles[id]) * pair[1]
 	model.position = rest.origin + Vector3.UP * .047 * absf(swing)
 	model.basis = Basis(Vector3.BACK, .038 * swing) * rest.basis
+
+
+## Move artwork toward the shared midpoint without teleporting colliders or
+## publishing an artificial position. Step restores every rest basis first.
+func pose(
+	body: CharacterBody3D, other: CharacterBody3D, action: String, leader: bool, weight: float
+):
+	var hand := action == "holdHands"
+	var offset := body.to_local(other.global_position)
+	var direction := atan2(offset.x, offset.z)
+	if not hand:
+		var separation := .74 if action == "hug" else .87
+		model.position += offset.normalized() * (offset.length() - separation) * .5 * weight
+		model.rotation.y = lerp_angle(model.rotation.y, direction, weight)
+		if joints.has("Head"):
+			var head: Node3D = joints.Head[0]
+			head.rotate_z((.35 if action == "hug" else .15) * weight)
+			head.rotate_x(-.12 * weight)
+	for side in [-1, 1]:
+		var id := "ArmL" if side < 0 else "ArmR"
+		if not joints.has(id) or (hand and leader != (side == 1)):
+			continue
+		var arm: Node3D = joints[id][0]
+		var bend := Basis(Vector3.BACK, side * (.65 if hand else .22))
+		if not hand:
+			bend = Basis(Vector3.RIGHT, -1.65 if action == "hug" else -.58) * bend
+		arm.basis = arm.basis.slerp(bend * joints[id][1], weight)

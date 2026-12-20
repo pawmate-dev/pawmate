@@ -90,6 +90,11 @@ func (readRecord) TableName() string { return "chat_reads" }
 func migrateSchema(db *gorm.DB) error {
 	return db.Transaction(func(tx *gorm.DB) error {
 		for _, schema := range []string{
+			`CREATE TABLE IF NOT EXISTS play_rounds (
+				cursor INTEGER PRIMARY KEY AUTOINCREMENT, pair_id TEXT NOT NULL, role TEXT NOT NULL,
+				nonce TEXT NOT NULL, day TEXT NOT NULL, game TEXT NOT NULL, mode TEXT NOT NULL,
+				outcome TEXT NOT NULL, millis INTEGER NOT NULL, UNIQUE(pair_id,role,nonce))`,
+			`CREATE INDEX IF NOT EXISTS play_cursor ON play_rounds(pair_id,cursor)`,
 			`CREATE TABLE IF NOT EXISTS home_plans (pair_id TEXT PRIMARY KEY, revision INTEGER NOT NULL, cells TEXT NOT NULL)`,
 			`CREATE TABLE IF NOT EXISTS member_profiles (
 				role TEXT PRIMARY KEY CHECK(role IN ('inviter','invitee')),

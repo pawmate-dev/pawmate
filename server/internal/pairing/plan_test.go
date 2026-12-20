@@ -7,7 +7,7 @@ import (
 
 func TestPlanValidation(t *testing.T) {
 	for _, cells := range []map[string]string{
-		{}, {"3,0,f": "floor"}, {"-0,0,f": "bed0"}, {"0,0,f": "pot4"},
+		{}, {"512,0,f": "floor"}, {"-0,0,f": "bed0"}, {"0,0,f": "pot4"},
 		{"0,0,f": "floor", "2,1,h": "door"},
 		{"0,0,f": "bed0", "0,0,h": "door"},
 		{"0,0,f": "floor", "0,0,v": "back"},
@@ -53,7 +53,7 @@ func TestPlanRevisionAndRestart(t *testing.T) {
 }
 
 func TestOutdoorSections(t *testing.T) {
-	p := Plan{Cells: map[string]string{"0,0,f": "floor", "fence5": "off", "road4": "off", "dock": "2"}}
+	p := Plan{Cells: map[string]string{"0,0,f": "floor", "grid": "2", "-7,3,f": "fence1", "0,6,f": "road", "0,9,f": "dock"}}
 	if !p.Valid() {
 		t.Fatal("valid outdoor plan rejected")
 	}

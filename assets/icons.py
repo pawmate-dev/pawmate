@@ -106,6 +106,28 @@ for key in [
     "send",
     "game",
     "mail",
+    "land",
+    "house",
+    "decor",
+    "floor",
+    "wall",
+    "door",
+    "window",
+    "sofa",
+    "bed",
+    "table",
+    "pot",
+    "art",
+    "erase",
+    "road",
+    "dock",
+    "fence",
+    "undo",
+    "turn",
+    "kiss",
+    "hug",
+    "holdHands",
+    "together",
 ]:
     model = clay.Clay()
     f = model.form
@@ -131,6 +153,100 @@ for key in [
         f((-0.16, 0.04, 0.17), (0.465, 0.73, 0.073), milk, 0.32, n=32)
         bar((0.32, -0.39), (0.98, -0.39), 0.117, mint, 0.36)
         bar((0.65, -0.06), (0.65, -0.72), 0.117, mint, 0.36)
+    elif key in ("land", "floor", "road", "dock"):
+        f((0, 0, 0), (0.92, 0.76, 0.19), mint if key in ("land", "road") else cocoa, 0.35)
+        if key == "road":
+            bar((-0.44, -0.65), (0.43, 0.65), 0.29, "d9985e")
+        elif key == "land":
+            for s in (-1, 1):
+                f((s * 0.21, 0.1, 0.28), (0.23, 0.47, 0.14), "97c66f", rot=(0, 0, -s * 0.65))
+        else:
+            for i in range(4):
+                f(
+                    (0, (i - 1.5) * 0.37, 0.22),
+                    (0.89, 0.166, 0.08),
+                    gold if key == "floor" else "d58c62",
+                    0.32,
+                )
+    elif key in ("house", "wall", "door", "window", "art"):
+        f((0, -0.09, 0), (0.79, 0.78, 0.18), peach if key == "wall" else "bf7754", 0.3)
+        if key == "house":
+            for s in [-1, 1]:
+                bar((s * 0.89, 0.23), (0, 0.9), 0.17, berry)
+            f((0, -0.5, 0.23), (0.25, 0.37, 0.08), milk, 0.4)
+        elif key == "wall":
+            for y in [-0.4, 0.14]:
+                bar((-0.75, y), (0.75, y), 0.05, milk)
+            for i in range(3):
+                bar(
+                    ((i % 2) * 0.55 - 0.25, i * 0.52 - 0.84),
+                    ((i % 2) * 0.55 - 0.25, i * 0.52 - 0.41),
+                    0.05,
+                    milk,
+                )
+        else:
+            f((0, -0.09, 0.2), (0.63, 0.64, 0.07), mint if key == "door" else sky, 0.32)
+            if key == "window":
+                bar((0, -0.8), (0, 0.6), 0.07, milk, 0.32)
+                bar((-0.71, -0.1), (0.71, -0.1), 0.07, milk, 0.32)
+            else:
+                f((0.34, 0.2 if key == "art" else -0.16, 0.31), (0.16, 0.16, 0.1), gold)
+                if key == "art":
+                    f((-0.15, -0.45, 0.29), (0.45, 0.22, 0.07), mint)
+    elif key in ("decor", "sofa", "bed", "table", "fence"):
+        for s in [-1, 1]:
+            bar((s * 0.62, -0.75), (s * 0.62, 0.77 if key == "fence" else 0.03), 0.12, cocoa, 0)
+        if key == "fence":
+            for y in [-0.22, 0.38]:
+                bar((-0.86, y), (0.86, y), 0.108, "de915b")
+        else:
+            f((0, -0.19, 0), (0.97, 0.21, 0.45), gold if key == "table" else peach, 0.39)
+            if key == "bed":
+                f((-0.63, 0.18, 0), (0.31, 0.2, 0.45), milk)
+                f((0.31, 0.04, 0), (0.64, 0.27, 0.48), sky, 0.46)
+            elif key != "table":
+                f((0, 0.22, -0.19), (0.89, 0.45, 0.22), peach, 0.52)
+                for s in [-1, 1]:
+                    f(
+                        (s * 0.77, 0, 0.24),
+                        (0.22, 0.36, 0.32),
+                        milk if key == "decor" else berry,
+                        0.61,
+                    )
+    elif key == "pot":
+        f((0, -0.45, 0), (0.57, 0.43, 0.44), peach, 0.5)
+        for i in [-1, 0, 1]:
+            f((i * 0.36, 0.36, 0.02), (0.24, 0.53, 0.22), mint, rot=(0, 0, -i * 0.7))
+    elif key == "erase":
+        for s in [-1, 1]:
+            f(
+                (s * 0.32, s * 0.32, 0),
+                (0.45, 0.46, 0.25),
+                milk if s < 0 else peach,
+                0.34,
+                rot=(0, 0, 0.78),
+            )
+    elif key in ("turn", "undo"):
+        color = mint if key == "turn" else peach
+        last = (0.13, -0.65)
+        for i in range(16):
+            a = -1.36 + i * 0.23
+            pt = (0.67 * math.cos(a), 0.67 * math.sin(a))
+            bar(last, pt, 0.127, color)
+            last = pt
+        bar(last, (-0.81, 0.52), 0.15, color)
+        bar((-0.81, 0.52), (-0.73, 0.96), 0.15, color)
+        bar((-0.81, 0.52), (-0.36, 0.49), 0.15, color)
+    elif key in ("kiss", "hug", "holdHands", "together"):
+        for s in (-1, 1):
+            if key != "holdHands":
+                f((s * 0.45, 0.02, 0), (0.49, 0.58, 0.42), "553736")
+                f((s * 0.43, -0.12, 0.23), (0.415, 0.397, 0.26), milk)
+                f((s * 0.32, -0.08, 0.49), (0.055, 0.077, 0.036), cocoa)
+            if key in ("hug", "holdHands"):
+                bar((s * 0.81, -0.28), (-s * 0.12, -0.55), 0.21, mint if s == 1 else peach, 0.49)
+                f((-s * 0.13, -0.55, 0.58), (0.22, 0.21, 0.19), milk)
+        heart(0, -0.26 if key == "kiss" else 0.56, 0.61, 0.41)
     elif key == "build":
         bar((-0.62, -0.82), (0.38, 0.48), 0.204, "b26440", 0)
         bar((-0.13, 0.841), (0.75, 0.16), 0.283, gold, 0.02)
@@ -194,8 +310,8 @@ for key in [
 def portrait(name):
     obj = bpy.data.objects["Head"]
     obj.parent = None
-    obj.location = (0, 0, -0.16)
-    obj.scale = (1.93,) * 3
+    obj.location = (0, 0, -0.30)
+    obj.scale = (1.61,) * 3
     scene.render.filepath = str(out / (name + ".png"))
     bpy.ops.render.render(write_still=True)
     for item in list(scene.objects):

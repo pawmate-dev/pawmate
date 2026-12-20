@@ -14,32 +14,36 @@ type Plan struct {
 	Cells    map[string]string `json:"cells"`
 }
 
-var cellPattern = regexp.MustCompile(`^-?[0-3],-?[0-3],[fhv]$`)
-var removedSection = regexp.MustCompile(`^(road[0-4]|fence[0-5])$`)
+var cellPattern = regexp.MustCompile(`^(0|-?[1-9][0-9]{0,2}),(0|-?[1-9][0-9]{0,2}),[fhv]$`)
 var furnishing = regexp.MustCompile(`^(floor|(bed|pot|sofa|table)[0-3])$`)
 
 // Validate the same finite vocabulary and door clearance as the client.
 // No arbitrary model paths, transforms or scripts enter shared state.
 func (p Plan) Valid() bool {
-	if len(p.Cells) > 132 || p.Revision < 0 {
+	if len(p.Cells) > 1025 || p.Revision < 0 {
 		return false
 	}
 	floors, indoor := 0, 0
 	for id, kind := range p.Cells {
-		// Original sections are implicit. A shorter dock is always connected to shore.
-		if (removedSection.MatchString(id) && kind == "off") ||
-			(id == "dock" && len(kind) == 1 && kind[0] >= '0' && kind[0] <= '3') {
+		if id == "grid" && kind == "2" {
 			continue
 		}
 		indoor++
-		if !cellPattern.MatchString(id) || strings.Contains(id, "-0") {
+		if !cellPattern.MatchString(id) {
 			return false
 		}
 		parts := strings.Split(id, ",")
 		x, _ := strconv.Atoi(parts[0])
 		z, _ := strconv.Atoi(parts[1])
+		if x < -511 || x > 511 || z < -511 || z > 511 {
+			return false
+		}
 		if parts[2] == "f" {
-			if x == 3 || z == 3 || !furnishing.MatchString(kind) {
+			switch kind {
+			case "fence0", "fence1", "road", "dock":
+				continue
+			}
+			if !furnishing.MatchString(kind) {
 				return false
 			}
 			floors++
@@ -52,28 +56,28 @@ func (p Plan) Valid() bool {
 			z--
 		}
 		back := p.Cells[fmt.Sprintf("%d,%d,f", x, z)]
-		if front == "" && back == "" {
+		if !furnishing.MatchString(front) && !furnishing.MatchString(back) {
 			return false
 		}
 		switch kind {
 		case "wall", "window":
 		case "art":
-			if front == "" {
+			if !furnishing.MatchString(front) {
 				return false
 			}
 		case "back":
-			if back == "" {
+			if !furnishing.MatchString(back) {
 				return false
 			}
 		case "door":
-			if (front != "" && front != "floor") || (back != "" && back != "floor") {
+			if (front != "" && front != "floor" && front != "road" && front != "dock") || (back != "" && back != "floor" && back != "road" && back != "dock") {
 				return false
 			}
 		default:
 			return false
 		}
 	}
-	return floors > 0 && indoor <= 120
+	return floors > 0 && indoor <= 1024
 }
 
 // Only deserialize the plan when the caller is behind.

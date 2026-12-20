@@ -99,11 +99,11 @@ def export(name):
 
 
 def companion(name, bob):
-    """Soft bob and berry clip, or windswept curls and a tiny sprout."""
-    skin = "ffcfaa" if bob else "efb488"
-    hair = "4b2325" if bob else "693426"
-    cloth = "698439" if bob else "d88335"
-    boots = "395835" if bob else "315460"
+    """Soft layered hair, wire spectacles and a beret or zip jacket."""
+    skin = "ffdab9"
+    hair = "49302c" if bob else "432f30"
+    cloth = "fff4e6" if bob else "b59370"
+    boots = "6685a2" if bob else "6e574b"
     body = Clay()
     f = body.form
     f((0, 0.59, 0), (0.264, 0.306, 0.205), cloth, 0.76, taper=-0.15, n=24)
@@ -111,6 +111,28 @@ def companion(name, bob):
     f((0, 0.81, 0), (0.255, 0.078, 0.216), cream, 0.78)
     f((0, 0.69, 0.204), (0.05, 0.052, 0.022), gold)
     f((0, 0.52, 0.193), (0.14, 0.069, 0.026), boots, 0.65)
+    if bob:
+        for s in (-1, 1):
+            f((s * 0.145, 0.65, 0.175), (0.035, 0.17, 0.035), boots, 0.6)
+            f((s * 0.145, 0.594, 0.21), (0.028, 0.029, 0.018), gold)
+        f((0, 0.503, 0.183), (0.202, 0.11, 0.036), boots, 0.5)
+    else:
+        f((0, 0.598, 0.21), (0.016, 0.196, 0.015), cream)
+        for s in (-1, 1):
+            f(
+                (s * 0.102, 0.764, 0.196),
+                (0.122, 0.061, 0.033),
+                "715046",
+                0.45,
+                rot=(0, 0, s * 0.44),
+            )
+            for j in [-1, 0, 1]:
+                f(
+                    (s * 0.102 + j * 0.053, 0.764 + j * s * 0.023, 0.23),
+                    (0.01, 0.055, 0.009),
+                    cream,
+                    rot=(0, 0, s * 0.44),
+                )
     root = body.emit(name)
     head = Clay()
     f = head.form
@@ -119,8 +141,39 @@ def companion(name, bob):
     f((0, 0.356, 0.085), (0.47, 0.28, 0.36), hair, 0.84, n=32)
     for s in (-1, 1):
         f((s * 0.396, 0.065, 0.06), (0.074, 0.095, 0.064), skin)
-        f((s * 0.144, 0.068, 0.409), (0.026, 0.061, 0.019), ink, n=16)
-        f((s * 0.23, 0.006, 0.37), (0.055, 0.026, 0.017), "ed8e7b", rot=(0, s * 0.5, 0))
+        x = s * 0.163
+        f((x, 0.048, 0.408), (0.072, 0.093, 0.029), "492429")
+        f((x, 0.012, 0.43), (0.05, 0.045, 0.014), "91484a")
+        f((x - 0.023, 0.087, 0.437), (0.021, 0.024, 0.009), cream)
+        for j in range(3):
+            f(
+                (s * (0.206 + j * 0.025), -0.065, 0.36 - j * 0.014),
+                (0.011, 0.026, 0.014),
+                "f19890",
+                rot=(0, 0, -0.27),
+            )
+        for j in range(36):
+            a = j * math.tau / 36
+            power = 1 if bob else 0.52
+            f(
+                (
+                    x + 0.145 * signed(math.cos(a), power),
+                    0.047 + 0.12 * signed(math.sin(a), power),
+                    0.446,
+                ),
+                (0.015, 0.015, 0.013),
+                "6b4942" if bob else "392f34",
+                n=8,
+            )
+        if bob:
+            for j in range(5):
+                a = j * math.tau / 5
+                f(
+                    (s * 0.428 + 0.023 * math.sin(a), -0.046 + 0.023 * math.cos(a), 0.153),
+                    (0.018, 0.018, 0.02),
+                    cream,
+                    n=8,
+                )
         f((s * 0.384, 0.144, 0.22), (0.082, 0.211, 0.109), hair, 0.85, rot=(0, 0, -s * 0.17))
         if bob:
             f(
@@ -133,27 +186,29 @@ def companion(name, bob):
             )
         else:
             f((s * 0.23, 0.333, 0.309), (0.175, 0.139, 0.136), hair, 0.85, rot=(0, 0, s * 0.32))
-    f((-0.119, 0.346, 0.326), (0.282, 0.134, 0.129), hair, 0.86, rot=(0, 0, 0.23), n=24)
-    f((0.18, 0.332, 0.319), (0.184, 0.112, 0.13), hair, 0.9, rot=(0, 0, -0.38))
+    f((0, 0.07, 0.439), (0.041, 0.012, 0.011), "553c33")
+    f((0, -0.088, 0.399), (0.025, 0.019 if bob else 0.009, 0.014), "8d5146")
+    for i in range(-3, 4):
+        f(
+            (i * 0.115, 0.351 + 0.018 * math.cos(i * 2), 0.361 - 0.014 * i * i),
+            (0.102, 0.18 + 0.026 * math.sin(i * 3), 0.088),
+            hair,
+            0.96,
+            rot=(0, 0, 0.38 - i * 0.16),
+            taper=0.4,
+        )
     if bob:
-        for i in range(5):
-            a = math.tau * i / 5
-            f(
-                (0.325 + 0.059 * math.cos(a), 0.426 + 0.055 * math.sin(a), 0.329),
-                (0.049, 0.051, 0.046),
-                "ff9180",
-                n=12,
-            )
-        f((0.325, 0.426, 0.37), (0.042, 0.042, 0.038), gold)
-        f((0.401, 0.472, 0.267), (0.047, 0.109, 0.041), leaf, rot=(0, 0, -0.71))
+        f((0.035, 0.508, -0.014), (0.54, 0.207, 0.473), "b16e53", 0.83, rot=(0, 0, -0.19), n=36)
+        f((0.042, 0.703, -0.021), (0.056, 0.05, 0.053), "925744")
+        for s in [-1, 1]:
+            f((s * 0.421, -0.132, 0.028), (0.089, 0.302, 0.177), hair, rot=(0, 0, s * 0.34))
     else:
-        f((0, 0.621, 0), (0.036, 0.096, 0.036), jade)
-        for s in (-1, 1):
+        for i in range(3):
             f(
-                (s * 0.085, 0.711, 0.01),
-                (0.113, 0.046, 0.069),
-                leaf if s == 1 else jade,
-                rot=(0, 0, s * 0.45),
+                (0.062 + i * 0.058, 0.615, 0),
+                (0.045, 0.123, 0.066),
+                hair,
+                rot=(0, 0, -0.85 + i * 0.43),
             )
     head.emit("Head", (0, 1, 0), root)
     for s, side in [(-1, "L"), (1, "R")]:
@@ -194,7 +249,7 @@ def canopy(tree, tint, profile, lobes, lean):
 def grove():
     profiles = [
         ("oak", "80a575", (1.73, 1.42, 0.08), 5, 0.23),
-        ("maple", "ebbb58", (1.53, 1.59, 0.21), 4, -0.24),
+        ("maple", "91ae6c", (1.53, 1.59, 0.21), 4, -0.24),
         ("pine", "599486", (1.31, 1.94, 0.42), 6, 0.12),
     ]
     for name, crown, profile, lobes, lean in profiles:
@@ -214,6 +269,16 @@ def grove():
             )
         tree.emit(name)
         export(name)
+    tree = Clay()
+    tree.form((0, 1.1, 0), (0.34, 1.48, 0.33), "99634c", 0.8, taper=-0.45)
+    for s in (-1, 1):
+        tree.form(
+            (s * 0.52, 1.88, 0), (0.15, 0.96, 0.14), "99634c", rot=(0, 0, -s * 0.7), taper=-0.55
+        )
+        tree.form((s * 0.69, 2.56, 0), (0.092, 0.52, 0.089), "99634c", rot=(0, 0, s * 0.19))
+        tree.form((0, 2, s * 0.45), (0.12, 0.8, 0.13), "99634c", rot=(s * 0.69, 0, 0))
+    tree.emit("bare")
+    export("bare")
     stone = Clay()
     stone.form((0, 0.105, 0), (0.61, 0.454, 0.55), "89919e", 0.72, rot=(0.12, 0.19, -0.14), n=20)
     stone.emit("stone")
@@ -318,12 +383,59 @@ material.use_nodes = True
 shader = material.node_tree.nodes.get("Principled BSDF")
 shader.inputs["Roughness"].default_value = 0.94
 shader.inputs["Specular IOR Level"].default_value = 0.04
+
+
+def landscape():
+    """PWI1 radial height field. The south shore meets the starting dock at z=15."""
+    import struct
+    from math import cos, exp, sin, tau
+
+    def ease(a, b, x):
+        t = min(1, max(0, (x - a) / (b - a)))
+        return t * t * (3 - 2 * t)
+
+    data = bytearray(b"PWI1")
+    for i in range(512):
+        a = i * tau / 512
+        coast = (
+            324 + 42 * cos(3 * a + 0.5) + 26 * sin(5 * a - 0.4) + 18 * cos(8 * a) + 7 * sin(15 * a)
+        )
+        coast += (376 - coast) * ease(0.82, 0.996, sin(a))
+        lake = (
+            112
+            + 17 * cos(2 * a - 0.5)
+            + 11 * sin(3 * a + 0.7)
+            + 6 * cos(6 * a - 0.6)
+            + 3 * sin(9 * a)
+        )
+        data.extend(struct.pack("<ff", lake, coast))
+        for j in range(97):
+            u = j / 96
+            r = lake + (coast - lake) * u
+            x, z = r * cos(a) / 8, r * sin(a) / 8
+            ridge = 0.54 + 0.067 * sin(0.28 * x) + 0.042 * cos(0.58 * x)
+            peak = 85 + 26 * cos(0.535 * x) + 11 * sin(0.9 * x) + 6 * cos(1.25 * x)
+            hills = max(0, 4 * cos(0.34 * z) + 5 * sin(0.23 * x + 0.2 * z))
+            height = (
+                ease(0.02, 0.2, u)
+                * (1 - ease(0.83, 0.99, u))
+                * ease(3, 20, -z)
+                * (hills + peak * exp(-(((u - ridge) * 5) ** 2)))
+            )
+            data.extend(struct.pack("<f", height))
+    (OUT / "world.pwi").write_bytes(data)
+    manifest["world"] = hashlib.sha256(data).hexdigest()
+
+
 if __name__ == "__main__":
+    landscape()
     companion("Inviter", True)
     companion("Invitee", False)
     grove()
     furniture()
     (OUT / "manifest.json").write_text(json.dumps(manifest, sort_keys=True))
     with zipfile.ZipFile(OUT.parent / "clay.zip", "w", zipfile.ZIP_DEFLATED) as archive:
-        for filename in ["manifest.json"] + [k + ".glb" for k in sorted(manifest)]:
+        for filename in ["manifest.json"] + [
+            "world.pwi" if k == "world" else k + ".glb" for k in sorted(manifest)
+        ]:
             archive.write(OUT / filename, filename)

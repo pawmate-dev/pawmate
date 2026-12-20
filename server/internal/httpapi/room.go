@@ -11,8 +11,8 @@ import (
 )
 
 type roomPoint struct {
-	X float64 `json:"x" binding:"gt=-100,lt=100"`
-	Y float64 `json:"y" binding:"gt=-100,lt=100"`
+	X float64 `json:"x" binding:"gt=-1024,lt=1024"`
+	Y float64 `json:"y" binding:"gt=-1024,lt=1024"`
 	// Facing is the normalized Y-axis yaw in radians so the partner avatar
 	// turns the same way as the remote player. Older clients omit it (0).
 	Facing float64 `json:"facing" binding:"gte=-3.15,lte=3.15"`
@@ -37,14 +37,31 @@ func roomHandler(service *pairing.Service, digest string, relay *Relay) gin.Hand
 		}
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1024)
 		var request struct {
-			Revision *int64     `json:"revision"`
-			World    string     `json:"world"`
-			Realtime bool       `json:"realtime"`
-			Position *roomPoint `json:"position"`
+			After    *int64         `json:"round_after"`
+			Round    *pairing.Round `json:"round"`
+			Revision *int64         `json:"revision"`
+			World    string         `json:"world"`
+			Realtime bool           `json:"realtime"`
+			Position *roomPoint     `json:"position"`
 		}
 		if c.ShouldBindJSON(&request) != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_position"})
 			return
+		}
+		result := gin.H{}
+		if request.After != nil {
+			if *request.After < 0 || (request.Round != nil && !request.Round.Valid()) {
+				c.Status(http.StatusBadRequest)
+				return
+			}
+			rows, err := service.Rounds(session.PairID, session.Role, *request.After, request.Round)
+			if err != nil {
+				c.Status(http.StatusInternalServerError)
+				return
+			}
+			if len(rows) > 0 {
+				result["rounds"] = rows
+			}
 		}
 		partner := "inviter"
 		if session.Role == "inviter" {
@@ -62,7 +79,6 @@ func roomHandler(service *pairing.Service, digest string, relay *Relay) gin.Hand
 		}
 		point, found := relay.positions[partner]
 		relay.mu.Unlock()
-		result := gin.H{}
 		if request.Revision != nil {
 			plan, err := service.ReadPlan(session.PairID, *request.Revision)
 			if err != nil {
@@ -99,7 +115,7 @@ func savePlanHandler(service *pairing.Service) gin.HandlerFunc {
 			deviceError(c, pairing.ErrNotPaired)
 			return
 		}
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 8192)
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 65536)
 		var p pairing.Plan
 		if c.ShouldBindJSON(&p) != nil || !p.Valid() {
 			c.Status(http.StatusBadRequest)

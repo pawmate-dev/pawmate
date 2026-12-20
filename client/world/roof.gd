@@ -11,25 +11,29 @@ const SILL = 2.26
 
 ## Cover matching horizontal runs in successive rows. Never bridge missing
 ## tiles, courtyards or the space between disconnected buildings.
-static func build(root: Node3D, plan: Dictionary) -> MeshInstance3D:
+static func build(root: Node3D, plan: Dictionary, terrain) -> MeshInstance3D:
 	var surface := Paint.new()
 	var cells := {}
-	for z in range(-3, 3):
-		for x in range(-3, 3):
-			if plan.has(Plan.key(x, z)):
-				cells[Vector2i(x, z)] = true
-	for start in cells.keys():
+	for id in plan:
+		if id.ends_with(",f") and Plan.indoor_cell(plan, id):
+			var parts = id.split(",")
+			var cell := Vector2i(int(parts[0]), int(parts[1]))
+			cells[cell] = terrain.footing(cell)
+	var ordered = cells.keys()
+	ordered.sort_custom(func(a, b): return a.y < b.y or (a.y == b.y and a.x < b.x))
+	for start in ordered:
 		if not cells.has(start):
 			continue
+		var height: float = cells[start]
 		var w := 1
-		while cells.has(start + Vector2i(w, 0)):
+		while cells.get(start + Vector2i(w, 0)) == height:
 			w += 1
 		var d := 0
-		while full_row(cells, start + Vector2i(0, d), w):
+		while full_row(cells, start + Vector2i(0, d), w, height):
 			for i in w:
 				cells.erase(start + Vector2i(i, d))
 			d += 1
-		var center := Vector3(start.x * 2 + w, SILL, start.y * 2 + d)
+		var center := Vector3(start.x * 2 + w, SILL + height, start.y * 2 + d)
 		section(surface, center, w, d)
 	var roof := surface.bake(root)
 	roof.name = "Roof"
@@ -39,9 +43,9 @@ static func build(root: Node3D, plan: Dictionary) -> MeshInstance3D:
 	return roof
 
 
-static func full_row(cells: Dictionary, start: Vector2i, width: int) -> bool:
+static func full_row(cells: Dictionary, start: Vector2i, width: int, height: float) -> bool:
 	for i in width:
-		if not cells.has(start + Vector2i(i, 0)):
+		if cells.get(start + Vector2i(i, 0)) != height:
 			return false
 	return true
 

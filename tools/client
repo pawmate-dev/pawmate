@@ -14,9 +14,6 @@ mkdir -p build
 render_clay() {
   local runner=(blender)
   if ! command -v blender >/dev/null; then
-    case "$target" in
-      test | integration) return ;;
-    esac
     runner=(nix run .#blender --)
   fi
   ALSOFT_DRIVERS=null "${runner[@]}" -b -noaudio -t 4 --factory-startup --python-exit-code 1 -P "$1"
@@ -48,7 +45,10 @@ godot --headless --path client --import
 case "$target" in
   run) exec godot --path client ;;
   demo) exec godot --path client -- --demo ;;
-  integration) PAWMATE_TEST_GODOT=1 go -C server test ./internal/httpapi -count=1 -run TestGodotClient -v ;;
+  integration)
+    unset DBUS_SESSION_BUS_ADDRESS
+    PAWMATE_TEST_GODOT=1 go -C server test ./internal/httpapi -count=1 -run TestGodotClient -v
+    ;;
   test)
     XDG_DATA_HOME="$(mktemp -d)"
     XDG_CONFIG_HOME="$(mktemp -d)"
@@ -79,6 +79,9 @@ SETTINGS
       trap 'rm -f client/debug_clay.paw' EXIT
     fi
     if [[ "$target" == android-release ]]; then
+      [[ ! -e client/debug_clay.paw ]] || {
+        echo "Refusing to bundle a debug world" >&2; exit 1
+      }
       mode=release
       : "${GODOT_ANDROID_KEYSTORE_RELEASE_PATH:?Provide release signing credentials}"
     fi

@@ -44,7 +44,7 @@ func runGodotSession(t *testing.T, kind string) {
 		t.Fatal(err)
 	}
 	if kind == "catalog" {
-		worldPath = filepath.Dir(worldPath)
+		worldPath = filepath.Join(project, "..", "build", "clay")
 	}
 	cfg := config.Config{WorldPath: worldPath}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))

@@ -4,6 +4,7 @@
 # round-trip, read receipts, device revocation and recovery using the
 # real Api/Session/Assets/Room scripts. Requires a loopback server URL.
 extends SceneTree
+const Play = preload("res://core/play.gd")
 
 const API = preload("res://core/api.gd")
 const Session = preload("res://core/session.gd")
@@ -52,7 +53,8 @@ func check():
 	var digest := API.digest(model)
 	var manifest := Assets.catalog(model)
 	if not manifest.is_empty():
-		assert(manifest.has("pot"))
+		assert(manifest.has("pot") and manifest.has("world"))
+		await verify_bootstrap(alice, digest)
 		var pieces := await alice.download_parts(manifest)
 		assert(pieces.has(manifest.pot))
 		var restored := Assets.cached(model, digest, alice.vault)
@@ -63,7 +65,11 @@ func check():
 		assert(await alice.download_parts(manifest) == pieces)
 		alice.api.server = address
 		model = pieces[manifest.pot]
-	var layout := Assets.decode(model, API.digest(model))
+	var layout := (
+		Assets.decode(model, API.digest(model))
+		if manifest.is_empty()
+		else Assets.cached(await alice.download_world(), digest, alice.vault)
+	)
 	var room := Room.new()
 	root.add_child(room)
 	assert(room.install(layout, "inviter", {}))
@@ -75,13 +81,9 @@ func check():
 	var malformed := cached.duplicate()
 	malformed.encode_u32(20 + malformed.decode_u32(12), 0)
 	assert(Assets.decode(malformed, API.digest(malformed)) == null)
-	var kit := Assets.decode(cached, API.digest(model))
-	kit.find_child("Foundation", true, false).name = "pot"
-	var marker := Node3D.new()
-	marker.name = "PawmateKit"
-	kit.add_child(marker)
-	assert(room.install(kit, "inviter", {}))
-	assert(room.building.find_child("pot", true, false) is MeshInstance3D)
+	var kit := Assets.bundled()
+	assert(kit and room.install(kit, "inviter", {}))
+	assert(room.building.find_child("pot", true, false))
 	alice.data.world = digest
 	bob.data.world = digest
 	alice.data.me = [3, 4]
@@ -96,7 +98,9 @@ func check():
 	await verify_realtime(alice, bob)
 	assert(alice.data.partner == [7.0, 5.0])
 	var edited := preload("res://world/plan.gd").initial()
-	edited.merge({"road1": "off", "fence3": "off", "dock": "2"})
+	edited.erase("0,3,f")
+	edited.erase("1,3,f")
+	edited.erase("0,10,f")
 	alice.stage_plan(edited, 0)
 	await alice.room_tick()
 	assert(alice.data.revision == 1)
@@ -173,6 +177,7 @@ func verify_realtime(alice, bob):
 	while not (alice.realtime.ready and bob.realtime.ready) and Time.get_ticks_msec() < deadline:
 		await process_frame
 	assert(alice.realtime.ready and bob.realtime.ready)
+	await verify_games(alice, bob)
 	var inputs := []
 	var events := []
 	bob.realtime.game_input.connect(func(_seq, packet): inputs.append(packet))
@@ -213,3 +218,75 @@ func verify_realtime(alice, bob):
 	while bob.data.partner != alice.data.me and Time.get_ticks_msec() < deadline:
 		await process_frame
 	assert(bob.data.partner == alice.data.me)
+
+
+## Exchange invitations, co-op echoes, race results and poses over real QUIC.
+func verify_games(alice, bob):
+	var a = Play.new()
+	var b = Play.new()
+	for peer in [a, b]:
+		root.add_child(peer)
+		peer.mount(alice if peer == a else bob)
+		peer.demo = false
+	var poses := []
+	b.gesture.connect(func(id): poses.append(id))
+	assert(a.pose("hug"))
+	for mode in ["coop", "race"]:
+		a.start("kings", mode)
+		var end := Time.get_ticks_msec() + 4000
+		while b.phase != "offer" and Time.get_ticks_msec() < end:
+			await process_frame
+		assert(b.phase == "offer")
+		b.accept()
+		while a.phase != "playing" and Time.get_ticks_msec() < end:
+			await process_frame
+		assert(a.board.solution == b.board.solution)
+		for y in b.board.N:
+			var i: int = b.board.solution[y] + y * b.board.N
+			var actor = b if mode == "race" or y % 2 else a
+			actor.move(i, i)
+		while b.phase != "done" and Time.get_ticks_msec() < end:
+			await process_frame
+		assert(a.phase == "done" and b.phase == "done" and a.elapsed == b.elapsed)
+		assert(a.result == ("loss" if mode == "race" else "complete"))
+		assert(b.result == ("win" if mode == "race" else "complete"))
+		a.leave()
+		b.leave()
+	assert(poses == ["hug"])
+	assert(b.history()[Time.get_date_string_from_system()].kings_race.wins == 1)
+	for i in 3:
+		alice.next_scores = 0
+		bob.next_scores = 0
+		await alice.room_tick()
+		await bob.room_tick()
+	assert(alice.data.unsent_rounds.is_empty() and bob.data.unsent_rounds.is_empty())
+	var day := Time.get_date_string_from_system()
+	assert(a.history()[day].kings_race_partner.wins == 1)
+	assert(a.history()[day].kings_race.losses == 1)
+	assert(b.history()[day].kings_race_partner.losses == 1)
+	a.free()
+	b.free()
+
+
+## Exercise the release gate with neither an embedded kit nor cached files.
+## After the first authenticated fetch a disconnected remount must work.
+func verify_bootstrap(alice, digest: String):
+	var app = preload("res://main.tscn").instantiate()
+	app.bundled_world = false
+	app.state.vault.key = alice.vault.key
+	app.state.active = false
+	root.add_child(app)
+	app.state.data = alice.data.duplicate(true)
+	app.state.api.server = alice.api.server
+	app.state.api.token = alice.api.token
+	app.state.active = true
+	app.state.set_process(false)
+	app.home()
+	assert(app.room.mailbox and not app.room.player and not app.room.terrain)
+	await app.fetch_layout(digest)
+	assert(app.room.terrain and app.room.player and app.room.kit)
+	app.state.api.server = "http://127.0.0.1:1"
+	app.home()
+	assert(app.room.terrain and app.room.partner)
+	app.queue_free()
+	await process_frame

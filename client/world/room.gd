@@ -53,6 +53,36 @@ var partner_facing_target := PI / 4.0
 var layout: Node3D
 ## Modals suspend input without destroying the scene.
 var active := true
+signal released_hands
+var preview := false
+var gesture := ""
+var leading := false
+var gesture_time := 0.
+
+
+## Hold hands until released or separated. Each device moves only its own
+## physics body. In debug the second body is driven locally.
+func emote(action: String, leader: bool):
+	gesture = "" if action == "release" else action
+	leading = leader
+	gesture_time = 0.
+
+
+func release_hands():
+	if gesture == "holdHands":
+		released_hands.emit()
+	gesture = ""
+
+
+func follow_hand(follower: CharacterBody3D, guide: CharacterBody3D, delta: float):
+	var target := guide.position + guide.basis.x * 1.03
+	follower.velocity = (target - follower.position).limit_length(2.85 * delta) / delta
+	follower.move_and_slide()
+	if terrain:
+		follower.position = constrain_walk(follower.position)
+	follower.rotation.y = lerp_angle(follower.rotation.y, guide.rotation.y, 1 - exp(-12 * delta))
+
+
 # Touch/joystick tracking: touch index -> last screen position. `stick`
 # owns the active single finger; two fingers switch to pinch/pan.
 var touches := {}
@@ -88,7 +118,14 @@ func _ready():
 ## (freeing the scene) if required nodes are missing.
 func install(scene: Node3D, role: String, snapshot: Dictionary) -> bool:
 	var replacement: Node3D
-	if scene.name == "PawmateKit" or scene.find_child("PawmateKit", true, false):
+	if scene.name == "PawmateKit":
+		if (
+			not scene.has_meta("terrain")
+			or not scene.has_node("Inviter")
+			or not scene.has_node("Invitee")
+		):
+			scene.free()
+			return false
 		replacement = scene
 		scene = FallbackHome.build(replacement)
 	var island: bool = scene.get_meta("island", false) == true
@@ -188,12 +225,36 @@ func _exit_tree():
 ## at a deck edge must never switch the next step to the distant beach.
 func constrain_walk(point: Vector3) -> Vector3:
 	var beach := terrain.ground(point)
-	if Plan.Outdoor.length_in_sections(plan) == 0:
-		return beach
-	var deck := Vector3(
-		clampf(point.x, -.92, .92), 0, clampf(point.z, 13.6, Plan.Outdoor.deck_end(plan))
-	)
-	return deck if point.distance_squared_to(deck) < point.distance_squared_to(beach) else beach
+	var closest := beach
+	var cell := Vector2i(floori(point.x / 2), floori(point.z / 2))
+	if (
+		plan.has(Plan.key(cell.x, cell.y))
+		and is_equal_approx(beach.x, point.x)
+		and is_equal_approx(beach.z, point.z)
+	):
+		closest.y = terrain.footing(cell)
+		return closest
+	for offset in [
+		Vector2i.ZERO,
+		Vector2i.LEFT,
+		Vector2i.RIGHT,
+		Vector2i.UP,
+		Vector2i.DOWN,
+		Vector2i.ONE,
+		-Vector2i.ONE,
+		Vector2i(-1, 1),
+		Vector2i(1, -1)
+	]:
+		var tile: Vector2i = cell + offset
+		if plan.get(Plan.key(tile.x, tile.y)) == "dock":
+			var deck := Vector3(
+				clampf(point.x, tile.x * 2, tile.x * 2 + 2),
+				0,
+				clampf(point.z, tile.y * 2, tile.y * 2 + 2)
+			)
+			if deck.distance_squared_to(point) < closest.distance_squared_to(point):
+				closest = deck
+	return closest
 
 
 func on_land(point: Vector3) -> bool:
@@ -228,10 +289,6 @@ func safe_point(p: Vector3) -> Vector3:
 	var blocks := building.find_children("*", "CollisionShape3D", true, false)
 	if not overlaps_building(p, blocks):
 		return p
-	if p.z >= 13.4:
-		var deck := Vector3(0, 0, p.z)
-		if on_land(deck) and not overlaps_building(deck, blocks):
-			return deck
 	for ring in range(1, 49):
 		var radius := ring * .25
 		for i in 16:
@@ -253,11 +310,12 @@ func relocate():
 
 ## Network layouts and edit snapshots share the same validation boundary.
 func rebuild(value: Dictionary):
-	plan = value if Plan.valid(value) else Plan.initial()
+	var migrated := Plan.Outdoor.migrate(value)
+	plan = migrated if Plan.valid(migrated) else Plan.initial()
 	if building:
 		building.free()
 	building = FallbackHome.house(
-		plan, kit, editing, player.position if editing else Vector3.ZERO, layout.get_meta("trail")
+		plan, kit, editing, player.position if editing else Vector3.ZERO, terrain
 	)
 	layout.add_child(building)
 	roof = building.get_node("Roof")
@@ -273,13 +331,14 @@ func rebuild(value: Dictionary):
 ## Preserve the player's viewpoint while editing in a near-vertical view.
 func edit_mode(enabled: bool, value: Dictionary):
 	release()
+	release_hands()
 	editing = enabled
 	if enabled:
 		before_edit = [focus, zoom, yaw]
-		# Frame the local work area above the three rows of tools.
-		focus = player.position + Vector3.BACK * 3.0
+		# Frame the local work area to the left of the two rails.
+		focus = player.position + Vector3.RIGHT * 3.0
 		following = false
-		zoom = extent / 14.0
+		zoom = extent / 22.0
 		yaw = 0
 	else:
 		focus = before_edit[0]
@@ -296,9 +355,17 @@ func edit_mode(enabled: bool, value: Dictionary):
 
 ## Project gesture midpoints onto the ground instead of using a fixed yaw.
 func ground(point: Vector2) -> Vector3:
-	return Plane(Vector3.UP, 0).intersects_ray(
-		camera.project_ray_origin(point), camera.project_ray_normal(point)
-	)
+	var start := camera.project_ray_origin(point)
+	var ray := camera.project_ray_normal(point)
+	var hit: Vector3 = Plane(Vector3.UP, focus.y if editing else 0.).intersects_ray(start, ray)
+	if editing:
+		for i in 3:
+			var cell := Vector2i(floori(hit.x / 2), floori(hit.z / 2))
+			var next = Plane(Vector3.UP, terrain.footing(cell)).intersects_ray(start, ray)
+			if not next is Vector3:
+				break
+			hit = next
+	return hit
 
 
 ## Test the avatar's feet against the actual floor grid, including furnished
@@ -307,7 +374,7 @@ func update_cutaway():
 	if not building or not is_instance_valid(player):
 		return
 	var p := player.position
-	var inside := plan.has(Plan.key(floori(p.x / 2), floori(p.z / 2)))
+	var inside := Plan.indoor_cell(plan, Plan.key(floori(p.x / 2), floori(p.z / 2)))
 	roof.visible = not editing and not inside
 	for node in walls:
 		var normal := node.basis.z
@@ -325,7 +392,8 @@ func adjust_camera():
 	# on mobile. Fit the pitched ground and leave clearance for tree crowns.
 	var half_height := camera.size * .5 / get_viewport().get_visible_rect().size.aspect()
 	camera_distance = maxf(
-		extent + 10, half_height / tan(-camera.rotation.x) + 22 + absf(focus.y) * 2
+		extent + 10,
+		half_height / tan(-camera.rotation.x) + (185 if zoom < .25 else 22) + absf(focus.y) * 2
 	)
 	camera.near = 1.0
 	camera.far = camera_distance * 2
@@ -392,7 +460,7 @@ func drag(index: int, point: Vector2):
 		var pivot_center: Vector3 = (
 			player.position if editing else (Terrain.CENTER if terrain else center)
 		)
-		var reach := 58. if terrain and not editing else extent
+		var reach := 520. if terrain and not editing else extent
 		focus = pivot_center + (focus - pivot_center).limit_length(reach)
 		adjust_camera()
 	elif point.distance_to(anchor) > 10 or tap_id == -1:
@@ -478,13 +546,39 @@ func _physics_process(delta):
 	if not player:
 		return
 	last_position = player.position
-	var partner_step := advance_partner(delta)
+	var together := gesture == "holdHands"
+	var last_partner := partner.position
+	if together and preview:
+		follow_hand(partner, player, delta)
+		partner_target = partner.position
+		partner_filtered = partner.position
+		partner_facing_target = partner.rotation.y
+	else:
+		advance_partner(delta)
+	var partner_step := last_partner.distance_to(partner.position)
 	var input := axis
 	if input.is_zero_approx():
 		input = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	var walking := active and not editing and input.length() > .09
-	if walking:
-		player.velocity = Vector3(input.x, 0, input.y).rotated(Vector3.UP, yaw) * 3.4
+	if (
+		gesture
+		and (
+			player.position.distance_to(partner.position) > 2.65
+			or not active
+			or (walking and not leading)
+		)
+	):
+		release_hands()
+		together = false
+	if together and not leading:
+		follow_hand(player, partner, delta)
+		following = true
+		update_cutaway()
+		moved.emit(Vector2(player.position.x, player.position.z), wrapf(player.rotation.y, -PI, PI))
+	elif walking:
+		player.velocity = (
+			Vector3(input.x, 0, input.y).rotated(Vector3.UP, yaw) * (1.84 if together else 3.4)
+		)
 		player.rotation.y = lerp_angle(
 			player.rotation.y, atan2(player.velocity.x, player.velocity.z), .24
 		)
@@ -496,6 +590,15 @@ func _physics_process(delta):
 		moved.emit(Vector2(player.position.x, player.position.z), wrapf(player.rotation.y, -PI, PI))
 	local_pose.step(last_position.distance_to(player.position), delta)
 	remote_pose.step(partner_step, delta)
+	if gesture:
+		gesture_time += delta
+		var weight := smoothstep(0, .29, gesture_time)
+		if not together:
+			weight *= 1. - smoothstep(1.25, 1.65, gesture_time)
+		local_pose.pose(player, partner, gesture, leading, weight)
+		remote_pose.pose(partner, player, gesture, not leading, weight)
+		if not together and gesture_time > 1.65:
+			gesture = ""
 	# Scale only the artwork, never the character body or collision shape.
 	var weight := maxf(.001, smoothstep(0., 1., presence))
 	if presence < 1.:

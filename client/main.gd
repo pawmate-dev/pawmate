@@ -9,6 +9,7 @@ const Joystick = preload("res://world/joystick.gd")
 
 var l10n: AppLocalizations
 var state := Session.new()
+var play := preload("res://core/play.gd").new()
 var canvas := CanvasLayer.new()
 var screen := MarginContainer.new()
 var paper_background := ColorRect.new()
@@ -26,6 +27,7 @@ var toast_panel: PanelContainer
 var toast_label: Label
 var toast_left := 0.0
 var demo := false
+var bundled_world := OS.is_debug_build()
 var mode := ""
 var busy := false
 var loading_layout := false
@@ -65,6 +67,10 @@ func _ready():
 	paper_background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_build_toast()
 	add_child(state)
+	add_child(play)
+	play.mount(state)
+	play.offered.connect(receive_offer)
+	play.gesture.connect(receive_pose)
 	state.connection.connect(refresh)
 	state.changed.connect(refresh)
 	state.layout_requested.connect(fetch_layout)
@@ -193,10 +199,32 @@ func back():
 		get_tree().quit()
 
 
-## Build a playable island even before the first authenticated download.
+## Only a debug export may bootstrap from the local archive.
 func default_home_scene() -> Node3D:
-	var kit := Assets.bundled()
-	return kit if kit else FallbackHome.build()
+	return Assets.bundled() if bundled_world else null
+
+
+## Keep the camera and native pairing stack alive without creating actors or terrain.
+func mailbox_only():
+	room.active = false
+	room.camera.size = 4
+	room.camera.rotation_degrees = Vector3(-14, 0, 0)
+	room.camera.position = room.camera.basis.z * 6 + Vector3.UP
+	room.camera.environment = Environment.new()
+	room.camera.environment.background_mode = Environment.BG_COLOR
+	room.camera.environment.background_color = Color("#100f16")
+	room.camera.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	room.camera.environment.ambient_light_color = Color("#fff1dd")
+	room.mailbox = preload("res://world/mailbox.gd").build(room)
+	room.mailbox.position = Vector3.ZERO
+	var bubble := ClayIconButton.new(l10n.t("mailbox"), ClayIcon.new("mail", true, 44), login)
+	bubble.flat = false
+	bubble.add_theme_stylebox_override("normal", PawmateColors.surface(PawmateColors.PAPER, 22, 3))
+	page_root.add_child(bubble)
+	bubble.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	bubble.position.y -= get_viewport().get_visible_rect().size.x * .36
+	if not demo and not state.data.has("me"):
+		state.data.me = [.55, 2.85] if state.data.role == "inviter" else [1.7, 2.85]
 
 
 ## Handles Android keyboard insets, snackbar expiry and periodic room ticks/partner interpolation.
@@ -228,7 +256,7 @@ func _process(delta):
 	if next_sync <= 0:
 		next_sync = 1. if state.realtime.ready else (.1 if motion_window > 0 else .5)
 		state.room_tick()
-	if state.partner_changed:
+	if state.partner_changed and room.player:
 		state.partner_changed = false
 		var partner_value: Array = state.data.get("partner", [])
 		if partner_value.size() == 2:
@@ -386,7 +414,7 @@ func apply_locale(code: String):
 		var builder := modal_builder
 		var kind := modal_kind
 		var previous_stack := modal_stack.duplicate()
-		var snapshot := snapshot_view()
+		var snapshot := snapshot_view() if room.player else {}
 		home(snapshot)
 		if builder.is_valid():
 			modal_stack.assign(previous_stack)
@@ -671,11 +699,15 @@ func home(snapshot: Dictionary = {}):
 	if is_instance_valid(modal):
 		modal_stack.clear()
 		close_modal()
+	play.leave()
 	mode = "room"
 	demo = not state.active or str(state.data.get("pair_id", "")).is_empty()
 	_clear_root()
 	paper_background.visible = false
+	play.demo = demo
 	room = Room.new()
+	room.preview = demo
+	room.released_hands.connect(func(): play.pose("release"))
 	room.reduced_motion = reduced_motion
 	add_child(room)
 	var data: Dictionary = state.data
@@ -692,7 +724,15 @@ func home(snapshot: Dictionary = {}):
 		if str(data.get("world", "")) != "":
 			data.erase("world")
 
-		room.install(default_home_scene(), str(data.get("role", "inviter")), data)
+		var bundled = default_home_scene()
+		if not bundled or not room.install(bundled, str(data.get("role", "inviter")), data):
+			mailbox_only()
+			return
+	show_world(data, snapshot)
+
+
+## Only expose controls once the complete world has been validated.
+func show_world(data: Dictionary, snapshot: Dictionary):
 	if demo:
 		room.focus = Vector3(0, .85, 4.2)
 		room.zoom = 1.48
@@ -789,6 +829,7 @@ func home(snapshot: Dictionary = {}):
 	)
 	edit_button.visible = room.building != null
 	room.installed.connect(func(): edit_button.visible = room.building != null)
+	top.add_child(ClayIconButton.new(l10n.t("games"), ClayIcon.new("game", true, 38), open_games))
 	top.add_child(edit_button)
 	if not demo and data.has("conflict"):
 		notify(l10n.t("build_conflict"))
@@ -798,7 +839,7 @@ func home(snapshot: Dictionary = {}):
 	room.add_child(interactions)
 	var actions := {"mailbox": login, "build_open": builder_panel.open}
 	for key in interactions.STANDING:
-		actions[key] = func(): notify(l10n.t("actionPending"))
+		actions[key] = open_games if key == "games" else interact.bind(key)
 	interactions.mount(room, page_root, l10n, actions)
 	interactions.triggered.connect(remember_trigger)
 	var stick := Joystick.new()
@@ -810,6 +851,36 @@ func home(snapshot: Dictionary = {}):
 
 
 ## Implements the ported Flutter behavior for this widget/helper with matching geometry and state rules.
+func open_games():
+	_open_modal_page(func(): return preload("res://ui/play_page.gd").new(self), "games")
+
+
+## Never displace a chat draft, login or edit session for a game invitation.
+func receive_offer():
+	if not room or not room.player or room.editing or is_instance_valid(modal):
+		play.leave()
+	else:
+		open_games()
+
+
+func interact(key: String):
+	if key == "holdHands" and room.gesture == key:
+		key = "release"
+	if play.pose(key):
+		room.emote(key, true)
+	else:
+		notify(l10n.t("unavailable"))
+
+
+func receive_pose(key: String):
+	if not room or not room.player:
+		return
+	if key == "release" or (room.active and interactions and interactions.reachable(room.partner)):
+		room.emote(key, false)
+	elif key == "holdHands":
+		play.pose("release")
+
+
 func _badge_style() -> StyleBoxFlat:
 	var box := PawmateColors.surface(PawmateColors.INK, 9, 3)
 	box.content_margin_left = 5
@@ -866,6 +937,8 @@ func _open_modal_page(builder: Callable, kind: String, remember := true):
 
 ## Closes the current modal page or restores the previous modal page from the modal stack.
 func close_modal():
+	if modal_kind == "games":
+		play.leave()
 	if is_instance_valid(dialog):
 		close_dialog()
 	if not modal_stack.is_empty():
@@ -895,7 +968,7 @@ func close_modal():
 	modal_builder = Callable()
 	modal_stack.clear()
 	if is_instance_valid(room):
-		room.active = true
+		room.active = room.player != null
 	state.save()
 
 
@@ -1165,6 +1238,8 @@ func fetch_layout(digest: String):
 		return
 	loading_layout = true
 	var current_room := room
+	var waiting := not room.player
+	var session := state.data
 	var bytes = await state.download_world() if digest else null
 	var models: Dictionary = {}
 	var index: Dictionary = {}
@@ -1173,7 +1248,17 @@ func fetch_layout(digest: String):
 		if not index.is_empty():
 			models = await state.download_parts(index)
 	loading_layout = false
-	if not is_instance_valid(current_room) or room != current_room or room.editing:
+	if (
+		not is_instance_valid(current_room)
+		or room != current_room
+		or room.editing
+		or not is_same(session, state.data)
+	):
+		return
+	if not digest and not bundled_world:
+		state.data.erase("world")
+		state.save()
+		home()
 		return
 	var scene = default_home_scene() if digest.is_empty() else null
 	if bytes is PackedByteArray:
@@ -1181,12 +1266,24 @@ func fetch_layout(digest: String):
 			scene = Assets.decode(bytes, digest)
 		else:
 			scene = Assets.assemble(index, func(_id, sha): return models.get(sha))
+	var starter := room.mailbox
 	if not scene or not room.install(scene, state.data.role, state.data):
 		notify(l10n.t("roomError"))
 		next_attempt = Time.get_ticks_msec() + 60000
 		return
 	if bytes != null:
 		state.vault.write(bytes, "user://home.paw")
+	if waiting:
+		starter.queue_free()
+		for child in room.get_children():
+			if child is StaticBody3D:
+				child.queue_free()
+		room.camera.environment = null
+		for child in page_root.get_children():
+			if child != paper_background:
+				child.queue_free()
+		room.active = not is_instance_valid(modal)
+		show_world(state.data, {})
 	state.data.world = digest
 	state.data.me = [room.player.position.x, room.player.position.z]
 	state.data.me_facing = wrapf(room.player.rotation.y, -PI, PI)
