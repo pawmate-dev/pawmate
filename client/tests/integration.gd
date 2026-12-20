@@ -53,7 +53,8 @@ func check():
 	var digest := API.digest(model)
 	var manifest := Assets.catalog(model)
 	if not manifest.is_empty():
-		assert(manifest.has("pot"))
+		assert(manifest.has("pot") and manifest.has("world"))
+		await verify_bootstrap(alice, digest)
 		var pieces := await alice.download_parts(manifest)
 		assert(pieces.has(manifest.pot))
 		var restored := Assets.cached(model, digest, alice.vault)
@@ -64,7 +65,11 @@ func check():
 		assert(await alice.download_parts(manifest) == pieces)
 		alice.api.server = address
 		model = pieces[manifest.pot]
-	var layout := Assets.decode(model, API.digest(model))
+	var layout := (
+		Assets.decode(model, API.digest(model))
+		if manifest.is_empty()
+		else Assets.cached(await alice.download_world(), digest, alice.vault)
+	)
 	var room := Room.new()
 	root.add_child(room)
 	assert(room.install(layout, "inviter", {}))
@@ -249,5 +254,39 @@ func verify_games(alice, bob):
 		b.leave()
 	assert(poses == ["hug"])
 	assert(b.history()[Time.get_date_string_from_system()].kings_race.wins == 1)
+	for i in 3:
+		alice.next_scores = 0
+		bob.next_scores = 0
+		await alice.room_tick()
+		await bob.room_tick()
+	assert(alice.data.unsent_rounds.is_empty() and bob.data.unsent_rounds.is_empty())
+	var day := Time.get_date_string_from_system()
+	assert(a.history()[day].kings_race_partner.wins == 1)
+	assert(a.history()[day].kings_race.losses == 1)
+	assert(b.history()[day].kings_race_partner.losses == 1)
 	a.free()
 	b.free()
+
+
+## Exercise the release gate with neither an embedded kit nor cached files.
+## After the first authenticated fetch a disconnected remount must work.
+func verify_bootstrap(alice, digest: String):
+	var app = preload("res://main.tscn").instantiate()
+	app.bundled_world = false
+	app.state.vault.key = alice.vault.key
+	app.state.active = false
+	root.add_child(app)
+	app.state.data = alice.data.duplicate(true)
+	app.state.api.server = alice.api.server
+	app.state.api.token = alice.api.token
+	app.state.active = true
+	app.state.set_process(false)
+	app.home()
+	assert(app.room.mailbox and not app.room.player and not app.room.terrain)
+	await app.fetch_layout(digest)
+	assert(app.room.terrain and app.room.player and app.room.kit)
+	app.state.api.server = "http://127.0.0.1:1"
+	app.home()
+	assert(app.room.terrain and app.room.partner)
+	app.queue_free()
+	await process_frame

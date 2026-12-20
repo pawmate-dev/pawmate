@@ -20,6 +20,7 @@ var cells := []
 var status: Label
 var stage := ""
 var summary: Label
+var selected_day := Time.get_date_string_from_system()
 
 
 func _init(app):
@@ -27,6 +28,7 @@ func _init(app):
 	locale = app.l10n
 	super(locale.t("games"), ClayScaffold.scroll_body(column, [8, 0, 8, 12]), [], app.close_modal)
 	play.changed.connect(refresh)
+	play.session.scores_changed.connect(update_scores)
 	column.add_theme_constant_override("separation", 10)
 	refresh()
 
@@ -165,6 +167,11 @@ func draw_links(button: Button, i: int):
 		button.draw_circle(half, 6, PawmateColors.SOFT_BROWN)
 
 
+func update_scores():
+	if stage == "calendar":
+		report(selected_day)
+
+
 func calendar():
 	clear()
 	stage = "calendar"
@@ -177,6 +184,7 @@ func calendar():
 
 
 func report(day: String):
+	selected_day = day
 	var records: Dictionary = play.history().get(day, {})
 	summary.text = day
 	if not records:
@@ -187,6 +195,7 @@ func report(day: String):
 		var best := "%.2f s" % (stats.best / 1000.) if stats.best else "—"
 		summary.text += (
 			"\n"
+			+ (locale.t("partnerScore") + " · " if parts.size() > 2 else "")
 			+ locale.t(parts[0])
 			+ " · "
 			+ locale.t(parts[1])

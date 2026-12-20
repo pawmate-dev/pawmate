@@ -52,26 +52,24 @@ func finish(outcome: String, msec: int):
 	if phase != "playing":
 		return
 	phase = "done"
-	elapsed = maxi(1, msec)
+	elapsed = clampi(msec, 1, 86400000)
 	result = outcome
 	var date := Time.get_date_string_from_system()
-	var days := history()
-	if not days.has(date):
-		days[date] = {}
-	var key := game + "_" + mode
-	var stats: Dictionary = days[date].get(key, {"plays": 0, "best": 0, "wins": 0, "losses": 0})
-	stats.plays += 1
-	if outcome == "loss":
-		stats.losses += 1
-	else:
-		if outcome == "win":
-			stats.wins += 1
-		if not stats.best or elapsed < stats.best:
-			stats.best = elapsed
-	days[date][key] = stats
+	var row := {
+		"nonce": Crypto.new().generate_random_bytes(16).hex_encode(),
+		"day": date,
+		"game": game,
+		"mode": mode,
+		"outcome": outcome,
+		"millis": elapsed
+	}
+	accumulate(history(), row, false)
 	if demo:
 		session.vault.write(guest, "user://guest-games.paw")
 	else:
+		if not session.data.has("unsent_rounds"):
+			session.data.unsent_rounds = {}
+		session.data.unsent_rounds[row.nonce] = row
 		session.save()
 	changed.emit()
 
@@ -230,3 +228,21 @@ func dispatch(id: int, action: String, fields: PackedStringArray):
 		elif action == "end" and not host and fields[3].is_valid_int():
 			if fields[4] in (["win", "loss"] if mode == "race" else ["complete"]):
 				finish(fields[4], clampi(int(fields[3]), 1, 86400000))
+
+
+## The pending device already counted its result. Other devices rebuild
+## identical daily totals from the authenticated role and ordered cursor.
+static func accumulate(days: Dictionary, row: Dictionary, partner: bool):
+	if not days.has(row.day):
+		days[row.day] = {}
+	var key: String = row.game + "_" + row.mode + ("_partner" if partner else "")
+	var stats: Dictionary = days[row.day].get(key, {"plays": 0, "best": 0, "wins": 0, "losses": 0})
+	stats.plays += 1
+	if row.outcome == "loss":
+		stats.losses += 1
+	else:
+		if row.outcome == "win":
+			stats.wins += 1
+		if not stats.best or row.millis < stats.best:
+			stats.best = int(row.millis)
+	days[row.day][key] = stats

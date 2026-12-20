@@ -11,6 +11,7 @@ extends Node
 signal layout_requested(digest: String)
 signal plan_changed
 signal plan_conflict
+signal scores_changed
 signal plan_pending
 signal changed
 const Plan = preload("res://world/plan.gd")
@@ -26,6 +27,7 @@ var data := {}
 # Concurrency and lifecycle flags. Requests are serialized per pipeline
 # to keep cursor/read-id updates ordered.
 var online := false
+var next_scores := 0
 var busy := false
 var sending := false
 var persistent := false
@@ -268,6 +270,12 @@ func room_tick():
 	var facing := float(data.get("me_facing", 0.0))
 	var snapshot := data
 	var payload := {"world": data.get("world", ""), "revision": data.get("revision", 0)}
+	var pending: Dictionary = data.get("unsent_rounds", {})
+	if pending or Time.get_ticks_msec() >= next_scores:
+		payload.round_after = data.get("round_cursor", 0)
+		next_scores = Time.get_ticks_msec() + 5000
+		if pending:
+			payload.round = pending.values().front()
 	var current_state := [pos[0], pos[1], facing]
 	var requested := Time.get_ticks_usec()
 	if realtime.wants_offer():
@@ -276,6 +284,8 @@ func room_tick():
 		payload.position = {"x": pos[0], "y": pos[1], "facing": facing}
 	var result = await api.request("room", payload)
 	if result is Dictionary and is_same(snapshot, data):
+		if result.get("rounds") is Array:
+			receive_scores(result.rounds)
 		if result.get("world", "") != payload.world:
 			realtime.close()
 			layout_requested.emit(result.get("world", ""))
@@ -396,3 +406,35 @@ func download_parts(index: Dictionary) -> Dictionary:
 			return {}
 		result[sha] = raw
 	return result
+
+
+## A local result stays in the encrypted outbox until its exact nonce comes
+## back in the ordered stream. Replayed pages cannot double-count a win.
+func receive_scores(rows: Array):
+	var Play = preload("res://core/play.gd")
+	if not data.has("games"):
+		data.games = {}
+	for row in rows:
+		if (
+			not row is Dictionary
+			or not row.get("cursor") is float
+			or row.cursor <= data.get("round_cursor", 0)
+		):
+			continue
+		data.round_cursor = int(row.cursor)
+		if row.get("game") not in Play.GAMES or row.get("mode") not in Play.MODES:
+			continue
+		if (
+			not row.get("day") is String
+			or not row.get("millis") is float
+			or not row.get("nonce") is String
+			or not row.has("outcome")
+		):
+			continue
+		var partner: bool = row.get("role") != data.role
+		if partner or not data.get("unsent_rounds", {}).erase(row.nonce):
+			Play.accumulate(data.games, row, partner)
+	if rows.size() >= 64:
+		next_scores = 0
+	save()
+	scores_changed.emit()
