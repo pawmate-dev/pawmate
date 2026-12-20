@@ -36,7 +36,7 @@ func (s *Sequence) Accept(b []byte) bool {
 		if len(b) != 17 {
 			return false
 		}
-		for i, limit := range []float32{100, 100, 3.15} {
+		for i, limit := range []float32{1024, 1024, 3.15} {
 			v := math.Float32frombits(binary.LittleEndian.Uint32(b[5+4*i:]))
 			if !(v > -limit && v < limit) {
 				return false

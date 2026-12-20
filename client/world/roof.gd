@@ -14,11 +14,13 @@ const SILL = 2.26
 static func build(root: Node3D, plan: Dictionary) -> MeshInstance3D:
 	var surface := Paint.new()
 	var cells := {}
-	for z in range(-3, 3):
-		for x in range(-3, 3):
-			if plan.has(Plan.key(x, z)):
-				cells[Vector2i(x, z)] = true
-	for start in cells.keys():
+	for id in plan:
+		if id.ends_with(",f") and Plan.indoor_cell(plan, id):
+			var parts = id.split(",")
+			cells[Vector2i(int(parts[0]), int(parts[1]))] = true
+	var ordered = cells.keys()
+	ordered.sort_custom(func(a, b): return a.y < b.y or (a.y == b.y and a.x < b.x))
+	for start in ordered:
 		if not cells.has(start):
 			continue
 		var w := 1

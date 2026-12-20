@@ -178,7 +178,7 @@ static func wall(root: Node3D, p: Vector3, vertical: bool, kind: String, pack: N
 
 ## Rebuild the small editable portion only. Island and avatars stay mounted.
 static func house(
-	plan: Dictionary, pack: Node3D, editing: bool, origin: Vector3, trail: Array
+	plan: Dictionary, pack: Node3D, editing: bool, origin: Vector3, terrain
 ) -> Node3D:
 	var root := Node3D.new()
 	var ink := Paint.new()
@@ -189,10 +189,7 @@ static func house(
 			var angle := TAU * step / 80
 			var dot := origin + Vector3(cos(angle), 0, sin(angle)) * Plan.BUILD_RADIUS
 			ink.oval(dot + Vector3.UP * .055, Vector3(.085, .04, .085), PawmateColors.PAPER, 8)
-		for i in range(-3, 4):
-			ink.box(Vector3(i * 2, .021, 0), Vector3(.042, .02, 12), WOOD)
-			ink.box(Vector3(0, .021, i * 2), Vector3(12, .02, .042), WOOD)
-	Plan.Outdoor.build(root, ink, plan, trail, editing)
+		Plan.Outdoor.grid(ink, origin, terrain)
 	for id in plan:
 		if not id.contains(","):
 			continue
@@ -201,6 +198,9 @@ static func house(
 		var kind: String = plan[id]
 		if fields[2] == "f":
 			p += Vector3(1, 0, 1)
+			if kind in Plan.Outdoor.TOOLS:
+				Plan.Outdoor.draw(root, ink, p, kind)
+				continue
 			for i in 5:
 				ink.box(
 					p + Vector3(0, -.08, (i - 2) * .4),

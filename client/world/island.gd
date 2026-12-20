@@ -80,22 +80,6 @@ func beach(root: Node3D, center: Vector3, radii: PackedFloat32Array, lake := fal
 		previous = ring
 
 
-## Meandering dirt trail joins the initial front doorway to the landing.
-func path() -> Array:
-	var trail := [[], [], [], [], []]
-	var left := Vector3(-.9, -.055, 3.9)
-	var right := Vector3(1, -.055, 3.9)
-	for i in 41:
-		var z := 4 + i * .25
-		var mid := Vector3(cos(i * .091) * .55 + .45, -.055, z)
-		var l := mid - Vector3.RIGHT * rng.randf_range(.95, 1.18)
-		var r := mid + Vector3.RIGHT * rng.randf_range(.95, 1.18)
-		trail[maxi(0, ceili(i / 8.) - 1)].append([left, right, r, l])
-		left = l
-		right = r
-	return trail
-
-
 ## Tilt petals toward the initial camera so flowers read against grass.
 func flower(p: Vector3, color: Color):
 	var species := "daisy"
@@ -145,7 +129,8 @@ func build(root: Node3D, pack: Node3D = null):
 	templates = pack
 	rng.seed = 2318
 	shore(root)
-	root.set_meta("trail", path())
+	for i in 82:
+		rng.randf()
 	for i in 16:
 		var a := i * TAU / 16
 		var p := Vector3(cos(a), 0, sin(a)) * rng.randf_range(10.5, 12.9)
@@ -173,6 +158,9 @@ func build(root: Node3D, pack: Node3D = null):
 				[Color.WHITE, Color("#f58348"), Color("#ffd457")][i % 3]
 			)
 	woodland(root, root.get_meta("terrain"))
+	for body in root.get_children():
+		if body is StaticBody3D:
+			root.get_meta("terrain").reserve(body.position)
 	ink.bake(root)
 	for source in instances:
 		batch(root, source, Transform3D.IDENTITY, instances[source])

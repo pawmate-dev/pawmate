@@ -132,16 +132,10 @@ func select(point: Vector2):
 	# instead of creating a physics body for every strip of dirt.
 	if world.building and world.active and not world.editing:
 		var ground: Vector3 = world.ground(point)
-		if world.plan.has(world.Plan.key(floori(ground.x / 2), floori(ground.z / 2))):
-			return
-		var slot := Outdoor.pick(ground, "erase")
-		var feet := Vector2(world.player.position.x, world.player.position.z)
-		if (
-			not slot.is_empty()
-			and Outdoor.present(world.plan, slot)
-			and feet.distance_to(slot[2]) <= RADIUS
-		):
-			callbacks.build_open.call(slot[0])
+		var id = world.Plan.target_key(world.Plan.selection(world.plan, ground, "floor"))
+		var kind = world.plan.get(id, "")
+		if kind in Outdoor.TOOLS and ground.distance_to(world.player.position) <= RADIUS:
+			callbacks.build_open.call("fence" if kind.begins_with("fence") else kind)
 
 
 func activate(node: Node3D):

@@ -6,6 +6,24 @@ const CENTER := Vector3(0, 0, -32)
 const SLICES := 256
 const BANDS := 52
 const MIN_ZOOM := .105
+var occupied := {Vector2i(-1, 3): true}
+
+
+## Reserve every cell intersecting a trunk or stone, including boundary straddlers.
+func reserve(p: Vector3):
+	for x in range(floori((p.x - .45) / 2), floori((p.x + .45) / 2) + 1):
+		for z in range(floori((p.z - .45) / 2), floori((p.z + .45) / 2) + 1):
+			occupied[Vector2i(x, z)] = true
+
+
+func open(cell: Vector2i, water: bool = false) -> bool:
+	if occupied.has(cell):
+		return false
+	var p = Vector3(cell.x * 2 + 1, 0, cell.y * 2 + 1)
+	var g = ground(p)
+	return water or (is_equal_approx(g.x, p.x) and is_equal_approx(g.z, p.z) and g.y < .03)
+
+
 var coast := PackedFloat32Array()
 var lake := PackedFloat32Array()
 var vertices := PackedVector3Array()

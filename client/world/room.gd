@@ -188,12 +188,19 @@ func _exit_tree():
 ## at a deck edge must never switch the next step to the distant beach.
 func constrain_walk(point: Vector3) -> Vector3:
 	var beach := terrain.ground(point)
-	if Plan.Outdoor.length_in_sections(plan) == 0:
-		return beach
-	var deck := Vector3(
-		clampf(point.x, -.92, .92), 0, clampf(point.z, 13.6, Plan.Outdoor.deck_end(plan))
-	)
-	return deck if point.distance_squared_to(deck) < point.distance_squared_to(beach) else beach
+	var closest := beach
+	var cell := Vector2i(floori(point.x / 2), floori(point.z / 2))
+	for offset in [Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		var tile: Vector2i = cell + offset
+		if plan.get(Plan.key(tile.x, tile.y)) == "dock":
+			var deck := Vector3(
+				clampf(point.x, tile.x * 2, tile.x * 2 + 2),
+				0,
+				clampf(point.z, tile.y * 2, tile.y * 2 + 2)
+			)
+			if deck.distance_squared_to(point) < closest.distance_squared_to(point):
+				closest = deck
+	return closest
 
 
 func on_land(point: Vector3) -> bool:
@@ -253,11 +260,12 @@ func relocate():
 
 ## Network layouts and edit snapshots share the same validation boundary.
 func rebuild(value: Dictionary):
-	plan = value if Plan.valid(value) else Plan.initial()
+	var migrated := Plan.Outdoor.migrate(value)
+	plan = migrated if Plan.valid(migrated) else Plan.initial()
 	if building:
 		building.free()
 	building = FallbackHome.house(
-		plan, kit, editing, player.position if editing else Vector3.ZERO, layout.get_meta("trail")
+		plan, kit, editing, player.position if editing else Vector3.ZERO, terrain
 	)
 	layout.add_child(building)
 	roof = building.get_node("Roof")
@@ -277,9 +285,9 @@ func edit_mode(enabled: bool, value: Dictionary):
 	if enabled:
 		before_edit = [focus, zoom, yaw]
 		# Frame the local work area above the three rows of tools.
-		focus = player.position + Vector3.BACK * 3.0
+		focus = player.position + Vector3.RIGHT * 3.0
 		following = false
-		zoom = extent / 14.0
+		zoom = extent / 22.0
 		yaw = 0
 	else:
 		focus = before_edit[0]
@@ -307,7 +315,7 @@ func update_cutaway():
 	if not building or not is_instance_valid(player):
 		return
 	var p := player.position
-	var inside := plan.has(Plan.key(floori(p.x / 2), floori(p.z / 2)))
+	var inside := Plan.indoor_cell(plan, Plan.key(floori(p.x / 2), floori(p.z / 2)))
 	roof.visible = not editing and not inside
 	for node in walls:
 		var normal := node.basis.z

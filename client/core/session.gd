@@ -313,7 +313,7 @@ func receive_plan(remote):
 	if (
 		not remote is Dictionary
 		or not remote.get("cells") is Dictionary
-		or not Plan.valid(remote.cells)
+		or not Plan.valid(Plan.Outdoor.migrate(remote.cells))
 	):
 		return
 	if (
@@ -321,6 +321,7 @@ func receive_plan(remote):
 		or remote.revision <= data.get("revision", 0)
 	):
 		return
+	remote.cells = Plan.Outdoor.migrate(remote.cells)
 	if data.get("pending_plan", false) and data.plan != remote.cells:
 		if data.get("conflict") != remote:
 			data.conflict = remote

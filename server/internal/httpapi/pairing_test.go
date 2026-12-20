@@ -69,7 +69,7 @@ func TestPairingHTTPFlow(t *testing.T) {
 	room := func(token, body string) *httptest.ResponseRecorder {
 		return performJSONRequest(t, router, http.MethodPost, "/api/v1/room", body, "Bearer "+token)
 	}
-	if room("", "{}").Code != http.StatusUnauthorized || room(partner.Token, `{"position":{"x":100,"y":2}}`).Code != http.StatusBadRequest {
+	if room("", "{}").Code != http.StatusUnauthorized || room(partner.Token, `{"position":{"x":1024,"y":2}}`).Code != http.StatusBadRequest {
 		t.Fatal("room accepted an invalid session or position")
 	}
 	if room(invite.InviterToken, `{"position":{"x":4,"y":2,"facing":1.25}}`).Code != http.StatusOK || room(partner.Token, "{}").Body.String() != `{"partner":{"x":4,"y":2,"facing":1.25}}` {

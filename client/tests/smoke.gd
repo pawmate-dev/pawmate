@@ -80,7 +80,8 @@ func check():
 	app.interactions.activate(room.partner)
 	assert(not app.interactions.choices.visible)
 	app.builder_panel.open()
-	assert(not room.editing)
+	assert(room.editing)
+	app.builder_panel.finish(false)
 	app.toast_panel.hide()
 	room.player.position = Vector3(.55, 0, 2.85)
 	room.partner.position = Vector3(1.7, 0, 2.85)
@@ -113,14 +114,14 @@ func check():
 	# adjacent missing tile. Undo must return to the original roof extent.
 	var width: float = room.roof.get_aabb().size.x
 	app.builder_panel.choose("floor")
-	app.builder_panel.place(Vector3(-5, 0, -5))
+	app.builder_panel.place(Vector3(-15, 0, -5))
 	assert(
 		(
 			app.builder_panel.history.is_empty()
 			and app.builder_panel.hint.text == app.l10n.t("buildCloser")
 		)
 	)
-	app.builder_panel.place(Vector3(7, 0, 3))
+	app.builder_panel.place(Vector3(-1, 0, 7))
 	assert(app.builder_panel.hint.text == app.l10n.t("outsidePlot"))
 	app.builder_panel.place(Vector3(5, 0, 3))
 	assert(room.roof.get_aabb().size.x > width and not room.roof.visible)
@@ -353,12 +354,12 @@ func click_button(button: Button):
 ## Repeated clamping at a float32 boundary used to teleport to the beach.
 func check_dock(room):
 	for side in [-1, 1]:
-		var foot := Vector3(0, 0, 16)
+		var foot := Vector3(1, 0, 16)
 		for i in 120:
 			var next: Vector3 = room.constrain_walk(foot + Vector3(side * .05, 0, .03))
 			assert(next.distance_to(foot) < .061 and room.on_land(next))
 			foot = next
-		assert(foot.z > 18.5 and foot.x * side > .9)
+		assert(foot.z > 18.5 and (foot.x - 1) * side > .9)
 		assert(room.constrain_walk(foot - Vector3.BACK * .05).z < foot.z)
 
 
@@ -411,25 +412,25 @@ func check_outdoor(app):
 	assert(room.editing and panel.tool == "road")
 	panel.choose("erase")
 	panel.place(road)
-	assert(room.plan.road1 == "off")
+	assert(not room.plan.has("0,3,f"))
 	var rail := Vector3(2.9, 0, 6.8)
 	panel.place(rail)
-	assert(room.plan.fence3 == "off")
+	assert(not room.plan.has("1,3,f"))
 	panel.choose("road")
 	panel.place(road)
-	assert(not room.plan.has("road1"))
+	assert(room.plan["0,3,f"] == "road")
 	panel.choose("fence")
 	panel.place(rail)
 	assert(room.plan == initial)
 	panel.undo()
-	assert(room.plan.fence3 == "off")
+	assert(not room.plan.has("1,3,f"))
 	await capture("yard")
 	panel.finish(false)
 	assert(room.plan == initial)
-	room.player.position = Vector3(.85, 0, 18)
-	room.partner.position = Vector3(-.85, 0, 18)
+	room.player.position = Vector3(1.85, 0, 21)
+	room.partner.position = Vector3(.15, 0, 21)
 	room.partner_target = room.partner.position
-	panel.open()
+	panel.open("dock")
 	assert(room.editing and panel.tool == "dock")
 	await capture("dock")
 	panel.choose("erase")
@@ -437,17 +438,17 @@ func check_outdoor(app):
 	assert(panel.history.is_empty() and panel.hint.text == app.l10n.t("buildCloser"))
 	panel.place(Vector3(0, 0, 15.4))
 	assert(panel.history.is_empty())
-	panel.place(Vector3(0, 0, 18))
-	assert(room.plan.dock == "3")
+	panel.place(Vector3(1, 0, 21))
+	assert(not room.plan.has("0,10,f"))
 	var shortened: Dictionary = room.plan
 	panel.choose("dock")
-	panel.place(Vector3(0, 0, 18))
+	panel.place(Vector3(1, 0, 21))
 	assert(room.plan == initial)
 	panel.finish(true)
 	room.rebuild(shortened)
 	room.relocate()
 	for foot in [room.player.position, room.partner.position, room.partner_target]:
-		assert(room.on_land(foot) and foot.z > 17 and foot.z < 17.6)
+		assert(room.on_land(foot) and foot.z >= 19 and foot.z <= 20)
 	room.rebuild(initial)
 	room.player.position = origin
 	room.partner.position = partner
@@ -481,7 +482,7 @@ func check_tide(room):
 	assert(high - low > .46 and high < -.22)
 	var previous: Vector3 = room.focus
 	var zoom: float = room.zoom
-	room.focus = Vector3(0, 0, 16)
+	room.focus = Vector3(1, 0, 16)
 	room.zoom = 1.38
 	sea.position.y = low
 	room.adjust_camera()
