@@ -1275,6 +1275,9 @@ func fetch_layout(digest: String):
 		state.vault.write(bytes, "user://home.paw")
 	if waiting:
 		starter.queue_free()
+		for child in room.get_children():
+			if child is StaticBody3D:
+				child.queue_free()
 		room.camera.environment = null
 		for child in page_root.get_children():
 			if child != paper_background:

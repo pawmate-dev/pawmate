@@ -1,5 +1,5 @@
 ## A continuous annular mesh wraps a freshwater lake. The original home
-## remains at (0,0) and the southern landing still starts at z=13.44.
+## remains at (0,0) with a southern landing on the two-metre grid.
 extends RefCounted
 
 const CENTER := Vector3(0, 0, -361)
@@ -21,7 +21,25 @@ func open(cell: Vector2i, water: bool = false) -> bool:
 		return false
 	var p = Vector3(cell.x * 2 + 1, 0, cell.y * 2 + 1)
 	var g = ground(p)
-	return water or (is_equal_approx(g.x, p.x) and is_equal_approx(g.z, p.z) and g.y < .03)
+	return water or (is_equal_approx(g.x, p.x) and is_equal_approx(g.z, p.z))
+
+
+## Sample four corners for a level footing that clears the local slope.
+## Cache only used cells, never allocate the entire island grid.
+var heights := {}
+
+
+func footing(cell: Vector2i) -> float:
+	if heights.has(cell):
+		return heights[cell]
+	var high := 0.
+	for x in [0, 1]:
+		for z in [0, 1]:
+			var h := ground(Vector3(2 * (cell.x + x), 0, 2 * (cell.y + z))).y
+			high = maxf(high, h)
+	var result := snappedf(high, .05)
+	heights[cell] = result
+	return result
 
 
 var coast := PackedFloat32Array()

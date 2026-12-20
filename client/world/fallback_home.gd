@@ -188,6 +188,7 @@ static func house(
 		for step in 80:
 			var angle := TAU * step / 80
 			var dot := origin + Vector3(cos(angle), 0, sin(angle)) * Plan.BUILD_RADIUS
+			dot.y = terrain.ground(dot).y
 			ink.oval(dot + Vector3.UP * .055, Vector3(.085, .04, .085), PawmateColors.PAPER, 8)
 		Plan.Outdoor.grid(ink, origin, terrain)
 	for id in plan:
@@ -196,8 +197,14 @@ static func house(
 		var fields: PackedStringArray = id.split(",")
 		var p := Vector3(int(fields[0]) * 2, 0, int(fields[1]) * 2)
 		var kind: String = plan[id]
+		var cell := Vector2i(int(fields[0]), int(fields[1]))
+		if fields[2] != "f" and not Plan.indoor_cell(plan, Plan.key(cell.x, cell.y)):
+			cell -= Vector2i.RIGHT if fields[2] == "v" else Vector2i.DOWN
+		p.y = terrain.footing(cell)
 		if fields[2] == "f":
 			p += Vector3(1, 0, 1)
+			if p.y > .04 and kind not in ["fence0", "fence1"]:
+				ink.box(p - Vector3.UP * (p.y * .5 + .09), Vector3(2, p.y, 2), Color("#997858"))
 			if kind in Plan.Outdoor.TOOLS:
 				Plan.Outdoor.draw(root, ink, p, kind)
 				continue
@@ -213,5 +220,5 @@ static func house(
 			var vertical := fields[2] == "v"
 			wall(root, p + (Vector3.BACK if vertical else Vector3.RIGHT), vertical, kind, pack)
 	ink.bake(root)
-	preload("res://world/roof.gd").build(root, plan)
+	preload("res://world/roof.gd").build(root, plan, terrain)
 	return root

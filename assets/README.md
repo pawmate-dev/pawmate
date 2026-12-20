@@ -18,5 +18,5 @@ precede 512 radial records in increasing angle from +X toward +Z about
 coast radius, then 97 evenly spaced heights from lake to sea. Radius
 bounds are 60 to 500 metres with at least 40 metres of land. Heights are
 0 to 180 metres. Keep the starter yard flat around (0,0) and southern shore
-at z=15. Placement uses level two-metre cells, with natural obstacles
+at z=15. Placement uses two-metre cells with level footings, with natural obstacles
 reserved separately. Both devices should use the same world revision.

@@ -37,6 +37,8 @@ func batch(root: Node3D, node: Node3D, local: Transform3D, placements: Array, sl
 		for i in placements.size():
 			multi.set_instance_transform(i, placements[i] * local)
 		group.multimesh = multi
+		if slot in ["marigold", "daisy", "poppy", "aster"]:
+			group.set_meta("summer", true)
 		if slot in ["bare", "oak", "maple", "pine"]:
 			group.set_meta("foliage", slot)
 			if node.get_active_material(0) is ShaderMaterial:
@@ -142,11 +144,12 @@ func build(root: Node3D, pack: Node3D = null):
 		var p := Vector3(cos(a), 0, sin(a)) * rng.randf_range(10.5, 12.9)
 		if i != 4:
 			tree(root, p, i)
+	var tufts := Paint.new()
 	for i in 260:
 		var p := Vector3.RIGHT.rotated(Vector3.UP, rng.randf() * TAU) * rng.randf_range(6.3, 13.6)
 		if (absf(p.x) < 6.3 and absf(p.z) < 6.3) or (p.z > 0 and absf(p.x) < 2):
 			continue
-		ink.oval(p - Vector3.UP * .08, Vector3(.23, .021, .15), Color("#92ac62"), 5)
+		tufts.oval(p - Vector3.UP * .08, Vector3(.23, .021, .15), Color("#92ac62"), 5)
 		if i % 6 == 0:
 			for j in 4:
 				flower(
@@ -163,6 +166,7 @@ func build(root: Node3D, pack: Node3D = null):
 				Vector3(side * (2.64 + .44 * i), 0, 7.22 + .13 * sin(i)),
 				[Color.WHITE, Color("#f58348"), Color("#ffd457")][i % 3]
 			)
+	tufts.bake(root).set_meta("summer", true)
 	woodland(root, root.get_meta("terrain"))
 	for body in root.get_children():
 		if body is StaticBody3D:

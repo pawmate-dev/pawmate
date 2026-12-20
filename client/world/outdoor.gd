@@ -51,12 +51,18 @@ static func grid(ink, origin: Vector3, terrain):
 	for x in range(floori(origin.x / 2) - 6, floori(origin.x / 2) + 7):
 		for z in range(floori(origin.z / 2) - 6, floori(origin.z / 2) + 7):
 			var p := Vector3(x * 2 + 1, .04, z * 2 + 1)
-			if p.distance_to(origin) > 12.01 or not terrain.open(Vector2i(x, z), true):
+			if (
+				Vector2(p.x - origin.x, p.z - origin.z).length() > 12.01
+				or not terrain.open(Vector2i(x, z), true)
+			):
 				continue
-			var color = PawmateColors.PAPER if terrain.open(Vector2i(x, z)) else PawmateColors.SKY
+			p.y += terrain.footing(Vector2i(x, z))
+			var color = (
+				PawmateColors.SOFT_BROWN if terrain.open(Vector2i(x, z)) else PawmateColors.LAVENDER
+			)
 			for s in [-1, 1]:
-				ink.box(p + Vector3.RIGHT * .98 * s, Vector3(.03, .02, 1.96), color)
-				ink.box(p + Vector3.BACK * .98 * s, Vector3(1.96, .02, .03), color)
+				ink.box(p + Vector3.RIGHT * .98 * s, Vector3(.047, .02, 1.96), color)
+				ink.box(p + Vector3.BACK * .98 * s, Vector3(1.96, .02, .047), color)
 
 
 static func draw(root, ink, p: Vector3, kind: String):

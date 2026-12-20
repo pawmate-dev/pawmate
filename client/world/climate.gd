@@ -40,6 +40,8 @@ func refresh(date: Dictionary):
 	if next != season:
 		season = next
 		for child in get_parent().get_children():
+			if child.has_meta("summer"):
+				child.visible = season != 0
 			if child.has_meta("foliage"):
 				var type = child.get_meta("foliage")
 				if type == "bare":
@@ -52,7 +54,7 @@ func refresh(date: Dictionary):
 					)
 			if child.name in ["Highlands", "Islet"]:
 				child.mesh.surface_get_material(0).albedo_color = (
-					Color("#eff5ff") if season == 0 else Color.WHITE
+					Color("#b3bfd0") if season == 0 else Color.WHITE
 				)
 				if child.name == "Highlands":
 					child.mesh.surface_get_material(0).vertex_color_use_as_albedo = season != 0

@@ -28,7 +28,7 @@ var buttons := {}
 var conflict := VBoxContainer.new()
 
 
-## Only the bottom paper card intercepts touch events.
+## Let touches outside the two rails and bottom actions reach the world.
 func mount(world, overlay: Control, strings: AppLocalizations, state, preview: bool):
 	room = world
 	hud = overlay
@@ -48,7 +48,7 @@ func mount(world, overlay: Control, strings: AppLocalizations, state, preview: b
 		rail.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		rail.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 		rail.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		rail.custom_minimum_size.y = 240
+		rail.custom_minimum_size.y = minf(284, get_viewport_rect().size.y * .46)
 		tools.add_child(rail)
 		rail.add_child(box)
 		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL

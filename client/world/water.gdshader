@@ -29,7 +29,7 @@ void fragment() {
 	vec2 p = world_xz;
 	float streak = sin(2.8*p.x + sin(3.2*p.y + TIME)) + sin(p.x*1.9-p.y*5.3-TIME*1.9);
 	float ripples = sin(12.*p.y+1.6*sin(1.9*p.x+TIME*.6)+TIME*2.5);
-	float glitter = smoothstep(1.36,1.83,streak)*smoothstep(.72,.98,ripples);
+	float glitter = (1.-smoothstep(.04,.36,length(fwidth(p))))*smoothstep(1.36,1.83,streak)*smoothstep(.72,.98,ripples);
 	float breaker = sin(19.*depth+TIME*2.8+streak);
 	float edge = 1.-smoothstep(.035,.095,depth+.014*streak);
 	float lace = smoothstep(.78,.98,breaker)*smoothstep(-.1,1.6,streak)*(1.-smoothstep(.1,.54,depth));

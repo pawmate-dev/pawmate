@@ -227,7 +227,24 @@ func constrain_walk(point: Vector3) -> Vector3:
 	var beach := terrain.ground(point)
 	var closest := beach
 	var cell := Vector2i(floori(point.x / 2), floori(point.z / 2))
-	for offset in [Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+	if (
+		plan.has(Plan.key(cell.x, cell.y))
+		and is_equal_approx(beach.x, point.x)
+		and is_equal_approx(beach.z, point.z)
+	):
+		closest.y = terrain.footing(cell)
+		return closest
+	for offset in [
+		Vector2i.ZERO,
+		Vector2i.LEFT,
+		Vector2i.RIGHT,
+		Vector2i.UP,
+		Vector2i.DOWN,
+		Vector2i.ONE,
+		-Vector2i.ONE,
+		Vector2i(-1, 1),
+		Vector2i(1, -1)
+	]:
 		var tile: Vector2i = cell + offset
 		if plan.get(Plan.key(tile.x, tile.y)) == "dock":
 			var deck := Vector3(
@@ -318,7 +335,7 @@ func edit_mode(enabled: bool, value: Dictionary):
 	editing = enabled
 	if enabled:
 		before_edit = [focus, zoom, yaw]
-		# Frame the local work area above the three rows of tools.
+		# Frame the local work area to the left of the two rails.
 		focus = player.position + Vector3.RIGHT * 3.0
 		following = false
 		zoom = extent / 22.0
@@ -338,9 +355,17 @@ func edit_mode(enabled: bool, value: Dictionary):
 
 ## Project gesture midpoints onto the ground instead of using a fixed yaw.
 func ground(point: Vector2) -> Vector3:
-	return Plane(Vector3.UP, 0).intersects_ray(
-		camera.project_ray_origin(point), camera.project_ray_normal(point)
-	)
+	var start := camera.project_ray_origin(point)
+	var ray := camera.project_ray_normal(point)
+	var hit: Vector3 = Plane(Vector3.UP, focus.y if editing else 0.).intersects_ray(start, ray)
+	if editing:
+		for i in 3:
+			var cell := Vector2i(floori(hit.x / 2), floori(hit.z / 2))
+			var next = Plane(Vector3.UP, terrain.footing(cell)).intersects_ray(start, ray)
+			if not next is Vector3:
+				break
+			hit = next
+	return hit
 
 
 ## Test the avatar's feet against the actual floor grid, including furnished

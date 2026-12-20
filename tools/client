@@ -45,7 +45,10 @@ godot --headless --path client --import
 case "$target" in
   run) exec godot --path client ;;
   demo) exec godot --path client -- --demo ;;
-  integration) PAWMATE_TEST_GODOT=1 go -C server test ./internal/httpapi -count=1 -run TestGodotClient -v ;;
+  integration)
+    unset DBUS_SESSION_BUS_ADDRESS
+    PAWMATE_TEST_GODOT=1 go -C server test ./internal/httpapi -count=1 -run TestGodotClient -v
+    ;;
   test)
     XDG_DATA_HOME="$(mktemp -d)"
     XDG_CONFIG_HOME="$(mktemp -d)"
