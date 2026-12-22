@@ -451,19 +451,62 @@ def landscape():
             + 6 * cos(6 * a - 0.6)
             + 3 * sin(9 * a)
         )
+        # Keep every old parcel, extending only into the ocean. The protected
+        # landing faces south, with a pair of spurs to either side of the bay.
+        headland = (0.5 + 0.5 * cos(11 * a + 0.8 * sin(6 * a))) ** 2
+        headland *= 0.67 + 0.33 * sin(23 * a + sin(5 * a))
+        coast += (29 * headland + 5 * (1 + sin(33 * a))) * ease(0.05, 0.25, 1 - sin(a))
+        coast += 23 * exp(-(((a - 1.375) / 0.064) ** 2)) + 16 * exp(-(((a - 1.76) / 0.054) ** 2))
+        if abs(a - tau / 4) < 0.078:
+            coast = 376 + (coast - 376) * ease(0.061, 0.078, abs(a - tau / 4))
         data.extend(struct.pack("<ff", lake, coast))
         for j in range(97):
             u = j / 96
             r = lake + (coast - lake) * u
-            x, z = r * cos(a) / 8, r * sin(a) / 8
-            ridge = 0.54 + 0.067 * sin(0.28 * x) + 0.042 * cos(0.58 * x)
-            peak = 85 + 26 * cos(0.535 * x) + 11 * sin(0.9 * x) + 6 * cos(1.25 * x)
-            hills = max(0, 4 * cos(0.34 * z) + 5 * sin(0.23 * x + 0.2 * z))
+            x, z = r * cos(a), r * sin(a)
+            inland = coast - r
+            # Oblique mountain blocks, not concentric rings. Distances and
+            # Gaussian half widths are metres in the original survey grid.
+            xx = x + 6 * sin(z / 35) + 3 * sin(x / 18 + z / 21)
+            zz = z + 7 * sin(x / 39) + 3 * cos(z / 23 - x / 27)
+
+            def spur(cx, cz, length, width, bearing, xx=xx, zz=zz):
+                dx, dz = xx - cx, zz - cz
+                along = dx * cos(bearing) + dz * sin(bearing)
+                across = dz * cos(bearing) - dx * sin(bearing)
+                return exp(-((along / length) ** 2) - (across / width) ** 2)
+
+            massif = (
+                107 * spur(-117, -197, 151, 83, -0.48)
+                + 73 * spur(136, -163, 121, 63, 0.72)
+                + 57 * spur(231, 21, 144, 79, 1.36)
+                + 68 * spur(-208, 42, 135, 69, 1.15)
+                + 38 * spur(-96, 213, 125, 63, -0.74)
+                + 32 * spur(135, 247, 121, 62, 0.87)
+            )
+            draw = abs(xx + 34 * sin(zz / 84) + 0.46 * zz - 137)
+            fold = 1 - 0.35 * exp(-((draw / 24) ** 2))
+            knoll = (
+                5
+                + 2.2 * sin(xx / 31 + zz / 47)
+                + 1.6 * cos(zz / 22 - xx / 38)
+                + 0.67 * sin(xx / 11) * cos(zz / 14)
+            )
+            # A coastal terrace carries the town west and east of the landing.
+            apron = ease(22, 81, math.hypot(max(0, abs(x) - 26), z - 361))
+            exposure = ease(0.06, 0.54, headland) * (1 - ease(0.82, 0.99, sin(a)))
+            cliff = exposure * (9 + 6 * cos(7 * a) + 2 * sin(29 * a))
+            # A low marine bench lies under each sharp bluff. Bays taper
+            # gradually, and both valley floors and lake margins drain down.
+            toe = cliff * (0.22 + 0.78 * ease(0, 7, inland)) * exp(-((inland / 47) ** 2))
             height = (
-                ease(0.02, 0.2, u)
-                * (1 - ease(0.83, 0.99, u))
-                * ease(3, 20, -z)
-                * (hills + peak * exp(-(((u - ridge) * 5) ** 2)))
+                apron
+                * ease(0, 50, r - lake)
+                * (
+                    (massif * fold + knoll) * ease(-2, 74, inland)
+                    + toe
+                    + 0.19 * sin(xx / 4.6) * cos(zz / 6.8) * ease(3, 20, inland)
+                )
             )
             data.extend(struct.pack("<f", height))
     (OUT / "world.pwi").write_bytes(data)
