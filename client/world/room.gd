@@ -22,6 +22,9 @@ var kit: Node3D
 var building: Node3D
 ## View-only cutaway state, derived from the local avatar and floor plan.
 var roof: MeshInstance3D
+const Shops = preload("res://world/shops.gd")
+var shops := []
+var inside_shop := false
 var walls: Array[Node3D] = []
 var editing := false
 var plan: Dictionary = {}
@@ -140,6 +143,8 @@ func install(scene: Node3D, role: String, snapshot: Dictionary) -> bool:
 	if kit:
 		kit.free()
 	kit = replacement
+	shops.clear()
+	inside_shop = false
 	building = null
 	roof = null
 	walls.clear()
@@ -312,13 +317,31 @@ func relocate():
 func rebuild(value: Dictionary):
 	var migrated := Plan.Outdoor.migrate(value)
 	plan = migrated if Plan.valid(migrated) else Plan.initial()
+	layout.get_node("Snow").invalidate()
 	if building:
 		building.free()
 	building = FallbackHome.house(
 		plan, kit, editing, player.position if editing else Vector3.ZERO, terrain
 	)
 	layout.add_child(building)
+	shops = Shops.build(self)
+	layout.get_node("Ocean").reflect_landing(plan, terrain)
 	roof = building.get_node("Roof")
+	daylight.lantern.visible = false
+	for id in plan:
+		if plan[id] == "door" and id.ends_with(",h"):
+			var parts = id.split(",")
+			var x := int(parts[0])
+			var z := int(parts[1])
+			if (
+				Plan.indoor_cell(plan, Plan.key(x, z - 1))
+				and not Plan.indoor_cell(plan, Plan.key(x, z))
+			):
+				daylight.lantern.position = Vector3(
+					x * 2 + 1, 1.92 + terrain.footing(Vector2i(x, z - 1)), z * 2 + .34
+				)
+				daylight.lantern.visible = not editing
+				break
 	walls.clear()
 	for node in building.get_children():
 		if node.is_in_group("cutaway"):
@@ -375,6 +398,7 @@ func update_cutaway():
 		return
 	var p := player.position
 	var inside := Plan.indoor_cell(plan, Plan.key(floori(p.x / 2), floori(p.z / 2)))
+	inside_shop = Shops.reveal(shops, Vector2i(floori(p.x / 2), floori(p.z / 2)), self)
 	roof.visible = not editing and not inside
 	for node in walls:
 		var normal := node.basis.z
@@ -582,14 +606,24 @@ func _physics_process(delta):
 		player.rotation.y = lerp_angle(
 			player.rotation.y, atan2(player.velocity.x, player.velocity.z), .24
 		)
+		# A fixed horizontal speed would make climbs faster than flat travel.
+		# Shorten only natural hillside steps, leaving the dock and stairs intact.
+		if terrain and player.position.y > .05:
+			var predicted := constrain_walk(player.position + player.velocity * delta)
+			var run: float = player.velocity.length() * delta
+			if run > .00001:
+				var grade: float = (predicted.y - player.position.y) / run
+				player.velocity /= sqrt(1. + minf(9., grade * grade))
 		player.move_and_slide()
 		if building:
 			player.position = constrain_walk(player.position)
 		following = true
 		update_cutaway()
 		moved.emit(Vector2(player.position.x, player.position.z), wrapf(player.rotation.y, -PI, PI))
-	local_pose.step(last_position.distance_to(player.position), delta)
-	remote_pose.step(partner_step, delta)
+	local_pose.step(last_position.distance_to(player.position), delta, reduced_motion)
+	remote_pose.step(partner_step, delta, reduced_motion)
+	if terrain:
+		layout.get_node("Snow").advance(delta)
 	if gesture:
 		gesture_time += delta
 		var weight := smoothstep(0, .29, gesture_time)

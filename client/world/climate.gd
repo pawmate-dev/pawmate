@@ -133,6 +133,7 @@ func _process(delta):
 		drops.visible = (
 			drops.emitting
 			and not room.editing
+			and not room.inside_shop
 			and room.zoom > .3
 			and (not room.roof or room.roof.visible)
 		)

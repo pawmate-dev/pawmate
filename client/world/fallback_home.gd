@@ -4,8 +4,8 @@ class_name FallbackHome
 extends RefCounted
 const Paint = preload("res://world/sculpt.gd")
 const Plan = preload("res://world/plan.gd")
-const WOOD = Color("#aa6446")
-const CREAM = Color("#fff2d6")
+const WOOD = Color("#71604c")
+const CREAM = Color("#f2eee3")
 const GREEN = Color("#589955")
 const ROSE = Color("#f78a78")
 
@@ -107,13 +107,91 @@ static func furniture(root: Node3D, id: String, p: Vector3, turn: int, pack: Nod
 		)
 
 
+## A shallow cedar planter with clusters of leaves and flowers. Keep
+## everything on the sill so the floor below stays available for furniture.
+static func window_box(ink: Paint):
+	var center := Vector3(0, .79, .235)
+	ink.box(center, Vector3(1.44, .22, .26), WOOD)
+	ink.box(center + Vector3.UP * .11, Vector3(1.5, .05, .29), Color("#d59c6e"))
+	ink.box(center + Vector3.UP * .137, Vector3(1.39, .02, .22), Color("#654535"))
+	for i in 9:
+		var bud := center + Vector3((i - 4) * .15, .24 + .04 * sin(i * 2.4), .035 * cos(i * 3.))
+		for side in [-1, 1]:
+			ink.oval(
+				bud + Vector3(.064 * side, -.066, .05 * side),
+				Vector3(.115, .07, .09),
+				Color("#488b72").lightened(.09 * (i % 3)),
+				6
+			)
+		var color := [Color("#fff4d4"), Color("#ed8372"), Color("#ffc564")][i % 3] as Color
+		for j in 5:
+			var angle := TAU * j / 5
+			ink.oval(
+				bud + Vector3(.05 * cos(angle), .048 * sin(angle), .048),
+				Vector3(.042, .044, .036),
+				color,
+				5
+			)
+		ink.oval(bud + Vector3.BACK * .079, Vector3.ONE * .03, Color("#e99a43"), 5)
+
+
+## Exterior meter, rain pipe and louvred compressor share the wall mesh.
+## Only a street-facing panel beside a door receives this assembly.
+static func service_panel(ink: Paint):
+	var steel := Color("#536b70")
+	var enamel := Color("#d6d9ca")
+	ink.box(Vector3(.72, 1.11, .14), Vector3(.078, 2.19, .08), steel)
+	for y in [.28, 1.14, 1.95]:
+		ink.box(Vector3(.72, y, .14), Vector3(.124, .056, .11), enamel)
+	ink.box(Vector3(.37, 1.51, .133), Vector3(.31, .43, .12), steel)
+	ink.box(Vector3(.37, 1.51, .201), Vector3(.27, .39, .036), enamel)
+	ink.box(Vector3(.37, 1.59, .222), Vector3(.16, .064, .019), steel)
+	for x in [.33, .41]:
+		ink.box(Vector3(x, 1.07, .14), Vector3(.029, .58, .034), steel)
+	ink.box(Vector3(-.04, .51, .182), Vector3(1.14, .64, .202), steel)
+	ink.box(Vector3(-.04, .54, .206), Vector3(1.12, .57, .189), enamel)
+	ink.box(Vector3(-.19, .54, .307), Vector3(.72, .47, .028), steel)
+	for j in 8:
+		ink.box(Vector3(-.19, .34 + .058 * j, .33), Vector3(.74, .024, .038), enamel)
+	ink.box(Vector3(.33, .69, .308), Vector3(.19, .055, .032), Color("#5093a1"))
+
+
+static var glazing: QuadMesh
+
+
+## A shared glass sheet lets the interior show through without adding
+## transparent passes to the walls, roof, floor or other opaque batches.
+static func window_pane(node: Node3D):
+	if not glazing:
+		glazing = QuadMesh.new()
+		glazing.size = Vector2(1.34, 1.14)
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://world/pane.gdshader")
+		glazing.material = mat
+	var pane := MeshInstance3D.new()
+	pane.mesh = glazing
+	pane.position.y = 1.42
+	pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.add_child(pane)
+
+
 ## Each edge owns one blocker except doors, where two jambs leave a 1.36 m
 ## passage. Shrinking the visual group never changes physics.
-static func wall(root: Node3D, p: Vector3, vertical: bool, kind: String, pack: Node3D):
+static func wall(
+	root: Node3D,
+	p: Vector3,
+	vertical: bool,
+	kind: String,
+	pack: Node3D,
+	street := false,
+	facing := 1
+):
 	var node := Node3D.new()
 	root.add_child(node)
 	node.position = p
 	node.rotation.y = PI / 2 if vertical else 0
+	if facing < 0 and kind in ["window", "door"]:
+		node.rotation.y += PI
 	node.add_to_group("cutaway")
 	var ink := Paint.new()
 	if kind == "wall" or kind in ["art", "back"]:
@@ -143,6 +221,68 @@ static func wall(root: Node3D, p: Vector3, vertical: bool, kind: String, pack: N
 			ink.box(Vector3.UP * 1.48, Vector3(.07, 1.36, .1), WOOD)
 			ink.box(Vector3.UP * 1.55, Vector3(1.4, .063, .1), WOOD)
 			ink.box(Vector3.UP * 2.07, Vector3(1.46, .16, .19), WOOD)
+	# Trim follows the visual cutaway. Both wall orientations have
+	# finished faces, including when rooms share a grid edge.
+	for side in [-1, 1]:
+		ink.box(Vector3(side * .947, 1.1, 0), Vector3(.106, 2.2, .21), WOOD)
+		if kind != "door":
+			ink.box(Vector3(0, .105, side * .085), Vector3(1.9, .21, .05), WOOD)
+			for row in 3:
+				ink.box(
+					Vector3(0, .27 + row * .134, side * .088),
+					Vector3(1.87, .125, .04),
+					Color("#a89474")
+				)
+	if kind == "window":
+		# Sliding panes are inset so both faces of the timber lattice read.
+		ink.finish = Paint.Finish.LINEN
+		for side in [-1, 1]:
+			for fold in 4:
+				ink.box(
+					Vector3(side * (.60 - fold * .056), 1.42, -.108 - .022 * (fold % 2)),
+					Vector3(.067, 1.12, .026),
+					Color("#e7dfc5").darkened(.09 * (fold % 2))
+				)
+		ink.finish = Paint.Finish.TIMBER
+		for i in [-1, 1]:
+			ink.box(Vector3(i * .33, 1.42, 0), Vector3(.031, 1.14, .085), WOOD)
+			ink.box(Vector3(0, 1.82, i * .044), Vector3(1.35, .033, .038), WOOD)
+		if facing != 0:
+			window_box(ink)
+	elif kind == "door":
+		ink.box(Vector3.UP * 2.1, Vector3(1.87, .2, .25), WOOD)
+		ink.box(Vector3.UP * 2.22, Vector3(1.96, .065, .38), Color("#c69167"))
+	# Short standing-seam rain hoods are attached to the moving wall.
+	if kind in ["door", "window"] and facing != 0:
+		var top := Vector3(0, 2.135, 0)
+		var lip := Vector3(0, 1.985, .57)
+		var span := Vector3.RIGHT * .97
+		ink.quad(top - span, top + span, lip + span, lip - span, Color("#63848a"))
+		ink.box(lip, Vector3(1.98, .067, .058), Color("#314957"))
+		for j in 7:
+			var at := Vector3(.31 * (j - 3), .009, 0)
+			ink.quad(
+				top + at,
+				top + at + Vector3.RIGHT * .021,
+				lip + at + Vector3.RIGHT * .021,
+				lip + at,
+				Color("#bad0c8")
+			)
+		for side in [-1, 1]:
+			ink.box(Vector3(side * .79, 1.93, .29), Vector3(.057, .072, .56), WOOD)
+	elif kind == "wall":
+		for j in 10:
+			ink.box(
+				Vector3(.175 * (j - 4.5), 1.36, .077), Vector3(.021, 1.65, .026), Color("#c6bca4")
+			)
+	if street and kind == "wall":
+		service_panel(ink)
+	if kind == "door":
+		ink.finish = Paint.Finish.METAL
+		ink.box(Vector3(.815, 1.68, .16), Vector3(.193, .31, .15), Color("#42565b"))
+		ink.finish = Paint.Finish.LAMP
+		ink.box(Vector3(.815, 1.68, .2), Vector3(.15, .224, .12), Color("#fff2bf"))
+		ink.finish = Paint.Finish.PLAIN
 	# Preserve readable openings even from directly overhead.
 	if kind == "door":
 		for side in [-1, 1]:
@@ -152,7 +292,7 @@ static func wall(root: Node3D, p: Vector3, vertical: bool, kind: String, pack: N
 		for side in [-1, 1]:
 			ink.box(Vector3(.36 * side, 2.29, 0), Vector3(.62, .08, .2), Color("#81bccf"))
 	else:
-		ink.box(Vector3.UP * 2.22, Vector3(2, .09, .2), Color("#b76941"))
+		ink.box(Vector3.UP * 2.22, Vector3(2, .09, .2), Color("#625443"))
 		if kind in ["art", "back"]:
 			ink.box(Vector3(0, 2.3, .18 if kind == "art" else -.18), Vector3(1, .08, .21), ROSE)
 	ink.bake(node)
@@ -172,16 +312,20 @@ static func wall(root: Node3D, p: Vector3, vertical: bool, kind: String, pack: N
 		obj.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		caster.add_child(shadow)
+	if kind == "window":
+		window_pane(node)
 	if kind != "door":
 		Paint.block(root, p + Vector3.UP, Vector3(.16, 2, 2) if vertical else Vector3(2, 2, .16))
 
 
 ## Rebuild the small editable portion only. Island and avatars stay mounted.
 static func house(
-	plan: Dictionary, pack: Node3D, editing: bool, origin: Vector3, terrain
+	plan: Dictionary, pack: Node3D, editing: bool, origin: Vector3, terrain, business := false
 ) -> Node3D:
 	var root := Node3D.new()
 	var ink := Paint.new()
+	if not business:
+		preload("res://world/harbor.gd").build(ink, plan, terrain)
 	if editing:
 		# Dotted reach boundary and a raised marker for the hidden avatar.
 		ink.oval(origin + Vector3.UP * .08, Vector3(.23, .08, .23), PawmateColors.ROSE)
@@ -208,17 +352,49 @@ static func house(
 			if kind in Plan.Outdoor.TOOLS:
 				Plan.Outdoor.draw(root, ink, p, kind)
 				continue
+			ink.finish = Paint.Finish.TIMBER
 			for i in 5:
 				ink.box(
 					p + Vector3(0, -.08, (i - 2) * .4),
 					Vector3(1.985, .16, .388),
-					Color("#f7c483").lightened(.06 * (i % 3))
+					Color("#dfb485").lightened(.06 * (i % 3))
 				)
+			ink.finish = Paint.Finish.PLAIN
+			if kind.begins_with("table"):
+				# Woven border and stripes stay inside the occupied cell.
+				ink.box(p + Vector3.UP * .009, Vector3(1.82, .016, 1.64), Color("#467879"))
+				ink.box(p + Vector3.UP * .019, Vector3(1.69, .008, 1.51), Color("#84b9aa"))
+				for side in [-1, 1]:
+					for stripe in 2:
+						ink.box(
+							p + Vector3(0, .026, side * (.64 + stripe * .056)),
+							Vector3(1.69, .004, .024),
+							CREAM
+						)
 			if kind != "floor":
 				furniture(root, kind.left(-1), p, int(kind.right(1)), pack)
 		else:
 			var vertical := fields[2] == "v"
-			wall(root, p + (Vector3.BACK if vertical else Vector3.RIGHT), vertical, kind, pack)
+			var next := Vector2i(int(fields[0]), int(fields[1]))
+			var previous := next - (Vector2i.RIGHT if vertical else Vector2i.DOWN)
+			var facing := (
+				int(Plan.indoor_cell(plan, Plan.key(previous.x, previous.y)))
+				- int(Plan.indoor_cell(plan, Plan.key(next.x, next.y)))
+			)
+			var street: bool = (
+				not vertical
+				and not Plan.indoor_cell(plan, Plan.key(int(fields[0]), int(fields[1])))
+				and plan.get(Plan.key(int(fields[0]) - 1, int(fields[1]), "h")) == "door"
+			)
+			wall(
+				root,
+				p + (Vector3.BACK if vertical else Vector3.RIGHT),
+				vertical,
+				kind,
+				pack,
+				street,
+				facing
+			)
 	ink.bake(root)
 	preload("res://world/roof.gd").build(root, plan, terrain)
 	return root
