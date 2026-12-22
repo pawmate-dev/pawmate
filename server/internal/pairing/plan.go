@@ -29,6 +29,18 @@ func (p Plan) Valid() bool {
 			continue
 		}
 		indoor++
+		if id == "town" {
+			if !validLots(p.Cells, kind) {
+				return false
+			}
+			continue
+		}
+		if shopItem.MatchString(id) {
+			if !furnishing.MatchString(kind) {
+				return false
+			}
+			continue
+		}
 		if !cellPattern.MatchString(id) {
 			return false
 		}
