@@ -50,7 +50,12 @@ void fragment() {
 		// Replace distant subpixel leaves by massed lights and cool notches.
 		float ridge=field(.22*p)+.45*field(.53*p);
 		float brush=smoothstep(.59,.83,ridge)-.42;
-		paint+=vec3(.12,.106,.043)*brush*smoothstep(.8,8.,world.y);
+		paint+=vec3(.064,.056,.027)*brush*smoothstep(.8,8.,world.y);
+		// The footpath uses the exact surface, so even steep sections stay flush.
+		float trail=6.+6.*sin(p.y*.067)+2.*sin(p.y*.13);
+		float verge=abs(p.x-trail)+.34*(field(p*1.8)-.5);
+		float path=(1.-smoothstep(.82,1.28,verge))*smoothstep(-182.,-178.,p.y)*(1.-smoothstep(-16.,-12.,p.y));
+		paint=mix(paint,vec3(.76,.63,.44)+.065*(field(p*3.)-.5),path);
 	}
 	float pixel=length(fwidth(world));
 	float fine=1.-smoothstep(.025,.13,pixel);
@@ -80,7 +85,8 @@ void fragment() {
 		EMISSION=vec3(.88,.53,.18)*lit;
 	}
 	if (finish==6) {
-		float damp=1.-smoothstep(.02,.29,world.y-island_light.w);
+		float damp=1.-smoothstep(.03,.32,world.y-island_light.w);
+		paint+=.037*(field(p*22.)-.5)*fine;
 		paint*=mix(vec3(1.),vec3(.66,.79,.78),damp);
 	}
 	if ((finish==2 || finish==1 || finish==4) && island_light.z>0. && fine>0.) {
