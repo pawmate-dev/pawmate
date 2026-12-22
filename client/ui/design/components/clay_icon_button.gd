@@ -1,4 +1,4 @@
-## Focusable icon with a 44px hit area and a localized tooltip.
+## Focusable icon with a 48px hit area and a localized tooltip.
 class_name ClayIconButton
 extends Button
 
@@ -9,7 +9,7 @@ var icon_control: Control
 func _init(label: String, icon: Control, action: Callable):
 	accessibility_name = label
 	tooltip_text = label
-	custom_minimum_size = Vector2(44, 44)
+	custom_minimum_size = Vector2(48, 48)
 	size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	focus_mode = Control.FOCUS_ALL
@@ -32,6 +32,3 @@ func _init(label: String, icon: Control, action: Callable):
 	add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	center.add_child(icon_control)
-	button_down.connect(func(): center.position.y = 2)
-	button_up.connect(func(): center.position.y = 0)
-	mouse_exited.connect(func(): center.position.y = 0)

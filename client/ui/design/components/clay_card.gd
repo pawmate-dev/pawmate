@@ -1,15 +1,15 @@
-## A raised clay surface with optional per-edge padding.
+## A flat paper panel with optional per-edge padding.
 class_name ClayCard
 extends PanelContainer
 
 var color := PawmateColors.CARD
 
 
-## The same soft rim surrounds full modals and inset cards.
+## The same fine keyline surrounds full modals and inset cards.
 static func stylebox(
 	fill := PawmateColors.CARD, padding := 20.0, edges: Variant = null
 ) -> StyleBoxFlat:
-	var box := PawmateColors.surface(fill, 24, 4)
+	var box := PawmateColors.surface(fill, 20 if padding == 6 else 14, 2)
 	if edges is Array:
 		var inset := Vector4(edges[0], edges[1], edges[2], edges[3])
 		box.content_margin_left = inset.x
