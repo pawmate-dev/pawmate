@@ -224,7 +224,7 @@ func _exit_tree():
 ## Project onto the nearest part of the walkable union. Float rounding
 ## at a deck edge must never switch the next step to the distant beach.
 func constrain_walk(point: Vector3) -> Vector3:
-	var beach := terrain.ground(point)
+	var beach := terrain.ground(point, true)
 	var closest := beach
 	var cell := Vector2i(floori(point.x / 2), floori(point.z / 2))
 	if (

@@ -536,11 +536,28 @@ func check_tide(room):
 func check_highlands(room):
 	var terrain = room.terrain
 	assert(room.layout.has_node("Lake") and room.layout.has_node("Ocean"))
+	# Both triangles and the wrap seam must agree with actor height.
+	for i in range(0, terrain.SLICES, 7):
+		for row in [2, 47, 89, 94]:
+			var a: int = row * terrain.SLICES + i
+			var b: int = row * terrain.SLICES + (i + 1) % terrain.SLICES
+			for k in [b, a + terrain.SLICES]:
+				var v = terrain.vertices
+				var sample: Vector3 = (v[a] + v[b + terrain.SLICES] + v[k]) / 3.
+				assert(absf(terrain.ground(sample).y - sample.y - .08) < .005)
+		assert(
+			is_equal_approx(
+				terrain.seabed(i, 0., false), terrain.vertices[terrain.BANDS * terrain.SLICES + i].y
+			)
+		)
+		assert(terrain.seabed(i, 18., false) < -1.)
 	var highest := Vector3.ZERO
 	for p in terrain.vertices:
 		if p.y > highest.y:
 			highest = p
 	assert(highest.y > 95 and not room.on_land(terrain.CENTER) and room.on_land(terrain.ISLET))
+	var knoll: Vector3 = terrain.ground(terrain.ISLET + Vector3(-12, 0, 12))
+	assert(knoll.y > 2. and room.on_land(knoll))
 	var recovered: Vector3 = room.safe_point(Vector3(highest.x, 0, highest.z))
 	assert(absf(recovered.y - highest.y) < .15)
 	for i in 64:
