@@ -226,61 +226,104 @@ def companion(name, bob):
 
 
 def canopy(tree, tint, profile, lobes, lean):
-    """Sculpt one continuous crown. Low-frequency variation fades at the poles."""
-    base = len(tree.points)
-    tree.form((0, 3, 0), (1, 1, 1), tint, n=40)
+    """Leaf fans grow out from successive branch tips. Keep shade under each fan."""
     width, height, taper = profile
-    for i in range(base, len(tree.points)):
-        x, neg_z, up = tree.points[i]
-        z, y = -neg_z, up - 3
-        a = math.atan2(z, x)
-        belt = max(0.0, 1 - y * y)
-        wave = math.sin(lobes * a + y * 1.8) + 0.52 * math.cos(3 * a - y)
-        radius = width * (1 - taper * y) * (1 + 0.083 * belt * wave)
-        lift = 0.13 * belt * math.sin(3 * a + 0.6)
-        tree.points[i] = xyz(
-            (x * radius + lean * (y + 0.6), 3 + height * y + lift, z * radius * 0.91)
+    pine = lobes == 6
+    for i in range(16 if pine else 13):
+        t = i / (15 if pine else 12)
+        angle = i * 2.39996 + lobes
+        x, z = math.cos(angle), math.sin(angle)
+        spread = width * (1 - taper * t) * (1 - t**3)
+        r = spread * (0.61 + 0.09 * math.sin(5 * angle))
+        y = 3 + (t * 1.34 - 0.62) * height
+        cx, cz = x * r + lean * (t + 0.1), z * r
+        scale = (0.38 if pine else 0.46) * width + 0.17 * spread
+        base = len(tree.points)
+        tree.form(
+            (cx, y, cz),
+            (scale, scale * (0.48 if pine else 0.69), 0.81 * scale),
+            tint,
+            rot=(0, -angle, -0.18 if pine else 0.16),
+            n=10,
         )
-        # A pale upper wash and cooler underside keep the clay readable in shade.
-        gain = 0.99 + y * 0.16 + 0.03 * wave * belt
-        tree.colors[i] = tuple(min(1.0, c * gain) for c in tree.colors[i][:3]) + (1,)
+        for k in range(base, len(tree.points)):
+            px, nz, up = tree.points[k]
+            a = math.atan2(-nz - cz, px - cx)
+            # Smooth undulations around the perimeter, no speckled pigment.
+            ripple = 1 + 0.105 * math.sin(4 * a + i) + 0.052 * math.sin(7 * a)
+            tree.points[k] = xyz((cx + (px - cx) * ripple, up, cz + (-nz - cz) * ripple))
+            gain = 0.7 + t * 0.39 + 0.28 * (up - y) / scale
+            tree.colors[k] = tuple(c * gain for c in tree.colors[k][:3]) + (1,)
+        if i < 9:
+            tree.form(
+                (cx * 0.5, y - 0.37, cz * 0.5),
+                (0.052, math.hypot(r, 0.74) * 0.56, 0.052),
+                "675344",
+                rot=(0, -angle, -math.atan2(r, 0.74)),
+                taper=-0.5,
+                n=6,
+            )
+
+
+def trunk(tree, lean):
+    """Tapered boughs and a forked bole, shared by winter and summer meshes."""
+    f = tree.form
+    f(
+        (0, 1.07, 0),
+        (0.196, 1.37, 0.179),
+        "685142",
+        0.63,
+        rot=(0, 0, -lean * 0.42),
+        taper=-0.34,
+        n=12,
+    )
+    for i in range(5):
+        a = math.tau * i / 5
+        x, z = math.cos(a), math.sin(a)
+        f(
+            (0.38 * x + 0.06, 1.83 + 0.105 * i, 0.38 * z),
+            (0.086, 0.87, 0.079),
+            "715445",
+            0.71,
+            rot=(0.65 * z, 0, -0.72 * x),
+            taper=-0.62,
+            n=8,
+        )
+        f(
+            (0.17 * x, 0.067, 0.17 * z),
+            (0.09, 0.31, 0.087),
+            "6c5946",
+            0.78,
+            rot=(-0.91 * z, 0, 0.91 * x),
+            n=8,
+        )
 
 
 def grove():
     profiles = [
-        ("oak", "80a575", (1.73, 1.42, 0.08), 5, 0.23),
-        ("maple", "91ae6c", (1.53, 1.59, 0.21), 4, -0.24),
-        ("pine", "599486", (1.31, 1.94, 0.42), 6, 0.12),
+        ("oak", "54886a", (1.57, 1.09, 0.07), 5, 0.30),
+        ("maple", "82a358", (1.38, 1.17, 0.16), 4, -0.32),
+        ("pine", "377664", (1.14, 1.62, 0.54), 6, 0.18),
     ]
     for name, crown, profile, lobes, lean in profiles:
         tree = Clay()
-        f = tree.form
-        f((0, 1.09, 0), (0.365, 1.46, 0.36), "99634c", 0.69, rot=(0, 0, -0.07), taper=-0.25, n=24)
-        for s in (-1, 1):
-            f((s * 0.356, 1.64, 0), (0.145, 0.77, 0.151), "99634c", 0.85, rot=(0, 0, -0.64 * s))
+        trunk(tree, lean)
         canopy(tree, crown, profile, lobes, lean)
-        for i in range(5):
-            a = i * math.tau / 5
-            f(
-                (0.36 * math.cos(a), 0.15, 0.36 * math.sin(a)),
-                (0.115, 0.31, 0.084),
-                "8bb365" if i % 2 else "68975e",
-                rot=(0.78 * math.sin(a), 0, -0.78 * math.cos(a)),
-            )
         tree.emit(name)
         export(name)
     tree = Clay()
-    tree.form((0, 1.1, 0), (0.34, 1.48, 0.33), "99634c", 0.8, taper=-0.45)
-    for s in (-1, 1):
-        tree.form(
-            (s * 0.52, 1.88, 0), (0.15, 0.96, 0.14), "99634c", rot=(0, 0, -s * 0.7), taper=-0.55
-        )
-        tree.form((s * 0.69, 2.56, 0), (0.092, 0.52, 0.089), "99634c", rot=(0, 0, s * 0.19))
-        tree.form((0, 2, s * 0.45), (0.12, 0.8, 0.13), "99634c", rot=(s * 0.69, 0, 0))
+    trunk(tree, 0.14)
     tree.emit("bare")
     export("bare")
     stone = Clay()
     stone.form((0, 0.105, 0), (0.61, 0.454, 0.55), "89919e", 0.72, rot=(0.12, 0.19, -0.14), n=20)
+    for i, (x, z, y) in enumerate(stone.points):
+        stone.points[i] = (
+            x * (1 + 0.18 * math.cos(z * 9 + y * 5)),
+            z,
+            min(0.39 + 0.15 * x, y + 0.041 * math.sin(x * 13 + z * 4)),
+        )
+        stone.colors[i] = linear("acb7aa" if y > 0.31 else "637f82" if y > 0.06 else "455e66")
     stone.emit("stone")
     export("stone")
     for name, petals in [
