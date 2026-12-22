@@ -2,6 +2,7 @@
 ## and vertical edges are canonical even when two rooms share the same wall.
 extends RefCounted
 
+const Town = preload("res://world/town.gd")
 const Outdoor = preload("res://world/outdoor.gd")
 const BUILD_RADIUS := 12.0
 const ITEMS = ["sofa", "bed", "table", "pot"]
@@ -67,7 +68,7 @@ static func initial() -> Dictionary:
 ## Check both network and local plans before constructing geometry. Wall
 ## decorations face an occupied floor cell and never float after demolition.
 static func valid(plan: Dictionary) -> bool:
-	if plan.size() > 1025:
+	if plan.size() > 1025 or not Town.valid(plan):
 		return false
 	var floors := 0
 	var indoor := 0
@@ -77,6 +78,8 @@ static func valid(plan: Dictionary) -> bool:
 		if id == "grid" and plan[id] == "2":
 			continue
 		indoor += 1
+		if id == "town" or (id.begins_with("town:") and Town.valid_item(id, plan[id])):
+			continue
 		var parts: PackedStringArray = id.split(",")
 		if parts.size() != 3:
 			return false
@@ -125,6 +128,23 @@ static func blocked(plan: Dictionary, id: String) -> bool:
 static func edit(
 	plan: Dictionary, target: Vector3i, point: Vector3, tool: String, turn: int
 ) -> Dictionary:
+	var sites := Town.lots(plan)
+	var cell := Vector2i(target.x, target.z)
+	var lot := Town.lot_at(cell)
+	var shop := sites.find(lot)
+	if target.y != 0:
+		var other := cell - (Vector2i.RIGHT if target.y == 1 else Vector2i.DOWN)
+		if shop >= 0 or Town.lot_at(other) in sites:
+			return plan
+	elif shop >= 0:
+		var local := cell - Town.corner(lot)
+		var key_name := Town.item_key(shop, local.y * 3 + local.x)
+		var item := "floor" if tool == "erase" else tool + str(turn % 4)
+		if not Town.valid_item(key_name, item):
+			return plan
+		var revised := plan.duplicate()
+		revised[key_name] = item
+		return revised if valid(revised) else plan
 	var id := target_key(target)
 	var next := plan.duplicate()
 	if tool == "erase":
