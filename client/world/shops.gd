@@ -38,6 +38,8 @@ static func build(room) -> Array:
 		for child in shop.get_children():
 			if child.get_meta("furnishing", "") == "table":
 				counter(child, id)
+			if id == 2 and child.get_meta("furnishing", "") == "sofa":
+				weight_bench(child)
 			if child.is_in_group("cutaway"):
 				walls.append(child)
 		var roof := preload("res://world/storefront.gd").new().build(shop, id, centre, locale)
@@ -125,3 +127,28 @@ static func counter(table: Node3D, id: int):
 			paint.box(p + Vector3(0, .54, .034), Vector3(.74, .43, .018), Color("#99c3ce"))
 	if paint.count:
 		paint.bake(table)
+
+
+## The long bench rotates with the sofa slot and fits its existing blocker.
+## Keep the bar on supports, with paired iron plates and a padded seat.
+static func weight_bench(base: Node3D):
+	for child in base.get_children():
+		if child is Node3D:
+			child.hide()
+	var paint := Paint.new()
+	var steel := Color("#9daeb0")
+	var black := Color("#293846")
+	paint.finish = Paint.Finish.METAL
+	for s in [-1, 1]:
+		paint.box(Vector3(.55 * s, .06, 0), Vector3(.13, .12, .8), black)
+		paint.box(Vector3(.55 * s, .26, 0), Vector3(.11, .42, .11), steel)
+		paint.box(Vector3(-.55, .68, s * .30), Vector3(.08, 1.31, .08), steel)
+		for i in 2:
+			paint.oval(
+				Vector3(-.55, 1.25, s * (.39 + .05 * i)), Vector3(.221, .221, .059), black, 12
+			)
+	paint.box(Vector3(-.55, 1.25, 0), Vector3(.053, .053, .96), steel)
+	paint.finish = Paint.Finish.PLAIN
+	paint.box(Vector3(-.18, .51, 0), Vector3(1.23, .14, .45), Color("#327796"))
+	paint.box(Vector3(.64, .51, 0), Vector3(.34, .14, .45), black)
+	paint.bake(base)
