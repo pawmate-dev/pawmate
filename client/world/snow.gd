@@ -111,7 +111,7 @@ func invalidate():
 	for lot in Town.lots(room.plan):
 		for x in 3:
 			for z in 3:
-				paving[Town.corner(lot) + Vector2i(x, z)] = true
+				paving[lot + Vector2i(x, z)] = true
 	for id in room.plan:
 		if id.ends_with(",f") and room.plan[id] not in ["fence0", "fence1"]:
 			var parts = id.split(",")

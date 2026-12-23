@@ -6,14 +6,14 @@ const Town = preload("res://world/town.gd")
 
 func _initialize():
 	var before := Plan.initial()
-	assert(Town.lots(before) == [0, 1, 2, 3])
-	var moved := Town.move(before, 0, 4)
-	assert(moved.town == "4123" and not before.has("town"))
+	assert(Town.lots(before) == Town.START)
+	var moved := Town.move(before, 0, Vector2i(-20, -3))
+	assert(moved.town == "-20,-3;3,-3;-10,-3;7,-3" and not before.has("town"))
 	moved["groceries"] = "011100"
 	assert(Plan.valid(moved))
-	assert(Town.move(moved, 0, 1) == moved)
+	assert(Town.move(moved, 0, Vector2i(4, -5)) == moved)
 	moved["town:0:3"] = "pot2"
-	assert(Town.shell(moved, 0, 4)["-20,-2,f"] == "pot2")
+	assert(Town.shell(moved, 0, Vector2i(-20, -3))["-20,-2,f"] == "pot2")
 	for key in ["groceries", "town:0:1", "town:4:0", "town:0:9", "-19,0,f"]:
 		var invalid := moved.duplicate()
 		invalid[key] = "floor"
@@ -27,6 +27,9 @@ func _initialize():
 	assert(
 		Plan.edit(furnished, Vector3i(-20, 0, -2), Vector3.ZERO, "erase", 0)["town:0:3"] == "floor"
 	)
-	before["-9,-2,f"] = "floor"
-	assert(Town.lots(before) == [1, 2, 3, 4])
+	before["-6,-2,f"] = "floor"
+	assert(Vector2i(-6, -3) not in Town.lots(before))
+	assert(Town.lots({"town": "4123"})[0] == Vector2i(-20, -3))
+	for value in ["-6,-3;4,-9;-10,-3;7,-3", "1123", "-6,-3;1,0;7,-3", "6123"]:
+		assert(not Town.valid({"town": value}))
 	quit()

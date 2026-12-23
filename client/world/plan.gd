@@ -134,14 +134,13 @@ static func edit(
 ) -> Dictionary:
 	var sites := Town.lots(plan)
 	var cell := Vector2i(target.x, target.z)
-	var lot := Town.lot_at(cell)
-	var shop := sites.find(lot)
+	var shop := Town.venue_at(sites, cell)
 	if target.y != 0:
 		var other := cell - (Vector2i.RIGHT if target.y == 1 else Vector2i.DOWN)
-		if shop >= 0 or Town.lot_at(other) in sites:
+		if shop >= 0 or Town.venue_at(sites, other) >= 0:
 			return plan
 	elif shop >= 0:
-		var local := cell - Town.corner(lot)
+		var local := cell - Vector2i(sites[shop])
 		var key_name := Town.item_key(shop, local.y * 3 + local.x)
 		var item := "floor" if tool == "erase" else tool + str(turn % 4)
 		if not Town.valid_item(key_name, item):
