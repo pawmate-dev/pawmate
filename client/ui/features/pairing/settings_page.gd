@@ -2,6 +2,8 @@
 class_name SettingsPage
 extends ClayScaffold
 
+const Climate = preload("res://world/climate.gd")
+
 var app
 var server_url := ""
 
@@ -96,6 +98,11 @@ func _init(owner_app, server_url_value := ""):
 	language_body.add_child(_language_tile("en", l10n.t("english")))
 	language_body.add_child(_language_tile("zh", l10n.t("chinese")))
 	_gap(column, PawmateSpace.LARGE)
+	if OS.is_debug_build() and is_instance_valid(app.room) and app.room.layout:
+		for child in app.room.layout.get_children():
+			if child is Climate:
+				_add_preview(column, child)
+				break
 	var accessibility := ClayCard.new(PawmateColors.CARD)
 	column.add_child(accessibility)
 	var options := VBoxContainer.new()
@@ -199,3 +206,59 @@ static func _gap(parent: Node, height: float):
 	var node := Control.new()
 	node.custom_minimum_size.y = height
 	parent.add_child(node)
+
+
+## Keep overrides on the mounted world so reopening settings preserves
+## selections. Restoring either source leaves the other choice intact.
+func _add_preview(column: VBoxContainer, climate):
+	var card := ClayCard.new(PawmateColors.CARD)
+	column.add_child(card)
+	var body := VBoxContainer.new()
+	card.add_child(body)
+	body.add_child(_card_title(app.l10n.t("previewWorld")))
+	var light = app.room.daylight
+	var clock := _picker(body, "previewTime")
+	for hour in 24:
+		clock.add_item("%02d:00" % hour)
+	clock.select(light.preview_hour + 1)
+	clock.item_selected.connect(
+		func(index):
+			light.preview_hour = index - 1
+			light.sync()
+	)
+	var weather := _picker(body, "previewWeather")
+	var modes := ["", "clear", "rain", "storm", "snow", "sunshower"]
+	for key in ["previewClear", "previewRain", "previewStorm", "previewSnow", "previewSunshower"]:
+		weather.add_item(app.l10n.t(key))
+	weather.select(modes.find(climate.preview_weather))
+	weather.item_selected.connect(
+		func(index):
+			climate.preview_weather = modes[index]
+			climate.refresh(light.civil())
+	)
+	_gap(column, PawmateSpace.LARGE)
+
+
+## Native keyboard and touch selection with the same focus ring as fields.
+func _picker(body: VBoxContainer, key: String) -> OptionButton:
+	var title := Label.new()
+	title.text = app.l10n.t(key)
+	title.add_theme_color_override("font_color", PawmateColors.INK)
+	body.add_child(title)
+	var picker := OptionButton.new()
+	picker.name = key
+	picker.accessibility_name = title.text
+	picker.tooltip_text = title.text
+	picker.custom_minimum_size.y = 48
+	for state in ["normal", "hover", "pressed", "hover_pressed"]:
+		var well := PawmateColors.surface(PawmateColors.WELL, 12, 2, true)
+		well.content_margin_left = 12
+		well.content_margin_right = 12
+		picker.add_theme_stylebox_override(state, well)
+		picker.add_theme_color_override(
+			"font_" + state + "_color" if state != "normal" else "font_color", PawmateColors.INK
+		)
+	picker.add_theme_stylebox_override("focus", PawmateColors.focus_ring(12))
+	picker.add_item(app.l10n.t("previewAuto"))
+	body.add_child(picker)
+	return picker
