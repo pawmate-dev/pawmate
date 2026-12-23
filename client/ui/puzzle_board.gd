@@ -2,6 +2,7 @@
 ## paper, flat-pigment style of the puzzle set. All gestures emit cell pairs
 ## through the existing ordered multiplayer move interface.
 extends "res://ui/puzzle_painter.gd"
+var water_end := 0.
 
 
 func _init(model, id: String, reduce_motion: bool, preview := false, strings = null):
@@ -18,27 +19,46 @@ func _init(model, id: String, reduce_motion: bool, preview := false, strings = n
 	custom_minimum_size.y = 180 if example and game != "mosaic" else 280
 	if game == "mosaic" and not example:
 		selected_color = clampi(selected_color, 0, maxi(0, puzzle.palette_size - 1))
-	if not example:
-		for i in puzzle.cell_count:
-			if game == "shikaku" and puzzle.values[i] < 0:
-				continue
-			if game == "arrows" and (not puzzle.values[i] or puzzle.heads.get(i, i) != i):
-				continue
-			var button := Button.new()
-			button.flat = true
-			button.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			for state in ["normal", "pressed", "hover"]:
-				button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
-			button.add_theme_stylebox_override("focus", PawmateColors.focus_ring(8))
-			button.pressed.connect(keyboard_pick.bind(i))
-			button.set_meta("cell", i)
-			add_child(button)
-			buttons.append(button)
 	if game == "mosaic":
 		_build_palette()
 	resized.connect(reflow)
 	reflow()
 	refresh()
+
+
+## Pointer input goes directly to the board. Mount keyboard and screen
+## reader targets in short batches so big boards can paint immediately.
+## Stop if the user navigates away during construction.
+func _ready():
+	if example:
+		return
+	var empty := StyleBoxEmpty.new()
+	var focus := PawmateColors.focus_ring(8)
+	var started := Time.get_ticks_usec()
+	for i in puzzle.cell_count:
+		if game == "shikaku" and puzzle.values[i] < 0:
+			continue
+		if game == "arrows" and (not puzzle.values[i] or puzzle.heads.get(i, i) != i):
+			continue
+		var button := Button.new()
+		button.flat = true
+		button.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		for state in ["normal", "pressed", "hover"]:
+			button.add_theme_stylebox_override(state, empty)
+		button.add_theme_stylebox_override("focus", focus)
+		button.pressed.connect(keyboard_pick.bind(i))
+		button.set_meta("cell", i)
+		button.accessibility_name = cell_description(i)
+		button.tooltip_text = button.accessibility_name
+		button.position = center(i) - Vector2.ONE * tile() * .5
+		button.size = Vector2.ONE * tile()
+		add_child(button)
+		buttons.append(button)
+		if Time.get_ticks_usec() - started > 2000:
+			await get_tree().process_frame
+			if not is_inside_tree():
+				return
+			started = Time.get_ticks_usec()
 
 
 ## Mouse emulation handles Android touch as well. Consuming drags here keeps
@@ -291,6 +311,7 @@ func refresh():
 		for i in wet:
 			arrival[i] = water_arrival.get(i, timer + float(wet[i]) * .065)
 		water_arrival = arrival
+		water_end = 0. if arrival.is_empty() else float(arrival.values().max()) + .30
 	if game == "atoms":
 		for key in puzzle.bonds:
 			if old_bonds.get(key, 0) != puzzle.bonds[key]:
@@ -365,5 +386,7 @@ func _process(delta):
 		elif preview_visible:
 			preview_visible = false
 			queue_redraw()
-	if game == "pipes" or timer < latest_change() + .68 or arrow_animating():
+	if reduced or not is_visible_in_tree():
+		return
+	if timer < water_end or timer < latest_change() + .68 or arrow_animating():
 		queue_redraw()
