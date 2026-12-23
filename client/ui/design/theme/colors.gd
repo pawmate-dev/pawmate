@@ -38,30 +38,59 @@ const PRIMARY := ROSE
 const ISLAND_PAPER := PAPER
 const ISLAND_INK := INK
 const ISLAND_ACCENT := PRIMARY
-const PUZZLE_INK := Color("#19202e")
-const PUZZLE_PAPER := Color("#e5edf3")
-const PUZZLE_BLUE := Color("#87a7d1")
-const PUZZLE_RED := Color("#ed7776")
-const PUZZLE_GOLD := Color("#ffc384")
-const PUZZLE_LILAC := Color("#d7b3de")
+const PUZZLE_INK := Color("#303030")
+const PUZZLE_PAPER := Color("#f7f3ef")
+const PUZZLE_BLUE := Color("#82a3d4")
+const PUZZLE_RED := Color("#e76c71")
+const PUZZLE_GOLD := Color("#fbc182")
+const PUZZLE_LILAC := Color("#d8b7e0")
+const PUZZLE_GREEN := Color("#9ecd9a")
+const PUZZLE_PURPLE := Color("#c4bbf5")
+const PUZZLE_CYAN := Color("#7ed2d5")
+const PUZZLE_BROWN := Color("#a98e7c")
+const PUZZLE_CREAM := Color("#fff5de")
 
 ## Boards retain strong boundary lines when colour differences are lost.
+## The first entry is the blank paper tile; the rest echo the Almanac badges.
 const REGIONS := [
-	WELL,
-	Color("#bad4ae"),
-	Color("#a0d0cf"),
-	Color("#f2d598"),
-	Color("#eaa793"),
-	Color("#c4b6d8"),
-	Color("#aac0d8"),
-	Color("#e4bd9e"),
-	Color("#c9d5a1"),
-	Color("#d4a9a8")
+	PUZZLE_PAPER,
+	PUZZLE_GREEN,
+	PUZZLE_BLUE,
+	PUZZLE_GOLD,
+	PUZZLE_RED,
+	PUZZLE_LILAC,
+	PUZZLE_CYAN,
+	PUZZLE_BROWN,
+	Color("#fdbc9d"),
+	Color("#b9a8ee"),
+	Color("#bce4e8"),
+	Color("#f2df99"),
+	Color("#c1b4b1")
 ]
-const CHANNEL_EDGE := Color("#816d58")
-const CHANNEL_BED := Color("#ead9bd")
-const WATER_GLINT := Color("#d5f0e8")
-const BOARD_PREVIEW := Color(MINT, .5)
+const MOSAIC_COLORS := [
+	Color("#e55858"),
+	Color("#5997e7"),
+	Color("#b676cf"),
+	Color("#f7f3ef"),
+	PUZZLE_GOLD,
+	PUZZLE_GREEN
+]
+const PUZZLE_GRID := Color("#dcd7d4")
+const PUZZLE_TILE := Color("#20262f")
+const TITLE_COLORS := {
+	"shikaku": Color("#f37d82"),
+	"arrows": Color("#91abf4"),
+	"kings": Color("#d8b7e0"),
+	"pipes": Color("#3ed0b3"),
+	"snap": Color("#b2a5ff"),
+	"atoms": Color("#76cbe2"),
+	"mambo": Color("#9ecd9a"),
+	"mosaic": Color("#e78bb3")
+}
+const CHANNEL_EDGE := PUZZLE_INK
+const CHANNEL_BED := PUZZLE_PAPER
+const WATER_GLINT := Color("#edf7ff")
+const BOARD_PREVIEW := Color(PUZZLE_BLUE, .38)
 
 
 ## Rounded, matte relief with a darker lower lip and diffuse contact shadow.
