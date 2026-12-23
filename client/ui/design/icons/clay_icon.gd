@@ -10,7 +10,9 @@ var enabled := true:
 		modulate.a = 1 if value else .52
 
 
-func _init(key: String, active := true, pixels := 40.0):
+## A dark game tile needs only its own badge. Fall back to the light image
+## for older archives and to the native drawing for an offline checkout.
+func _init(key: String, active := true, pixels := 40.0, dark_badge := false):
 	enabled = active
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -20,7 +22,11 @@ func _init(key: String, active := true, pixels := 40.0):
 	size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	if key in Emblem.GAMES:
-		texture = preload("res://games/catalog.gd").sprite(key)
+		var Catalog = preload("res://games/catalog.gd")
+		if dark_badge:
+			texture = Catalog.sprite("dark_" + key)
+		if not texture:
+			texture = Catalog.sprite(key)
 		if texture:
 			texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 			return

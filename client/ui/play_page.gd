@@ -165,10 +165,7 @@ func game_card(id: String) -> Button:
 	button.custom_minimum_size = Vector2(0, 134)
 	for child in button.get_children():
 		child.hide()
-	var symbol := ClayIcon.new(id, true, 1)
-	var dark: Texture2D = Catalog.sprite("dark_" + id)
-	if dark:
-		symbol.texture = dark
+	var symbol := ClayIcon.new(id, true, 1, true)
 	button.add_child(symbol)
 	var label := Label.new()
 	label.text = title
