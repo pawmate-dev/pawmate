@@ -49,3 +49,6 @@ migrate_working_dir/
 /client/native/libpawmate.*.h
 __pycache__/
 .ruff_cache/
+
+.temp/
+/client/demo_games.paw

@@ -20,6 +20,10 @@ func _init(key: String, active := true, pixels := 40.0):
 	size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	if key in Emblem.GAMES:
+		texture = preload("res://games/catalog.gd").sprite(key)
+		if texture:
+			texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			return
 		var badge := Emblem.new(key)
 		add_child(badge)
 		badge.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
