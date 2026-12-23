@@ -1,5 +1,6 @@
 """Reject non-playable tutorial fragments and compute missing replay moves."""
 
+import itertools
 from functools import lru_cache
 
 
@@ -142,7 +143,7 @@ def replay(key, level):
                 stack.extend(graph[i])
         return len(seen) == len(dots)
     if key == "Zip":
-        return all(a in adjacent[b] for a, b in zip(cells, cells[1:]))
+        return all(a in adjacent[b] for a, b in itertools.pairwise(cells))
     if key == "Tango":
         for line in [cells[i * w : i * w + w] for i in range(h)] + [cells[i::w] for i in range(w)]:
             s = line.lower()

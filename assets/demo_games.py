@@ -2,25 +2,27 @@
 
 import base64
 import gzip
+import itertools
 import json
 import struct
 from collections import Counter, defaultdict
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+
 from puzzle_checks import replay
 
 SOURCE = Path(".temp/demo-games/out")
 DEST = Path("client/demo_games.paw")
-NAMES = dict(
-    Shikaku="shikaku",
-    Queens="kings",
-    Pipes="pipes",
-    Zip="snap",
-    Bridges="atoms",
-    Tango="mambo",
-    Kami="mosaic",
-    Arrows="arrows",
-)
+NAMES = {
+    "Shikaku": "shikaku",
+    "Queens": "kings",
+    "Pipes": "pipes",
+    "Zip": "snap",
+    "Bridges": "atoms",
+    "Tango": "mambo",
+    "Kami": "mosaic",
+    "Arrows": "arrows",
+}
 
 
 def table(raw, offset):
@@ -82,7 +84,7 @@ def decode(key, raw):
     h, w = len(rows), len(rows[0])
     if min(w, h) < 3 or any(len(row) != w for row in rows):
         return
-    cells = sum(rows, [])
+    cells = [cell for row in rows for cell in row]
     tail = memoryview(raw[end:]).cast("i")
     if key == "Zip":
         route = sorted(range(w * h), key=lambda i: int(cells[i]))
@@ -114,7 +116,7 @@ def decode(key, raw):
             h == w == len(kings) == len(set(regions)) == len({regions[i] for i in kings})
             and len({i % w for i in kings}) == w
             and len({i // w for i in kings}) == w
-            and all(abs(a % w - b % w) > 1 for a, b in zip(kings, kings[1:]))
+            and all(abs(a % w - b % w) > 1 for a, b in itertools.pairwise(kings))
         ):
             return [w, h, regions, [i % w for i in kings]]
     if key == "Shikaku":
@@ -139,9 +141,8 @@ def decode(key, raw):
                 return
             patches.append([first, last, clues[name], len(items)])
         return [w, h, patches, [i for i, s in enumerate(cells) if s == "-10"]] if patches else None
-    if key == "Bridges":
-        if all(s in ("", "-", "=", "'", '"') or s.isdigit() for s in cells):
-            return [w, h, "".join(s or "." for s in cells)]
+    if key == "Bridges" and all(s in ("", "-", "=", "'", '"') or s.isdigit() for s in cells):
+        return [w, h, "".join(s or "." for s in cells)]
     if key == "Kami" and tail[0] > 0:
         colors = sorted(set(map(int, cells)))
         moves = [
