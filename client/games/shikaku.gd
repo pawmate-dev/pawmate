@@ -7,6 +7,10 @@ var solution := []
 ## Keep clue placement independent of the accepted rectangle partition.
 func load_level(record: Array):
 	paired_tap = true
+	# Negative cells are outside irregular boards and never accept input.
+	if record.size() > 3:
+		for cell in record[3]:
+			values[int(cell)] = -1
 	for patch in record[2]:
 		clues[int(patch[2])] = int(patch[3])
 		solution.append([int(patch[0]), int(patch[1])])
@@ -41,6 +45,8 @@ func cut(x: int, y: int, w: int, h: int):
 
 
 func play(a: int, b: int):
+	if values[a] < 0:
+		return
 	if values[a]:
 		var old := values[a]
 		for i in cell_count:

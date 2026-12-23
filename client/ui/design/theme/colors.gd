@@ -75,6 +75,32 @@ const MOSAIC_COLORS := [
 	PUZZLE_GOLD,
 	PUZZLE_GREEN
 ]
+## Original light-theme swatches from ShikakuConfig and QueensLevelColorSchemes.
+const PATCHES := [
+	Color("#f07a80"),
+	Color("#81a2d4"),
+	Color("#91d0d4"),
+	Color("#b7a8e9"),
+	Color("#9fcc9b"),
+	Color("#a58f7e"),
+	Color("#f4ed9a"),
+	Color("#9fd7c9"),
+	Color("#d8a1c6"),
+	Color("#9aa9c9")
+]
+const KING_REGIONS := [
+	Color("#b7a8ea"),
+	Color("#fdd3a8"),
+	Color("#92d1d5"),
+	Color("#d2f2ff"),
+	Color("#f39d9d"),
+	Color("#a68f7e"),
+	Color("#9fcc9b"),
+	Color("#e1b9ea"),
+	Color("#a8bfe1"),
+	Color("#f2d9bb"),
+	Color("#fb9e73")
+]
 const PUZZLE_GRID := Color("#dcd7d4")
 const PUZZLE_TILE := Color("#20262f")
 const TITLE_COLORS := {

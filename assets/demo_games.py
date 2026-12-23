@@ -68,7 +68,7 @@ def arrows(raw, start):
         if len(path) < 2 or path[-1] - path[-2] != dx + w * dy:
             raise ValueError("head")
         paths.append(path)
-    if count < 2 or max(w, h) > 64:
+    if count < 2 or max(w, h) > 96:
         return
     return [w, h, paths]
 
@@ -121,6 +121,8 @@ def decode(key, raw):
         groups = defaultdict(list)
         clues = {}
         for i, s in enumerate(cells):
+            if s == "-10":
+                continue
             groups[s.rstrip("!")].append(i)
             if s.endswith("!"):
                 clues[s[:-1]] = i
@@ -136,7 +138,7 @@ def decode(key, raw):
             ]:
                 return
             patches.append([first, last, clues[name], len(items)])
-        return [w, h, patches]
+        return [w, h, patches, [i for i, s in enumerate(cells) if s == "-10"]] if patches else None
     if key == "Bridges":
         if all(s in ("", "-", "=", "'", '"') or s.isdigit() for s in cells):
             return [w, h, "".join(s or "." for s in cells)]
@@ -199,6 +201,9 @@ def build():
         for key, name in NAMES.items():
             suffix = "_light" if key in ("Arrows", "Zip") else ""
             write(name, (SOURCE / f"sprites/game_icon_{key.lower()}{suffix}.png").read_bytes())
+            write(
+                "dark_" + name, (SOURCE / f"sprites/game_icon_{key.lower()}_dark.png").read_bytes()
+            )
         for path in sorted((SOURCE / "sprites").glob("*.png")):
             if (
                 path.name.startswith(
@@ -208,7 +213,9 @@ def build():
             ):
                 write(path.stem, path.read_bytes())
     print("Skipped instructional fragments or incomplete data:", skipped)
-    DEST.write_bytes(temporary.read_bytes())
+    stage = DEST.with_suffix(".tmp")
+    stage.write_bytes(temporary.read_bytes())
+    stage.replace(DEST)
 
 
 if __name__ == "__main__":

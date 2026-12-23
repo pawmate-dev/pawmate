@@ -20,6 +20,8 @@ func _init(model, id: String, reduce_motion: bool, preview := false, strings = n
 		selected_color = clampi(selected_color, 0, maxi(0, puzzle.palette_size - 1))
 	if not example:
 		for i in puzzle.cell_count:
+			if game == "shikaku" and puzzle.values[i] < 0:
+				continue
 			if game == "arrows" and (not puzzle.values[i] or puzzle.heads.get(i, i) != i):
 				continue
 			var button := Button.new()
@@ -132,7 +134,7 @@ func arrow_input(event) -> bool:
 
 func zoom_at(point: Vector2, factor: float):
 	var before := arrow_zoom
-	arrow_zoom = clampf(before * factor, 1., 8.)
+	arrow_zoom = clampf(before * factor, 1., maxf(8., maxi(puzzle.width, puzzle.height) * .16))
 	var delta := point - size * .5
 	pan = delta - (delta - pan) * arrow_zoom / before
 	var reach: Vector2 = ((board_rect().size - size) * .5).max(Vector2.ZERO)

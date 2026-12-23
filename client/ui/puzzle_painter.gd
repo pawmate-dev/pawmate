@@ -32,13 +32,15 @@ func draw_shikaku():
 	var patches := {}
 	for i in puzzle.cell_count:
 		var key: int = puzzle.values[i]
-		if key:
+		if key < 0:
+			draw_rect(cell_rect(i).grow(.6), Palette.PUZZLE_TILE)
+		elif key > 0:
 			var rect := cell_rect(i)
 			patches[key] = patches[key].merge(rect) if patches.has(key) else rect
 	for key in patches:
 		var rect: Rect2 = patches[key]
 		var pulse := sin(PI * fraction(changed_at.get(key - 1, -1.), .667))
-		var fill: Color = Palette.REGIONS[puzzle.regions[key - 1]]
+		var fill: Color = Palette.PATCHES[puzzle.regions[key - 1] - 1]
 		draw_style_box(
 			style(fill.lightened(.102 * pulse), step * .09),
 			rect.grow(minf(rect.size.x, rect.size.y) * .025 * pulse)
@@ -56,8 +58,10 @@ func draw_kings():
 	draw_board_bg()
 	var crowns := []
 	for i in puzzle.cell_count:
-		var fill: Color = Palette.REGIONS[puzzle.regions[i] % Palette.REGIONS.size()]
-		draw_rect(cell_rect(i), fill.lightened(.18))
+		var fill: Color = Palette.KING_REGIONS[
+			(puzzle.regions[i] - 1) % Palette.KING_REGIONS.size()
+		]
+		draw_rect(cell_rect(i), fill)
 		if puzzle.values[i]:
 			crowns.append(i)
 	draw_grid(Color(Palette.PUZZLE_INK, .30), 1.)
@@ -352,6 +356,6 @@ func draw_mosaic():
 	draw_board_bg()
 	for i in puzzle.cell_count:
 		var color_index := clampi(puzzle.values[i] - 1, 0, Palette.MOSAIC_COLORS.size() - 1)
-		draw_rect(cell_rect(i).grow(-.3), Palette.MOSAIC_COLORS[color_index])
+		draw_rect(cell_rect(i), Palette.MOSAIC_COLORS[color_index])
 	draw_grid(Color(Palette.PUZZLE_INK, .32), 1.)
 	draw_boundaries(func(i: int): return puzzle.values[i], Palette.PUZZLE_INK, 1.5)

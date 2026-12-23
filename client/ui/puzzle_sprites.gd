@@ -27,7 +27,7 @@ static func pipe(
 	if not body or not outline:
 		return false
 	view.draw_set_transform(at, angle, Vector2.ONE * (step / 150.))
-	for tex in [body, outline]:
+	for tex in [outline, body]:
 		var pos: Vector2 = -tex.get_size() * .5
 		if mask in [8, 12]:
 			pos.x = -75.

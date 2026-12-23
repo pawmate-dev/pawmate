@@ -27,12 +27,11 @@ static func sprite(key: String) -> Texture2D:
 		return textures[key]
 	if not available() or not archive.file_exists(key):
 		return null
-	if not textures.has(key):
-		var bitmap := Image.new()
-		if bitmap.load_png_from_buffer(archive.read_file(key)) != OK:
-			return null
-		bitmap.generate_mipmaps()
-		textures[key] = ImageTexture.create_from_image(bitmap)
+	var bitmap := Image.new()
+	if bitmap.load_png_from_buffer(archive.read_file(key)) != OK:
+		return null
+	bitmap.generate_mipmaps()
+	textures[key] = ImageTexture.create_from_image(bitmap)
 	return textures[key]
 
 
