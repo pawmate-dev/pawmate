@@ -1,8 +1,14 @@
 ## Native puzzle controls. The page owns selection only. State and ordered
 ## moves live in core/play.gd and each puzzle supplies its own rules.
 extends ClayScaffold
+const Catalog = preload("res://games/catalog.gd")
 const GameStatus = preload("res://ui/design/components/game_status.gd")
 var play
+var library: GridContainer
+var calendar_button: Button
+var setup: VBoxContainer
+var tutorial: Control
+var reading_font: Font
 var locale: AppLocalizations
 var column := VBoxContainer.new()
 var board_view: Control
@@ -22,6 +28,10 @@ func _init(app):
 	locale = app.l10n
 	close_page = app.close_modal
 	super(locale.t("games"), ClayScaffold.scroll_body(column, [8, 0, 8, 12]), [], go_back)
+	reading_font = PawmateTheme.font(400)
+	if locale.language_code == "zh":
+		reading_font = Catalog.face("NotoSansSC-Medium", reading_font)
+		heading.add_theme_font_override("font", reading_font)
 	play.changed.connect(refresh)
 	play.session.scores_changed.connect(update_scores)
 	column.add_theme_constant_override("separation", 10)
@@ -35,6 +45,7 @@ func _init(app):
 
 func add_text(value: String) -> Label:
 	var label := Label.new()
+	label.add_theme_font_override("font", reading_font)
 	label.text = value
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.add_theme_color_override("font_color", PawmateColors.INK)
@@ -63,6 +74,9 @@ func _ready():
 func clear():
 	column.alignment = BoxContainer.ALIGNMENT_BEGIN
 	for child in column.get_children():
+		if child == library or child == calendar_button or child == setup:
+			child.hide()
+			continue
 		column.remove_child(child)
 		child.queue_free()
 	board_view = null
@@ -95,17 +109,23 @@ func refresh():
 	tint_page("" if stage == "idle" else play.game)
 	set_title(locale.t("games" if stage == "idle" else play.game))
 	if stage != "idle":
-		column.add_child(GameStatus.new(play, locale))
+		column.add_child(
+			GameStatus.new(play, locale, reading_font if locale.language_code == "zh" else null)
+		)
 	match stage:
 		"idle":
-			var grid := GridContainer.new()
-			grid.columns = 2
-			grid.add_theme_constant_override("h_separation", 12)
-			grid.add_theme_constant_override("v_separation", 8)
-			column.add_child(grid)
-			for id in play.GAMES:
-				grid.add_child(game_card(id))
-			option("calendar", calendar, true)
+			if not library:
+				library = GridContainer.new()
+				library.columns = 2
+				library.add_theme_constant_override("h_separation", 12)
+				library.add_theme_constant_override("v_separation", 8)
+				for id in play.GAMES:
+					library.add_child(game_card(id))
+				column.add_child(library)
+				calendar_button = ClayButton.new(locale.t("calendar"), calendar)
+				column.add_child(calendar_button)
+			library.show()
+			calendar_button.show()
 		"offer", "waiting":
 			if stage == "offer":
 				option("joinRound", play.accept, true)
@@ -152,18 +172,42 @@ func select_game(id: String):
 	clear()
 	tint_page(id)
 	set_title(locale.t(id))
-	column.add_child(
-		preload("res://ui/puzzle_tutorial.gd").new(play.GAMES[id], id, locale, reduced)
+	if not setup:
+		setup = VBoxContainer.new()
+		setup.add_theme_constant_override("separation", 10)
+		column.add_child(setup)
+		build_options()
+	setup.show()
+	if tutorial and str(tutorial.name) == id:
+		tutorial.jump(0)
+		return
+	if tutorial:
+		setup.remove_child(tutorial)
+		tutorial.queue_free()
+	tutorial = preload("res://ui/puzzle_tutorial.gd").new(
+		play.GAMES[id], id, locale, reduced, reading_font
 	)
+	tutorial.name = id
+	setup.add_child(tutorial)
+	setup.move_child(tutorial, 0)
+
+
+## Difficulty is shared by the library. The same mode buttons dispatch
+## against the current selection without reloading their miniature textures.
+func build_options():
 	var slider := preload("res://ui/difficulty_slider.gd").new(locale, difficulty)
-	var level := add_text(slider.accessibility_name)
+	var level := Label.new()
+	level.add_theme_font_override("font", reading_font)
+	level.add_theme_color_override("font_color", PawmateColors.INK)
+	level.text = slider.accessibility_name
 	level.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	setup.add_child(level)
 	slider.value_changed.connect(func(_value): level.text = slider.accessibility_name)
-	column.add_child(slider)
+	setup.add_child(slider)
 	slider.value_changed.connect(func(value): difficulty = int(value))
 	var modes := HBoxContainer.new()
 	modes.add_theme_constant_override("separation", 8)
-	column.add_child(modes)
+	setup.add_child(modes)
 	for mode in play.MODES:
 		modes.add_child(icon_card(locale.t(mode), mode, begin_mode.bind(mode), 64, 108))
 
@@ -174,16 +218,14 @@ func begin_mode(mode: String):
 
 ## A puzzle badge and a native name share the same focusable card.
 func game_card(id: String) -> Button:
-	var Catalog = preload("res://games/catalog.gd")
 	var title := locale.t(id)
-	var button := ClayButton.new(title, select_game.bind(id), false)
+	var button := ClayButton.new(title, select_game.bind(id), false, "", true)
 	button.tooltip_text = title
 	button.custom_minimum_size = Vector2(0, 134)
-	for child in button.get_children():
-		child.hide()
 	var symbol := ClayIcon.new(id, true, 1, true)
 	button.add_child(symbol)
 	var label := Label.new()
+	label.add_theme_font_override("font", reading_font)
 	label.text = title
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -219,11 +261,9 @@ func layout_tile(button: Button, symbol: ClayIcon, label: Label):
 func icon_card(
 	name_text: String, id: String, action: Callable, icon_size: int, height: int
 ) -> Button:
-	var button := ClayButton.new(name_text, action, false)
+	var button := ClayButton.new(name_text, action, false, "", true)
 	button.tooltip_text = name_text
 	button.custom_minimum_size = Vector2(0, height)
-	for child in button.get_children():
-		child.hide()
 	var stack := VBoxContainer.new()
 	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(stack)
@@ -232,6 +272,7 @@ func icon_card(
 	var symbol := ClayIcon.new(id, true, icon_size)
 	stack.add_child(symbol)
 	var label := Label.new()
+	label.add_theme_font_override("font", reading_font)
 	label.text = name_text
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE

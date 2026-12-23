@@ -166,7 +166,7 @@ def decode(key, raw):
 
 
 def menu_font(path):
-    """Keep original outlines, but avoid inflating 10 MB for eight Chinese labels."""
+    """Bundle all localized game copy so setup and play avoid system font lookups."""
     if path.stem != "NotoSansSC-Medium":
         return path.read_bytes()
     subset = shutil.which("pyftsubset")
@@ -174,7 +174,7 @@ def menu_font(path):
         # The native Chinese face remains available without FontTools.
         return None
     titles = json.loads(Path("client/ui/zh.json").read_text(encoding="utf-8"))
-    text = "".join(titles[key] for key in NAMES.values())
+    text = "".join(sorted(set("".join(titles.values()))))
     with TemporaryDirectory() as folder:
         target = Path(folder) / path.name
         subprocess.run([subset, str(path), f"--text={text}", f"--output-file={target}"], check=True)

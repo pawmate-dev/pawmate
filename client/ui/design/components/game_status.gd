@@ -1,11 +1,13 @@
 ## Shared native game header and round receipt. Display only data from the
 ## active round, including elapsed time from the host at completion.
 extends ClayCard
+var reading_font: Font
 
 
 ## Compact during play. Invitation, failure and result use the same reading
 ## order with a larger miniature and an accessible text description.
-func _init(play, locale: AppLocalizations):
+func _init(play, locale: AppLocalizations, face: Font = null):
+	reading_font = face
 	var playing: bool = play.phase == "playing"
 	super(PawmateColors.CARD, 12)
 	var row := HBoxContainer.new()
@@ -53,7 +55,9 @@ func _init(play, locale: AppLocalizations):
 func _line(column: Control, value: String, strong: bool):
 	var label := Label.new()
 	label.text = value
-	label.add_theme_font_override("font", PawmateTheme.font(700 if strong else 400))
+	label.add_theme_font_override(
+		"font", reading_font if reading_font else PawmateTheme.font(700 if strong else 400)
+	)
 	label.add_theme_font_size_override("font_size", 17 if strong else 14)
 	label.add_theme_color_override(
 		"font_color", PawmateColors.INK if strong else PawmateColors.SOFT_BROWN

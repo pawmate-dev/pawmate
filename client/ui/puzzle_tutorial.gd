@@ -5,9 +5,10 @@ var rail := ScrollContainer.new()
 var slides := HBoxContainer.new()
 var indicators := HBoxContainer.new()
 var cards: Array[Control] = []
+var build_slide: Callable
 
 
-func _init(plugin, id: String, locale: AppLocalizations, reduced: bool):
+func _init(plugin, id: String, locale: AppLocalizations, reduced: bool, face: Font):
 	add_child(rail)
 	rail.custom_minimum_size.y = 300
 	rail.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
@@ -15,15 +16,21 @@ func _init(plugin, id: String, locale: AppLocalizations, reduced: bool):
 	rail.follow_focus = true
 	rail.add_child(slides)
 	slides.add_theme_constant_override("separation", 8)
-	for step in 3:
-		var model = plugin.new(71, 0, preload("res://games/catalog.gd").level(id, 0, 1))
+	var record := preload("res://games/catalog.gd").level(id, 0, 1)
+	build_slide = func(step: int):
+		var model = plugin.new(71, 0, record)
 		apply_example(model, id, step)
+		var board := preload("res://ui/puzzle_board.gd").new(model, id, reduced, true, locale)
+		cards[step].add_child(board)
+		cards[step].move_child(board, 0)
+	for step in 3:
 		var card := VBoxContainer.new()
 		card.custom_minimum_size.x = 270
 		slides.add_child(card)
 		cards.append(card)
-		card.add_child(preload("res://ui/puzzle_board.gd").new(model, id, reduced, true, locale))
+
 		var caption := Label.new()
+		caption.add_theme_font_override("font", face)
 		caption.text = locale.t(id + "Tutorial" + str(step))
 		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -55,7 +62,13 @@ func jump(index: int):
 	rail.scroll_horizontal = roundi(index * (cards[0].custom_minimum_size.x + 8))
 
 
+## Build a preview when it first enters the visible portion of the rail.
+## A swipe can expose two boards, a jump may skip the middle one entirely.
 func update_dots(offset: float):
+	var position_x := offset / (cards[0].custom_minimum_size.x + 8)
+	for step in range(maxi(0, floori(position_x)), mini(2, ceili(position_x)) + 1):
+		if cards[step].get_child_count() == 1:
+			build_slide.call(step)
 	var active := roundi(offset / (cards[0].custom_minimum_size.x + 8))
 	for index in indicators.get_child_count():
 		indicators.get_child(index).add_theme_color_override(
