@@ -6,6 +6,7 @@ const API = preload("res://core/api.gd")
 const Session = preload("res://core/session.gd")
 const Assets = preload("res://world/assets.gd")
 const Joystick = preload("res://world/joystick.gd")
+const CountdownPage = preload("res://ui/countdowns.gd")
 
 var l10n: AppLocalizations
 var state := Session.new()
@@ -75,6 +76,7 @@ func _ready():
 	state.changed.connect(refresh)
 	state.layout_requested.connect(fetch_layout)
 	state.plan_changed.connect(apply_shared_plan)
+	state.day_conflict.connect(func(): notify(l10n.t("dayConflict")))
 	state.plan_pending.connect(func(): notify(l10n.t("build_pending")))
 	state.plan_conflict.connect(func(): notify(l10n.t("build_conflict")))
 	if OS.is_debug_build() and "--demo" in OS.get_cmdline_user_args():
@@ -829,6 +831,11 @@ func show_world(data: Dictionary, snapshot: Dictionary):
 	)
 	edit_button.visible = room.building != null
 	room.installed.connect(func(): edit_button.visible = room.building != null)
+	top.add_child(
+		ClayIconButton.new(
+			l10n.t("countdowns"), ClayIcon.new("countdowns", true, 40), open_countdowns
+		)
+	)
 	top.add_child(ClayIconButton.new(l10n.t("games"), ClayIcon.new("game", true, 38), open_games))
 	top.add_child(edit_button)
 	if not demo and data.has("conflict"):
@@ -850,7 +857,17 @@ func show_world(data: Dictionary, snapshot: Dictionary):
 	refresh()
 
 
-## Implements the ported Flutter behavior for this widget/helper with matching geometry and state rules.
+## Keep the list on the modal stack while the user chooses a date.
+func open_countdowns():
+	_open_modal_page(func(): return CountdownPage.new(self), "countdowns")
+
+
+## Back cancels the form without modifying saved events.
+func add_countdown(original: Dictionary = {}):
+	_open_modal_page(func(): return CountdownPage.new(self, true, original), "newDay")
+
+
+## Open the puzzle selector over the paused island.
 func open_games():
 	_open_modal_page(func(): return preload("res://ui/play_page.gd").new(self), "games")
 

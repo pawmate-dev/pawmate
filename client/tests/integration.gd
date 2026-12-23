@@ -12,6 +12,37 @@ const Assets = preload("res://world/assets.gd")
 const Room = preload("res://world/room.gd")
 
 
+## Drive offline changes through the same API as periodic synchronization.
+func verify_countdowns(alice, bob):
+	for session in [alice, bob]:
+		session.active = false
+		while session.days_busy:
+			await process_frame
+	assert(alice.countdowns().size() == 1 and alice.countdowns()[0].event == "Trip")
+	await poll_days(alice)
+	await poll_days(bob)
+	assert(bob.countdowns()[0].event == "Trip")
+	bob.change_day(bob.countdowns()[0], "Holiday", "2028-03-01")
+	await poll_days(bob)
+	alice.change_day(alice.countdowns()[0], "", "")
+	await poll_days(alice)
+	assert(alice.countdowns()[0].event == "Holiday")
+	alice.change_day(alice.countdowns()[0], "", "")
+	await poll_days(alice)
+	await poll_days(bob)
+	assert(bob.countdowns().is_empty())
+	alice.active = true
+	bob.active = true
+
+
+## Keep the background poller from racing deterministic assertions.
+func poll_days(session):
+	session.active = true
+	await session.sync_days()
+	session.active = false
+	assert(not session.days_failed and session.data.day_queue.is_empty())
+
+
 ## Deferred entry point; reads the server address from user args.
 func _initialize():
 	check.call_deferred()
@@ -35,7 +66,13 @@ func check():
 		"pairing/invites", {"server_url": address, "profile": profile}
 	)
 	assert(invite is Dictionary)
+	# A guest date must survive creating an invitation and waiting for acceptance.
+	alice.guest_days = [{"event": "Private", "date": "2027-01-01"}]
+	alice.change_day({}, "Trip", "2028-02-29")
+	var pending_id: String = alice.guest_days.front().pending_id
 	alice.start(invite, "inviter")
+	assert(alice.guest_days.size() == 1 and alice.guest_days.front().event == "Private")
+	assert(alice.data.day_queue.front().id == pending_id)
 	var link := API.invitation(invite.invite_url)
 	assert(link.server == address)
 	profile.nickname = "Rabbit"
@@ -49,6 +86,7 @@ func check():
 		await session.sync()
 		assert(session.online)
 	assert(alice.data.pair_id == bob.data.pair_id)
+	await verify_countdowns(alice, bob)
 	var model = await alice.download_world()
 	var digest := API.digest(model)
 	var manifest := Assets.catalog(model)

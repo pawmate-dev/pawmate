@@ -31,6 +31,7 @@ func _init(key: String, active := true, pixels := 40.0):
 				"chat": "mail_outline",
 				"mail": "mail_outline",
 				"game": "favorite",
+				"countdowns": "favorite_border",
 				"createInvitation": "mail_outline",
 				"acceptInvitation": "link",
 				"restoreHome": "key_outlined",

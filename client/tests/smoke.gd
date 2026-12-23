@@ -6,6 +6,7 @@
 # to /tmp (never into the repository).
 extends SceneTree
 const Play = preload("res://core/play.gd")
+const Countdown = preload("res://ui/countdowns.gd")
 
 
 ## Deferred entry point so SceneTree is ready before nodes are added.
@@ -54,6 +55,7 @@ func check():
 	assert(seen.size() == 4)
 	await check_daylight(room, app)
 	await capture("entry")
+	await check_countdowns(app)
 	tap_at(room.camera.unproject_position(room.mailbox.global_position + Vector3.UP * .8))
 	assert(app.modal_kind == "mailbox" and not room.active)
 	if DisplayServer.get_name() != "headless":
@@ -678,3 +680,60 @@ func verify_puzzles():
 					for pair in puzzle.solution:
 						puzzle.play(pair[0], pair[1])
 			assert(puzzle.solved())
+
+
+## Exercise the guest form without reading or writing any personal dates.
+func check_countdowns(app):
+	assert(Countdown.valid_date("2028-02-29"))
+	assert(not Countdown.valid_date("2027-02-29"))
+	assert(not Countdown.valid_date("2027-04-31"))
+	assert(not Countdown.valid_date("2027-13-01"))
+	assert(not Countdown.valid_date(""))
+	assert(Countdown.days_until("2027-01-01", "2026-12-31") == 1)
+	assert(Countdown.days_until("2028-02-28", "2028-03-01") == -2)
+	assert(Countdown.days_until("2027-05-20", "2027-05-20") == 0)
+	var previous = app.state.vault
+	var previous_days = app.state.guest_days
+	app.state.vault = preload("res://core/vault.gd").new()
+	app.state.guest_days = []
+	app.open_countdowns()
+	app.add_countdown()
+	var form = app.modal_card.get_child(0)
+	form.event_field.text = "  "
+	form.date_field.pressed.emit()
+	var picker = app.dialog
+	picker.year.select(2028)
+	picker.month.select(1)
+	picker.day.select(31)
+	picker.month.step_by(1)
+	assert(picker.day.value == 29)
+	picker.year.select(2100)
+	assert(picker.day.value == 28)
+	picker.year.select(2000)
+	assert(picker.day.maximum == 29)
+	picker.year.select(2028)
+	picker.day.select(29)
+	await process_frame
+	await process_frame
+	assert(picker.year.size.x >= 68 and picker.year.rows[3].size.x >= 68)
+	await capture("countdown-wheels")
+	picker.confirm()
+	assert(form.target == "2028-02-29")
+	form.open_picker()
+	assert(app.dialog.year.value == 2028 and app.dialog.day.value == 29)
+	app.dialog.month.step_by(1)
+	app.back()
+	assert(form.target == "2028-02-29" and not is_instance_valid(app.dialog))
+	form.submit()
+	assert(app.state.countdowns().is_empty())
+	form.event_field.text = "  Test  "
+	form.submit()
+	assert(app.modal_kind == "countdowns")
+	var entry: Dictionary = app.state.countdowns().front()
+	assert(entry.event == "Test" and entry.date == "2028-02-29" and entry.pending_id.length() == 32)
+	assert(app.toast_panel.visible)
+	app.toast_panel.hide()
+	await capture("countdowns")
+	app.back()
+	app.state.vault = previous
+	app.state.guest_days = previous_days
