@@ -12,7 +12,7 @@ esac
 mkdir -p build
 # Keep the optional offline puzzle archive independent of the world pack.
 levels=.temp/demo-games/out/levels/owned_levels_raw.jsonl.gz
-if [[ -f "$levels" && ( ! -f client/demo_games.paw || "$levels" -nt client/demo_games.paw || assets/demo_games.py -nt client/demo_games.paw || .temp/demo-games/out/sprites -nt client/demo_games.paw ) ]]; then
+if [[ -f "$levels" && ( ! -f client/demo_games.paw || "$levels" -nt client/demo_games.paw || assets/puzzle_checks.py -nt client/demo_games.paw || assets/demo_games.py -nt client/demo_games.paw || .temp/demo-games/out/sprites -nt client/demo_games.paw ) ]]; then
   python3 assets/demo_games.py
 fi
 # Render UI miniatures for every export, independently of the debug-only world pack.
@@ -69,7 +69,7 @@ case "$target" in
     XDG_CONFIG_HOME="$(mktemp -d)"
     export XDG_DATA_HOME XDG_CONFIG_HOME
     unset DBUS_SESSION_BUS_ADDRESS
-    for suite in island_clock town smoke; do
+    for suite in island_clock town puzzle_catalog smoke; do
       timeout 60 godot --headless --path client --script "tests/$suite.gd" 2>&1 | tee "build/$suite.log"
       ! grep -q 'ERROR:' "build/$suite.log" || exit 1
     done

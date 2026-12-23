@@ -111,6 +111,36 @@ def replay(key, level):
         if not answer or cells == answer:
             return False
         level.append(answer)
+    if key == "Bridges":
+        # Some instruction cards only demonstrate a single connection.
+        # They have clue numbers but no complete answer graph.
+        dots = {i: int(c) for i, c in enumerate(cells) if c.isdigit()}
+        graph = {i: set() for i in dots}
+        for i in dots:
+            for d, marks in ((1, "-="), (2, "'\"")):
+                j = adjacent[i][d]
+                if j < 0 or cells[j] not in marks:
+                    continue
+                token = cells[j]
+                while j >= 0 and cells[j] == token:
+                    j = adjacent[j][d]
+                if j not in dots:
+                    return False
+                amount = 1 + marks.index(token)
+                dots[i] -= amount
+                dots[j] -= amount
+                graph[i].add(j)
+                graph[j].add(i)
+        if not dots or any(dots.values()):
+            return False
+        seen = set()
+        stack = [next(iter(dots))]
+        while stack:
+            i = stack.pop()
+            if i not in seen:
+                seen.add(i)
+                stack.extend(graph[i])
+        return len(seen) == len(dots)
     if key == "Zip":
         return all(a in adjacent[b] for a, b in zip(cells, cells[1:]))
     if key == "Tango":
