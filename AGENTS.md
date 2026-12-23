@@ -222,3 +222,13 @@ For a visual Godot change, reviewers should check:
 - [ ] Run `tools/client review` for the world and UI gallery in a graphical session.
 - [ ] Before/after screenshots or a short recording are included for meaningful
       visual changes.
+
+## Git commits
+
+- Commit each complete, independently reviewable change as soon as it is
+  verified. Keep commits small and exclude unrelated worktree changes.
+- Before committing, check that the subject follows `type(scope): description`.
+  Always include a lowercase scope naming the affected module. Use a concise
+  English imperative starting with a lowercase verb and no trailing period.
+- Choose the type by purpose, for example `feat(games): import puzzle boards`,
+  `fix(forest): preserve tree height` or `test(sync): verify shared rounds`.
