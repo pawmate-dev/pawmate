@@ -4,9 +4,12 @@ import base64
 import gzip
 import itertools
 import json
+import shutil
 import struct
+import subprocess
 from collections import Counter, defaultdict
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from puzzle_checks import replay
@@ -162,6 +165,22 @@ def decode(key, raw):
         return [w, h, masks, source, tail[0]]
 
 
+def menu_font(path):
+    """Keep original outlines, but avoid inflating 10 MB for eight Chinese labels."""
+    if path.stem != "NotoSansSC-Medium":
+        return path.read_bytes()
+    subset = shutil.which("pyftsubset")
+    if not subset:
+        # The native Chinese face remains available without FontTools.
+        return None
+    titles = json.loads(Path("client/ui/zh.json").read_text(encoding="utf-8"))
+    text = "".join(titles[key] for key in NAMES.values())
+    with TemporaryDirectory() as folder:
+        target = Path(folder) / path.name
+        subprocess.run([subset, str(path), f"--text={text}", f"--output-file={target}"], check=True)
+        return target.read_bytes()
+
+
 def build():
     buckets = defaultdict(list)
     skipped = Counter()
@@ -192,15 +211,10 @@ def build():
             pack.writestr(ZipInfo(name), content, compress_type=ZIP_DEFLATED)
 
         for font in sorted(Path("build/demo-fonts").glob("*.ttf")):
-            write(font.name, font.read_bytes())
-        for key, levels in sorted(buckets.items()):
-            print(key, len(levels))
-            write(key + "/count", str(len(levels)))
-            for index in range(0, len(levels), 64):
-                write(
-                    key + "/" + str(index // 64),
-                    json.dumps(levels[index : index + 64], separators=(",", ":")),
-                )
+            if data := menu_font(font):
+                write(font.name, data)
+        # ZIPReader searches sequentially. Place UI assets before the hundreds
+        # of level chunks so opening the library never scans the entire catalog.
         for key, name in NAMES.items():
             suffix = "_light" if key in ("Arrows", "Zip") else ""
             write(name, (SOURCE / f"sprites/game_icon_{key.lower()}{suffix}.png").read_bytes())
@@ -215,6 +229,14 @@ def build():
                 and "rules" not in path.name
             ):
                 write(path.stem, path.read_bytes())
+        for key, levels in sorted(buckets.items()):
+            print(key, len(levels))
+            write(key + "/count", str(len(levels)))
+            for index in range(0, len(levels), 64):
+                write(
+                    key + "/" + str(index // 64),
+                    json.dumps(levels[index : index + 64], separators=(",", ":")),
+                )
     print("Skipped instructional fragments or incomplete data:", skipped)
     stage = DEST.with_suffix(".tmp")
     stage.write_bytes(temporary.read_bytes())

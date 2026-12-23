@@ -50,6 +50,7 @@
                 shellcheck
                 golangci-lint
                 python3
+                python3Packages.fonttools
                 ruff
                 just
               ] ++ lib.optionals stdenv.hostPlatform.isLinux [ libsecret ]

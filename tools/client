@@ -15,7 +15,7 @@ levels=.temp/demo-games/out/levels/owned_levels_raw.jsonl.gz
 if [[ -f .temp/base.apk && ( .temp/base.apk -nt build/demo-fonts/Newsreader_24pt-Medium.ttf || assets/demo_fonts.py -nt build/demo-fonts/Newsreader_24pt-Medium.ttf ) ]] && python3 -c "import UnityPy" 2>/dev/null; then
   python3 assets/demo_fonts.py
 fi
-if [[ -f "$levels" && ( ! -f client/demo_games.paw || build/demo-fonts/Newsreader_24pt-Medium.ttf -nt client/demo_games.paw || "$levels" -nt client/demo_games.paw || assets/puzzle_checks.py -nt client/demo_games.paw || assets/demo_games.py -nt client/demo_games.paw || .temp/demo-games/out/sprites -nt client/demo_games.paw ) ]]; then
+if [[ -f "$levels" && ( ! -f client/demo_games.paw || build/demo-fonts/Newsreader_24pt-Medium.ttf -nt client/demo_games.paw || client/ui/zh.json -nt client/demo_games.paw || "$levels" -nt client/demo_games.paw || assets/puzzle_checks.py -nt client/demo_games.paw || assets/demo_games.py -nt client/demo_games.paw || .temp/demo-games/out/sprites -nt client/demo_games.paw ) ]]; then
   python3 assets/demo_games.py
 fi
 # Render UI miniatures for every export, independently of the debug-only world pack.
