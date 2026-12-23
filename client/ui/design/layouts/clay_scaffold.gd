@@ -3,6 +3,7 @@ class_name ClayScaffold
 extends VBoxContainer
 
 var title := ""
+var heading: Label
 var body: Control
 var actions: Array[Control] = []
 var back: ClayIconButton
@@ -34,6 +35,7 @@ func _init(
 		bar.add_child(back)
 	if not title.is_empty():
 		var title_label := Label.new()
+		heading = title_label
 		title_label.text = title
 		title_label.add_theme_font_override("font", PawmateTheme.font(700))
 		title_label.add_theme_font_size_override("font_size", 22)
@@ -56,6 +58,13 @@ func _init(
 		right.add_child(action)
 	if body:
 		add_child(body)
+
+
+## Update the existing header when a modal stays mounted across pages.
+func set_title(value: String):
+	title = value
+	if heading:
+		heading.text = value
 
 
 ## Helper equivalent to SafeArea + SingleChildScrollView(contentPadding).
