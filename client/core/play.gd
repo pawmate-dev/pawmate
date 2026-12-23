@@ -4,11 +4,17 @@ extends Node
 signal changed
 signal offered
 signal gesture(action: String)
+const Catalog = preload("res://games/catalog.gd")
+var record: Array = []
 const GAMES = {
 	"shikaku": preload("res://games/shikaku.gd"),
+	"arrows": preload("res://games/arrows.gd"),
 	"kings": preload("res://games/kings.gd"),
 	"pipes": preload("res://games/pipes.gd"),
-	"atoms": preload("res://games/atoms.gd")
+	"snap": preload("res://games/snap.gd"),
+	"atoms": preload("res://games/atoms.gd"),
+	"mambo": preload("res://games/mambo.gd"),
+	"mosaic": preload("res://games/mosaic.gd")
 }
 const MODES = ["solo", "coop", "race"]
 const GESTURES = ["kiss", "hug", "holdHands", "release"]
@@ -17,6 +23,7 @@ var transport
 var phase := "idle"
 var game := "shikaku"
 var mode := "solo"
+var difficulty := 0
 var number := 0
 var host := false
 var board
@@ -90,15 +97,20 @@ func pose(action: String) -> bool:
 	return demo or send("pose", [action])
 
 
-func start(id: String, kind: String):
+func start(id: String, kind: String, level := 0):
 	leave()
 	game = id
 	mode = kind
+	difficulty = clampi(level, 0, 2)
 	number = randi_range(1, 2147483646)
 	host = true
+	record = Catalog.level(game, difficulty, number)
+	var invitation := [game, mode, str(difficulty)]
+	if record:
+		invitation.append(str(record.hash()))
 	if mode == "solo":
 		begin()
-	elif send("invite", [game, mode]):
+	elif send("invite", invitation):
 		phase = "waiting"
 		timeout = Time.get_ticks_msec() + 25000
 		changed.emit()
@@ -109,15 +121,15 @@ func start(id: String, kind: String):
 func accept():
 	if phase != "offer":
 		return
-	if send("accept"):
+	if send("accept", [str(record.hash())] if record else []):
 		begin()
 	else:
 		stop()
 
 
 func begin():
-	board = GAMES[game].new(number)
-	rival = GAMES[game].new(number) if mode == "race" and host else null
+	board = GAMES[game].new(number, difficulty, record)
+	rival = GAMES[game].new(number, difficulty, record) if mode == "race" and host else null
 	phase = "playing"
 	started = Time.get_ticks_msec()
 	changed.emit()
@@ -129,6 +141,7 @@ func leave():
 	phase = "idle"
 	board = null
 	rival = null
+	record = []
 
 
 func stop():
@@ -198,13 +211,21 @@ func receive(packet: PackedByteArray):
 
 ## Ignore stale sessions and invalid cell indices before touching puzzle state.
 func dispatch(id: int, action: String, fields: PackedStringArray):
-	if action == "invite" and fields.size() == 5 and phase == "idle":
+	if action == "invite" and fields.size() in [6, 7] and phase == "idle":
 		if fields[3] not in GAMES or fields[4] not in ["coop", "race"] or id < 1 or id > 2147483646:
 			return
+		if fields[5] not in ["0", "1", "2"]:
+			return
 		number = id
+		difficulty = int(fields[5])
 		host = false
 		game = fields[3]
 		mode = fields[4]
+		# Never deserialize levels from peers. When exports differ, use
+		# the same seeded fallback on both ends before accepting moves.
+		record = Catalog.level(game, difficulty, number) if fields.size() == 7 else []
+		if record and str(record.hash()) != fields[6]:
+			record = []
 		phase = "offer"
 		timeout = Time.get_ticks_msec() + 25000
 		offered.emit()
@@ -214,6 +235,10 @@ func dispatch(id: int, action: String, fields: PackedStringArray):
 	if action == "leave" and phase in ["waiting", "offer", "playing"]:
 		stop()
 	elif action == "accept" and host and phase == "waiting":
+		if fields.size() == 3:
+			record = []
+		elif fields.size() != 4 or fields[3] != str(record.hash()):
+			return
 		begin()
 	elif phase == "playing" and fields.size() == 5:
 		if action == "move":
@@ -221,7 +246,7 @@ func dispatch(id: int, action: String, fields: PackedStringArray):
 				if (
 					not fields[i].is_valid_int()
 					or int(fields[i]) < 0
-					or int(fields[i]) >= board.COUNT
+					or int(fields[i]) >= board.cell_count
 				):
 					return
 			move(int(fields[3]), int(fields[4]), true)

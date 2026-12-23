@@ -5,6 +5,7 @@ extends RefCounted
 const PACK = "res://demo_games.paw"
 static var archive: ZIPReader
 static var textures := {}
+static var counts := {}
 static var attempted := false
 static var last_chunk := ""
 static var records: Array = []
@@ -22,6 +23,8 @@ static func available() -> bool:
 
 ## Preserve the supplied pixels. Cache once for all game cards and boards.
 static func sprite(key: String) -> Texture2D:
+	if textures.has(key):
+		return textures[key]
 	if not available() or not archive.file_exists(key):
 		return null
 	if not textures.has(key):
@@ -38,9 +41,11 @@ static func level(id: String, difficulty: int, number: int) -> Array:
 	if not available():
 		return []
 	var folder := "%s/%d/" % [id, difficulty]
-	if not archive.file_exists(folder + "count"):
-		return []
-	var count := int(archive.read_file(folder + "count").get_string_from_utf8())
+	if not counts.has(folder):
+		if not archive.file_exists(folder + "count"):
+			return []
+		counts[folder] = int(archive.read_file(folder + "count").get_string_from_utf8())
+	var count: int = counts[folder]
 	if count <= 0:
 		return []
 	var index := posmod(number, count)
