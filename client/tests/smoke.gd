@@ -682,35 +682,28 @@ func check_partner_motion(room):
 func verify_puzzles():
 	for key in Play.GAMES:
 		var plugin = Play.GAMES[key]
-		for difficulty in 3:
-			for number in range(1, 101):
-				var puzzle = plugin.new(number, difficulty)
-				assert(
-					(
-						not puzzle.solved()
-						and puzzle.solution == plugin.new(number, difficulty).solution
-					)
-				)
-				assert(puzzle.width == [5, 7, 9][difficulty])
-				match key:
-					"kings":
-						for y in puzzle.width:
-							var i: int = puzzle.solution[y] + y * puzzle.width
-							puzzle.play(i, i)
-					"pipes":
-						for i in puzzle.cell_count:
-							for n in 4:
-								if puzzle.values[i] != puzzle.solution[i]:
-									puzzle.play(i, i)
-					"atoms":
-						for edge in puzzle.solution:
-							for count in puzzle.solution[edge]:
-								puzzle.play(edge.x, edge.y)
-					"shikaku":
-						assert(1 not in puzzle.clues.values())
-						for pair in puzzle.solution:
-							puzzle.play(pair[0], pair[1])
-				assert(puzzle.solved())
+		for number in range(1, 101):
+			var puzzle = plugin.new(number)
+			assert(not puzzle.solved() and puzzle.solution == plugin.new(number).solution)
+			match key:
+				"kings":
+					for y in puzzle.N:
+						var i: int = puzzle.solution[y] + y * puzzle.N
+						puzzle.play(i, i)
+				"pipes":
+					for i in puzzle.COUNT:
+						for n in 4:
+							if puzzle.values[i] != puzzle.solution[i]:
+								puzzle.play(i, i)
+				"atoms":
+					for i in puzzle.COUNT:
+						for d in [1, 2]:
+							if puzzle.solution[i] & (1 << d):
+								puzzle.play(i, puzzle.neighbor(i, d))
+				"shikaku":
+					for pair in puzzle.solution:
+						puzzle.play(pair[0], pair[1])
+			assert(puzzle.solved())
 
 
 ## Compare both zoom regimes and exercise the same ground mask used in play.
