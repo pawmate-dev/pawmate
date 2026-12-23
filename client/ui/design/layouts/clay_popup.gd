@@ -75,12 +75,18 @@ func update_keyboard(keyboard: int):
 func layout():
 	var available := maxf(0, size.y - inset)
 	var width := minf(size.x * .88, 520)
-	var desired: float = {"guest_details": 362, "mailbox": 636, "chat": 660, "settings": 630}.get(
-		kind, 608
+	var desired: float = (
+		{"guest_details": 362, "mailbox": 636, "chat": 660, "settings": 630, "games": 710}
+		. get(kind, 608)
 	)
 	var side := maxi(12, roundi((size.x - width) * .5))
 	var vertical := (
-		8 if inset > 0 else maxi(16, roundi((available - minf(desired, available * .78)) * .5))
+		8
+		if inset > 0
+		else maxi(
+			16,
+			roundi((available - minf(desired, available * (.93 if kind == "games" else .78))) * .5)
+		)
 	)
 	margin.add_theme_constant_override("margin_left", side)
 	margin.add_theme_constant_override("margin_right", side)

@@ -1026,9 +1026,14 @@ func conversation():
 	bar.custom_minimum_size.y = 48
 	bar.add_theme_constant_override("separation", 0)
 	column.add_child(bar)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar.add_child(spacer)
+	var heading := Label.new()
+	heading.text = l10n.t("chat")
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_font_override("font", PawmateTheme.font(700))
+	heading.add_theme_font_size_override("font_size", 20)
+	heading.add_theme_color_override("font_color", PawmateColors.INK)
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.add_child(heading)
 	var close := ClayIconButton.new(l10n.t("back"), ClayIcon.new("close", true, 28), close_modal)
 	bar.add_child(close)
 	chat = ChatPage.new(self, state)

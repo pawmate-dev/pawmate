@@ -22,7 +22,7 @@ var text: String:
 
 ## The current input is recessed and gains a distinct ring on focus or error.
 static func _border(border: Color) -> StyleBoxFlat:
-	var box := PawmateColors.surface(PawmateColors.WELL, 17, 3, true)
+	var box := PawmateColors.surface(PawmateColors.WELL, 12, 2, true)
 	if border != PawmateColors.INK:
 		box.border_color = (
 			PawmateColors.ERROR if border == PawmateColors.ERROR else PawmateColors.FOCUS

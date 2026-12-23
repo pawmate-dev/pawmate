@@ -32,7 +32,7 @@ class ComposePaper:
 
 	## Treat the text input as an inset in the same clay panel.
 	func refresh():
-		var well := PawmateColors.surface(PawmateColors.WELL, 19, 3, true)
+		var well := PawmateColors.surface(PawmateColors.WELL, 14, 2, true)
 		if is_focused:
 			well.border_color = PawmateColors.FOCUS
 			well.set_border_width_all(2)
