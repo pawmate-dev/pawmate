@@ -229,41 +229,6 @@ func build(root: Node3D, pack: Node3D = null):
 	templates = pack
 	rng.seed = 2318
 	shore(root)
-	for i in 82:
-		rng.randf()
-	for i in 16:
-		var a := i * TAU / 16
-		var p := Vector3(cos(a), 0, sin(a)) * rng.randf_range(10.5, 12.9)
-		if i == 12:
-			p.x -= 2.55
-		if i != 4:
-			tree(root, p, i)
-	var tufts := Paint.new()
-	for i in 260:
-		var p := Vector3.RIGHT.rotated(Vector3.UP, rng.randf() * TAU) * rng.randf_range(6.3, 13.6)
-		if (absf(p.x) < 6.3 and absf(p.z) < 6.3) or (p.z > 0 and absf(p.x) < 2):
-			continue
-		reeds(tufts, p, i)
-		if i % 6 == 0:
-			for j in 4:
-				flower(
-					p + Vector3(rng.randf_range(-.54, .54), 0, rng.randf_range(-.45, .45)),
-					[Color.WHITE, Color("#ffc541"), Color("#f57365"), Color("#9890df")][(i + j) % 4]
-				)
-		elif i % 9 == 0:
-			if not scatter("stone", p):
-				ink.oval(p, Vector3(.62, .54, .57), Color("#939aa0"))
-			Paint.block(root, p, Vector3(.9, .8, .8))
-	for side in [-1, 1]:
-		for i in 8:
-			flower(
-				Vector3(side * (2.64 + .44 * i), 0, 7.22 + .13 * sin(i)),
-				[Color.WHITE, Color("#f58348"), Color("#ffd457")][i % 3]
-			)
-	var grass = tufts.bake(root)
-	grass.set_meta("summer", true)
-	grass.material_override = Paint.material().duplicate()
-	grass.material_override.set_shader_parameter("plant", true)
 	woodland(root, root.get_meta("terrain"))
 	Reserve.plant(self, root, root.get_meta("terrain"))
 	for body in root.get_children():
@@ -286,21 +251,6 @@ func build(root: Node3D, pack: Node3D = null):
 		root.add_child(preload("res://world/seabirds.gd").new())
 
 
-## Creased blades share one summer batch. Choose the bend independently
-## of scenery positions and keep the stem anchored at the grass height.
-static func reeds(paint: Paint, p: Vector3, seed_value: int):
-	paint.finish = Paint.Finish.GRASS
-	for i in 9:
-		var a := i * 2.4 + seed_value * 1.3
-		var dir := Vector3(cos(a), 0, sin(a))
-		var stem := p + dir * (.032 * i) - Vector3.UP * .09
-		var tip := stem + Vector3.UP * (.16 + .095 * sin(a * 1.37)) + dir * .11
-		var side := dir.cross(Vector3.UP) * .034
-		var color := Color("#639255").lightened(.075 * (i % 4))
-		paint.tri(stem - side, tip, stem + side, color)
-		paint.tri(stem + side, tip, stem - side, color)
-
-
 ## Scatter small groves on the expanded meadow. Keep the home, high slopes
 ## and beaches clear. Collision and art share each sampled ground height.
 func woodland(root: Node3D, terrain):
@@ -312,14 +262,18 @@ func woodland(root: Node3D, terrain):
 			candidate.length() < 15
 			or Reserve.protected(candidate)
 			or Reserve.walkway(candidate)
-			or (absf(candidate.x) < 44 and candidate.z > -13 and candidate.z < 9)
+			or Reserve.district(candidate)
 		):
 			continue
 		var p: Vector3 = terrain.ground(candidate)
 		var gradient := Vector2(
 			terrain.ground(p + Vector3.RIGHT).y - p.y, terrain.ground(p + Vector3.BACK).y - p.y
 		)
-		if gradient.length() > 1.18 or absf(candidate.x - p.x) + absf(candidate.z - p.z) > .05:
+		if (
+			p.y >= .22
+			or gradient.length() > 1.18
+			or absf(candidate.x - p.x) + absf(candidate.z - p.z) > .05
+		):
 			continue
 		if i % 4 == 0:
 			for j in 4:

@@ -4,7 +4,7 @@ extends RefCounted
 
 
 static func protected(p: Vector3) -> bool:
-	return density(p) > 0.
+	return Vector2((p.x - 6.) / 72., (p.z + 105.) / 77.).length_squared() < 1.
 
 
 ## Keep the same centreline as the ground shader, including its approach.
@@ -16,36 +16,10 @@ static func walkway(p: Vector3) -> bool:
 	return p.z >= -182. and p.z <= -12. and absf(p.x - trail(p.z)) < 2.4
 
 
-## Overlapping ellipses follow the north ridge, both lake flanks, the
-## inland valley and coastal spurs. Leave gaps for beaches and settlements.
-const STANDS = [
-	Vector4(6, -105, 72, 77),
-	Vector4(-76, -146, 87, 54),
-	Vector4(106, -138, 94, 64),
-	Vector4(-179, -215, 61, 98),
-	Vector4(-211, -339, 62, 98),
-	Vector4(-196, -454, 70, 96),
-	Vector4(-121, -554, 109, 75),
-	Vector4(-32, -597, 92, 61),
-	Vector4(92, -558, 99, 72),
-	Vector4(176, -480, 68, 87),
-	Vector4(215, -367, 67, 105),
-	Vector4(192, -242, 62, 76),
-	Vector4(-148, -88, 58, 38),
-	Vector4(131, -56, 55, 33),
-	Vector4(-70, -46, 32, 22)
-]
-
-
-## Vary the woodland edge in world coordinates without depending on an
-## imported model's bounds. The same field controls building exclusions.
-static func density(p: Vector3) -> float:
-	var d := 2.
-	for stand in STANDS:
-		var delta := Vector2((p.x - stand.x) / stand.z, (p.z - stand.y) / stand.w)
-		d = minf(d, delta.length_squared())
-	var edge := .15 * sin(.11 * p.x + .06 * p.z) + .12 * cos(.15 * p.z - .08 * p.x)
-	return 1. - smoothstep(.48, 1.18, d + edge)
+## Keep the entire coastal terrace free of scenery, including spare land
+## for dragged buildings and the foot of the approach to the forest path.
+static func district(p: Vector3) -> bool:
+	return absf(p.x) < 46. and p.z > -22.
 
 
 ## A jittered grid keeps canopy density bounded. All trunk colliders in
@@ -56,26 +30,27 @@ static func plant(island, root: Node3D, terrain):
 	var trunks := {}
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(.88, 2.4, .88)
-	for x in range(-304, 305, 7):
-		for z in range(-682, -14, 7):
+	for x in range(-400, 401, 6):
+		for z in range(-760, 24, 6):
 			var p := Vector3(
 				x + stream.randf_range(-1.75, 1.75), 0, z + stream.randf_range(-1.75, 1.75)
 			)
-			var cover := density(p)
-			if cover <= 0 or walkway(p) or stream.randf() > cover * .94:
+			if district(p) or walkway(p):
 				continue
 			var at: Vector3 = terrain.ground(p)
-			if Vector2(at.x - p.x, at.z - p.z).length() > .01 or at.y < .4:
+			if Vector2(at.x - p.x, at.z - p.z).length() > .01 or at.y < .22:
 				continue
 			var grade := Vector2(
 				terrain.ground(p + Vector3.RIGHT).y - at.y,
 				terrain.ground(p + Vector3.BACK).y - at.y
 			)
-			if grade.length() > 1.05:
+			# The canopy closes above the coastal fringe and thins on cliffs.
+			var cover := lerpf(.62, .99, smoothstep(.22, 3., at.y))
+			if grade.length() > 1.42 or stream.randf() > cover:
 				continue
 			var turn := stream.randf_range(0, TAU)
 			var scale := stream.randf_range(3.4, 5.7) * lerpf(.58, 1., cover)
-			var width := stream.randf_range(1.85, 2.9)
+			var width := stream.randf_range(2.14, 2.98)
 			var size := Vector3(width, scale, width)
 			var species := (
 				"pine"
@@ -95,5 +70,5 @@ static func plant(island, root: Node3D, terrain):
 			trunks[tile].add_child(collider)
 			terrain.reserve(at)
 			var q: Vector3 = terrain.ground(at + Vector3(2.1, 0, 1.6))
-			if not walkway(q) and stream.randf() < .28:
+			if not district(q) and not walkway(q) and stream.randf() < .28:
 				island.scatter("maple", q, Vector3(1.1, .56, 1.1), turn)
