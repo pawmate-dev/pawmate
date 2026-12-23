@@ -66,6 +66,9 @@ func register():
 	if is_instance_valid(world.partner):
 		add_target(world.partner, STANDING, HEIGHT, "together")
 	if world.building:
+		for i in world.shops.size():
+			var shop = world.shops[i]
+			add_target(shop.entry, [world.Plan.Town.IDS[i]], 2.4, "town")
 		for item in world.building.get_children():
 			if item.has_meta("furnishing"):
 				add_target(item, ["build_open"], 1.12)

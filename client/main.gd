@@ -735,7 +735,7 @@ func home(snapshot: Dictionary = {}):
 func show_world(data: Dictionary, snapshot: Dictionary):
 	if demo:
 		room.focus = Vector3(0, .85, 4.2)
-		room.zoom = 1.48
+		room.zoom = 1.17
 	if snapshot.has("focus"):
 		room.zoom = snapshot.zoom
 		room.focus = snapshot.focus
@@ -781,8 +781,10 @@ func show_world(data: Dictionary, snapshot: Dictionary):
 	clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	clock.add_theme_font_override("font", PawmateTheme.font(700))
 	clock.add_theme_font_size_override("font_size", 15)
-	clock.add_theme_color_override("font_color", PawmateColors.INK)
-	clock.add_theme_stylebox_override("normal", PawmateColors.surface(PawmateColors.PAPER, 12, 2))
+	clock.add_theme_color_override("font_color", PawmateColors.ISLAND_INK)
+	clock.add_theme_stylebox_override(
+		"normal", PawmateColors.surface(PawmateColors.ISLAND_PAPER, 10, 1)
+	)
 	clock.custom_minimum_size.y = 25
 	clock.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	identity.add_child(clock)
@@ -835,9 +837,23 @@ func show_world(data: Dictionary, snapshot: Dictionary):
 		notify(l10n.t("build_conflict"))
 	var settings_icon := ClayIcon.new("life", true, 40.0)
 	top.add_child(ClayIconButton.new(l10n.t("settings"), settings_icon, open_settings_modal))
+	# Keep icon silhouettes readable on both dark trees and bright snow.
+	for button in top.get_children():
+		if button is ClayIconButton:
+			button.flat = false
+			button.custom_minimum_size = Vector2(48, 48)
+			for style in ["normal", "hover", "pressed"]:
+				var fill := (
+					PawmateColors.ISLAND_PAPER if style == "normal" else PawmateColors.ISLAND_ACCENT
+				)
+				button.add_theme_stylebox_override(
+					style, PawmateColors.surface(fill, 15, 1 if style == "pressed" else 2)
+				)
 	interactions = preload("res://world/interactions.gd").new()
 	room.add_child(interactions)
 	var actions := {"mailbox": login, "build_open": builder_panel.open}
+	for id in room.Plan.Town.IDS.size():
+		actions[room.Plan.Town.IDS[id]] = open_shop.bind(id)
 	for key in interactions.STANDING:
 		actions[key] = open_games if key == "games" else interact.bind(key)
 	interactions.mount(room, page_root, l10n, actions)
@@ -850,7 +866,11 @@ func show_world(data: Dictionary, snapshot: Dictionary):
 	refresh()
 
 
-## Implements the ported Flutter behavior for this widget/helper with matching geometry and state rules.
+## The entrance interaction has already checked range and visibility.
+func open_shop(id: int):
+	_open_modal_page(func(): return preload("res://ui/shop_page.gd").new(self, id), "town")
+
+
 func open_games():
 	_open_modal_page(func(): return preload("res://ui/play_page.gd").new(self), "games")
 
