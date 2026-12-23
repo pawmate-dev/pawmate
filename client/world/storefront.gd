@@ -25,7 +25,15 @@ func build(parent: Node3D, id: int, at: Vector3, locale: AppLocalizations) -> No
 	text.pixel_size = .0054
 	text.modulate = FRAME
 	shell.add_child(text)
-	market(text)
+	match id:
+		0:
+			diner(text)
+		1:
+			market(text)
+		2:
+			gym(text)
+		3:
+			office(text)
 	var mesh := ink.bake(shell)
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var shadow := MeshInstance3D.new()
@@ -101,3 +109,118 @@ func market(text: Label3D):
 				[SAGE, CITRUS, FRAME][(i + j) % 3]
 			)
 		ink.box(p + Vector3(0, .012 + j * .28, .36), Vector3(.8, .048, .04), FRAME)
+
+
+## A timber shop with a street-parallel tiled ridge. Deep eaves shelter
+## the split noren, paper lanterns and sliding lattice doors.
+func diner(text: Label3D):
+	var wood := Color("#653f2c")
+	var tile := Color("#40556a")
+	var red := Color("#ac3935")
+	glazed(2.26, wood)
+	ink.box(Vector3(0, 2.47, -3), Vector3(6.16, .56, 6.12), PAPER)
+	for s in [-1, 1]:
+		for i in 14:
+			ink.box(Vector3((.79 + .16 * i) * s, 1.14, .09), Vector3(.043, 2.26, .06), wood)
+		for y in [.32, 1.38, 1.98]:
+			ink.box(Vector3(1.83 * s, y, .125), Vector3(2.33, .074, .06), wood)
+		ink.box(Vector3(1.83 * s, .23, .1), Vector3(2.31, .46, .09), wood)
+		var lamp := Vector3(1.35 * s, 1.68, .59)
+		ink.finish = Paint.Finish.LAMP
+		ink.oval(lamp, Vector3(.215, .36, .215), Color("#ef5530"), 14)
+		ink.finish = Paint.Finish.PLAIN
+		for end in [-1, 1]:
+			ink.box(lamp + Vector3.UP * .34 * end, Vector3(.22, .078, .22), wood)
+		ink.box(lamp + Vector3.UP * .6, Vector3(.028, .5, .028), wood)
+		# Stepped courses overlap down to the rain gutter.
+		for row in 13:
+			var p := Vector3(0, 3.98 - row * .108, -3 + s * (.15 + row * .29))
+			ink.box(p, Vector3(6.94, .155, .36), tile.lightened(.035 * (row % 2)))
+		var x: float = 3.06 * s
+		var a := Vector3(x, 2.68, -6)
+		var b := Vector3(x, 3.98, -3)
+		var c := Vector3(x, 2.68, 0)
+		ink.tri(a, b, c, PAPER)
+		ink.tri(c, b, a, PAPER)
+		ink.box(b - Vector3.UP * .7, Vector3(.12, 1.3, .15), wood)
+	ink.box(Vector3(0, 4.09, -3), Vector3(7.04, .2, .25), tile)
+	ink.box(Vector3(0, 2.51, .68), Vector3(6.98, .16, .25), wood)
+	ink.box(Vector3(0, 2.22, .53), Vector3(2.32, .07, .065), wood)
+	ink.finish = Paint.Finish.LINEN
+	for i in 6:
+		ink.box(Vector3((i - 2.5) * .323, 1.97, .54), Vector3(.31, .5, .038), red)
+	ink.finish = Paint.Finish.TIMBER
+	ink.box(Vector3(0, 2.59, .86), Vector3(2.68, .77, .14), wood)
+	ink.box(Vector3(0, 2.59, .94), Vector3(2.54, .62, .06), Color("#efc387"))
+	text.position = Vector3(0, 2.59, .99)
+
+
+## Steel portal frames carry a barrel vault. Curved transverse seams
+## and clerestory panes follow the same arch at both ends.
+func gym(text: Label3D):
+	var blue := Color("#265579")
+	var sky := Color("#81b8c5")
+	glazed(2.35, blue)
+	ink.box(Vector3(0, 2.73, -3), Vector3(6.15, .94, 6.12), blue)
+	for s in [-1, 1]:
+		for j in 5:
+			ink.box(Vector3(3.13 * s, 1.61, -1.5 * j), Vector3(.2, 3.22, .15), blue)
+		ink.box(Vector3(2.87 * s, 1.61, .17), Vector3(.28, 3.22, .34), blue)
+		ink.box(Vector3(2.05 * s, 2.73, .11), Vector3(.94, .08, .09), PAPER)
+		for k in [-1, 1]:
+			ink.box(Vector3(2.05 * s + .32 * k, 2.73, .12), Vector3(.14, .37, .12), PAPER)
+	for i in 24:
+		var x: float = -3.36 + i * .28
+		var a := Vector3(x, 4.52 - .113 * x * x, .38)
+		var b := Vector3(x + .28, 4.52 - .113 * (x + .28) * (x + .28), .38)
+		var depth := Vector3.FORWARD * 6.76
+		ink.quad(a, b, b + depth, a + depth, sky.lightened(.055 * (i % 2)))
+		ink.quad(a + depth, b + depth, b, a, blue)
+		for k in 7:
+			var rib := depth * k / 6. + Vector3.UP * .028
+			ink.quad(
+				a + rib,
+				b + rib,
+				b + rib + Vector3.FORWARD * .054,
+				a + rib + Vector3.FORWARD * .054,
+				PAPER
+			)
+		for z in [.075, -6.075]:
+			var base := Vector3(x, 3.15, z)
+			var top := Vector3(x, a.y, z)
+			var right := Vector3(x + .28, b.y, z)
+			var tint := blue if i % 4 == 0 else Color("#82aabc")
+			ink.quad(base, top, right, base + Vector3.RIGHT * .28, tint)
+			ink.quad(base + Vector3.RIGHT * .28, right, top, base, tint)
+	text.position = Vector3(0, 2.73, .11)
+	text.modulate = PAPER
+	text.pixel_size = .0049
+
+
+## A recessed upper office sits behind a narrow maintenance balcony.
+## Wrap the ribbon windows around the corners and shade the lobby below.
+func office(text: Label3D):
+	var concrete := Color("#d6ccaf")
+	var glazing := Color("#58859a")
+	glazed(2.36, FRAME)
+	ink.box(Vector3(0, 3.88, -3.06), Vector3(6.12, 3.28, 5.99), concrete)
+	plant_room(5.52)
+	for s in [-1, 1]:
+		ink.box(Vector3(2.7 * s, 1.64, .11), Vector3(.68, 3.28, .48), concrete)
+		ink.box(Vector3(3.07 * s, 4.37, -3.06), Vector3(.1, 1.38, 5.86), FRAME)
+		for j in 6:
+			ink.box(Vector3(3.13 * s, 4.37, -.62 - j * .97), Vector3(.04, 1.23, .89), glazing)
+	ink.box(Vector3(0, 4.37, -.035), Vector3(5.95, 1.38, .12), FRAME)
+	for i in 8:
+		ink.box(
+			Vector3((i - 3.5) * .74, 4.37, .045),
+			Vector3(.67, 1.23, .048),
+			glazing.lightened(.08 * (i % 3))
+		)
+	ink.box(Vector3(0, 3.19, .4), Vector3(6.38, .22, 1.16), PAPER)
+	for i in 17:
+		ink.box(Vector3(.37 * (i - 8), 3.69, .88), Vector3(.036, .84, .046), FRAME)
+	ink.box(Vector3(0, 4.1, .88), Vector3(6.03, .056, .064), FRAME)
+	ink.box(Vector3(0, 2.72, .28), Vector3(3.08, .67, .18), FRAME)
+	text.position = Vector3(0, 2.72, .39)
+	text.modulate = PAPER

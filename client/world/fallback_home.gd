@@ -320,17 +320,11 @@ static func wall(
 
 ## Rebuild the small editable portion only. Island and avatars stay mounted.
 static func house(
-	plan: Dictionary,
-	pack: Node3D,
-	editing: bool,
-	origin: Vector3,
-	terrain,
-	tile := Color.TRANSPARENT,
-	storefront := false
+	plan: Dictionary, pack: Node3D, editing: bool, origin: Vector3, terrain, storefront := false
 ) -> Node3D:
 	var root := Node3D.new()
 	var ink := Paint.new()
-	if tile == Color.TRANSPARENT:
+	if not storefront:
 		preload("res://world/harbor.gd").build(ink, plan, terrain)
 	if editing:
 		# Dotted reach boundary and a raised marker for the hidden avatar.
@@ -419,5 +413,5 @@ static func house(
 	ink.bake(root)
 	const Roof = preload("res://world/roof.gd")
 	if not storefront:
-		Roof.build(root, plan, terrain, Roof.TILE if tile == Color.TRANSPARENT else tile)
+		Roof.build(root, plan, terrain)
 	return root

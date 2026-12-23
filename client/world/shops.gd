@@ -3,8 +3,6 @@
 extends RefCounted
 const Town = preload("res://world/town.gd")
 const Paint = preload("res://world/sculpt.gd")
-const TILES = [Color("#ad6654"), Color("#56867b"), Color("#536883"), Color("#767778")]
-const PIGMENTS = [Color("#bf5741"), Color("#408368"), Color("#366981"), Color("#916b50")]
 
 
 ## Build immutable envelopes from the validated plan. Include all bodies
@@ -29,9 +27,7 @@ static func build(room) -> Array:
 		var lot: Vector2i = sites[id]
 		var centre := Vector3(lot.x * 2 + 3, 0, lot.y * 2 + 6)
 		var cells := Town.shell(room.plan, id, lot)
-		var shop := FallbackHome.house(
-			cells, room.kit, false, Vector3.ZERO, room.terrain, TILES[id], id == 1
-		)
+		var shop := FallbackHome.house(cells, room.kit, false, Vector3.ZERO, room.terrain, true)
 		shop.name = Town.IDS[id]
 		room.building.add_child(shop)
 		var prompt := Node3D.new()
@@ -44,17 +40,13 @@ static func build(room) -> Array:
 				counter(child, id)
 			if child.is_in_group("cutaway"):
 				walls.append(child)
-		var roof: Node3D
+		var roof := preload("res://world/storefront.gd").new().build(shop, id, centre, locale)
 		if id == 1:
-			roof = preload("res://world/storefront.gd").new().build(shop, id, centre, locale)
 			Paint.block(shop, centre + Vector3(2.45, .93, .41), Vector3(.92, 1.86, .63))
-		else:
-			roof = shop.get_node("Roof")
-			front(roof, id, centre)
 		if id == 2:
 			var mats := Paint.new()
 			for x in [-2, 2]:
-				mats.box(centre + Vector3(x, .012, -1), Vector3(1.1, .018, 1.78), PIGMENTS[id])
+				mats.box(centre + Vector3(x, .012, -1), Vector3(1.1, .018, 1.78), Color("#366981"))
 				for line in 3:
 					mats.box(
 						centre + Vector3(x, .023, -1.64 + .056 * line),
@@ -64,43 +56,6 @@ static func build(room) -> Array:
 			mats.bake(shop)
 		result.append({"roof": roof, "walls": walls, "entry": prompt, "lot": lot})
 	return result
-
-
-## District landmarks use fabric awnings, lamps and product silhouettes.
-## Mount overhead details on the roof so they clear the interior editor.
-static func front(roof: Node3D, id: int, centre: Vector3):
-	var ink := Paint.new()
-	var tint: Color = PIGMENTS[id]
-	var paper := Color("#fff1ce")
-	var p := centre + Vector3(0, 2.22, .14)
-	for j in 15:
-		var a := p + Vector3((j - 7) * .39, 0, 0)
-		var b := a + Vector3(0, -.28, .93)
-		var u := Vector3.RIGHT * .198
-		var cloth := paper if id == 1 and j % 2 else tint.lightened(.05 * (j % 2))
-		ink.quad(a - u, a + u, b + u, b - u, cloth)
-		ink.box(b - Vector3.UP * .08, Vector3(.39, .17, .045), cloth)
-	for side in [-1, 1]:
-		var at := p + Vector3(1.23 * side, -.66, .68)
-		match id:
-			0:
-				ink.finish = Paint.Finish.LAMP
-				ink.oval(at, Vector3(.19, .31, .19), tint, 12)
-				ink.finish = Paint.Finish.PLAIN
-				for end in [-1, 1]:
-					ink.box(at + Vector3.UP * end * .28, Vector3(.19, .07, .19), Color("#473f36"))
-			1:
-				ink.box(at, Vector3(.17, .62, .045), paper)
-				ink.box(at + Vector3.UP * .21, Vector3(.17, .08, .06), tint)
-			2:
-				ink.box(at, Vector3(.86, .065, .07), paper)
-				for end in [-1, 1]:
-					ink.box(at + Vector3.RIGHT * .31 * end, Vector3(.16, .36, .19), tint)
-			3:
-				ink.box(at, Vector3(.57, .42, .09), tint)
-				ink.box(at + Vector3.UP * .23, Vector3(.2, .11, .065), paper)
-				ink.box(at + Vector3.BACK * .05, Vector3(.52, .04, .05), paper)
-	ink.bake(roof)
 
 
 ## The entrance apron is outside. Reduce only foreground walls inside.
