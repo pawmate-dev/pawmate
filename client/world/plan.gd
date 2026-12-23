@@ -78,6 +78,10 @@ static func valid(plan: Dictionary) -> bool:
 		if id == "grid" and plan[id] == "2":
 			continue
 		indoor += 1
+		if id == "groceries":
+			if plan[id].length() != 6 or not plan[id].replace("1", "").replace("0", "").is_empty():
+				return false
+			continue
 		if id == "town" or (id.begins_with("town:") and Town.valid_item(id, plan[id])):
 			continue
 		var parts: PackedStringArray = id.split(",")

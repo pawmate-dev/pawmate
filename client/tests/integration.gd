@@ -101,6 +101,9 @@ func check():
 	edited.erase("0,3,f")
 	edited.erase("1,3,f")
 	edited.erase("0,10,f")
+	edited["town"] = "4123"
+	edited["town:0:3"] = "table1"
+	edited["groceries"] = "101100"
 	alice.stage_plan(edited, 0)
 	await alice.room_tick()
 	assert(alice.data.revision == 1)
