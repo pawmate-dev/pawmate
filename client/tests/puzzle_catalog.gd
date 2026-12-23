@@ -9,6 +9,10 @@ func _initialize():
 	if not Catalog.available():
 		quit()
 		return
+	# Exercise the APK path on desktop too, including a reader already in use.
+	var worker := Thread.new()
+	assert(worker.start(Catalog.stage_pack) == OK)
+	assert(Catalog.use_staged_pack(worker.wait_to_finish()))
 	var total := 0
 	for id in Play.GAMES:
 		assert(Catalog.sprite(id))

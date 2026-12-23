@@ -34,6 +34,7 @@ var elapsed := 0
 var guest := {}
 var demo := true
 var timeout := 0
+var staging: Thread
 
 
 func mount(state):
@@ -44,6 +45,34 @@ func mount(state):
 	var saved = state.vault.read("user://guest-games.paw")
 	if saved is Dictionary:
 		guest = saved
+	if is_inside_tree() and FileAccess.file_exists(Catalog.PACK):
+		prepare_library()
+
+
+## Let the island render before decoding badges. Each frame prepares at
+## most one texture, and an early click can populate the same cache first.
+func prepare_library():
+	if OS.has_feature("android") and not Catalog.backing:
+		staging = Thread.new()
+		if staging.start(Catalog.stage_pack) == OK:
+			while staging.is_alive():
+				await get_tree().process_frame
+				if not is_inside_tree():
+					return
+			Catalog.use_staged_pack(staging.wait_to_finish())
+		staging = null
+	for id in GAMES:
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
+		Catalog.sprite("dark_" + id)
+
+
+## Join only at shutdown if the app is closed during the initial copy.
+func _exit_tree():
+	if staging and staging.is_started():
+		staging.wait_to_finish()
+		staging = null
 
 
 func history() -> Dictionary:
