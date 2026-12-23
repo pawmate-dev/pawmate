@@ -4,38 +4,55 @@ extends "res://games/puzzle.gd"
 var solution := []
 
 
+## Keep clue placement independent of the accepted rectangle partition.
+func load_level(record: Array):
+	paired_tap = true
+	for patch in record[2]:
+		clues[int(patch[2])] = int(patch[3])
+		solution.append([int(patch[0]), int(patch[1])])
+
+
 func generate():
 	paired_tap = true
-	cut(0, 0, N, N)
+	cut(0, 0, width, width)
 
 
+## Partition only along cuts leaving at least two squares on both sides.
+## Every clue describes a rectangle of area >= 2, including thin strips.
 func cut(x: int, y: int, w: int, h: int):
-	if w * h <= 2 or (w * h <= 6 and rng.randf() < .6):
-		clues[(y + rng.randi_range(0, h - 1)) * N + x + rng.randi_range(0, w - 1)] = w * h
-		solution.append([y * N + x, (y + h - 1) * N + x + w - 1])
-	elif h == 1 or (w > 1 and rng.randf() < .5):
-		var split := rng.randi_range(1, w - 1)
-		cut(x, y, split, h)
-		cut(x + split, y, w - split, h)
+	var cuts: Array[Vector2i] = []
+	for split in range(1, w):
+		if split * h >= 2 and (w - split) * h >= 2:
+			cuts.append(Vector2i(split, 0))
+	for split in range(1, h):
+		if split * w >= 2 and (h - split) * w >= 2:
+			cuts.append(Vector2i(0, split))
+	if cuts.is_empty() or (w * h <= 8 and rng.randf() < .6):
+		clues[(y + rng.randi_range(0, h - 1)) * width + x + rng.randi_range(0, w - 1)] = w * h
+		solution.append([y * width + x, (y + h - 1) * width + x + w - 1])
+		return
+	var split := cuts[rng.randi_range(0, cuts.size() - 1)]
+	if split.x:
+		cut(x, y, split.x, h)
+		cut(x + split.x, y, w - split.x, h)
 	else:
-		var split := rng.randi_range(1, h - 1)
-		cut(x, y, w, split)
-		cut(x, y + split, w, h - split)
+		cut(x, y, w, split.y)
+		cut(x, y + split.y, w, h - split.y)
 
 
 func play(a: int, b: int):
 	if values[a]:
 		var old := values[a]
-		for i in COUNT:
+		for i in cell_count:
 			if values[i] == old:
 				values[i] = 0
 				regions[i] = 0
 		return
 	var cells := []
 	var clue := -1
-	for y in range(floori(mini(a, b) / 5.), floori(maxi(a, b) / 5.) + 1):
-		for x in range(mini(a % N, b % N), maxi(a % N, b % N) + 1):
-			var i := y * N + x
+	for y in range(floori(mini(a, b) / float(width)), floori(maxi(a, b) / float(width)) + 1):
+		for x in range(mini(a % width, b % width), maxi(a % width, b % width) + 1):
+			var i := y * width + x
 			if values[i]:
 				return
 			if clues.has(i):
