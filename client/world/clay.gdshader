@@ -28,17 +28,6 @@ void vertex() {
 	if (plant) {
 		float tip=smoothstep(.08,2.8,VERTEX.y);
 		float wave=gust(world.xz);
-		// Open the sightline under tall crowns. Project the trunk segment
-		// against the walker, leaving background trees and physics intact.
-		if (island_walker.w>0. && length(MODEL_MATRIX[1].xyz)>3.) {
-			vec3 base=(VIEW_MATRIX*vec4(MODEL_MATRIX[3].xyz-island_walker.xyz,0.)).xyz;
-			vec3 step_up=(VIEW_MATRIX*MODEL_MATRIX[1]).xyz;
-			float t=clamp(-dot(base.xy,step_up.xy)/dot(step_up.xy,step_up.xy),0.,4.2);
-			vec3 nearest=base+t*step_up;
-			float gap=smoothstep(3.4,6.9,length(nearest.xy));
-			float clear_view=smoothstep(0.,1.,nearest.z)*island_walker.w;
-			if (VERTEX.y>0.) VERTEX.y*=mix(1.,.095+.905*gap,clear_view);
-		}
 		VERTEX.xz+=vec2(.074,-.048)*wave*(tip+.083*smoothstep(.05,.3,VERTEX.y));
 	}
 	if (autumn && COLOR.g > COLOR.r) COLOR.rgb = vec3(.84,.49,.105);
@@ -49,6 +38,15 @@ void vertex() {
 }
 
 void fragment() {
+	// Screen-door transparency only on fragments between the eye and walker.
+	// Keep every trunk, crown and branch at its authored height.
+	if (plant && island_walker.w>0.) {
+		vec3 relative=(VIEW_MATRIX*vec4(world-island_walker.xyz,0.)).xyz;
+		float radius=length(relative.xy*vec2(1.,.76));
+		float reveal=(1.-smoothstep(.78,1.88,radius))*smoothstep(.1,.5,relative.z);
+		float threshold=fract(52.982*fract(dot(floor(FRAGCOORD.xy),vec2(.06711,.005838))));
+		if (threshold < reveal*island_walker.w*.96) discard;
+	}
 	vec3 paint = COLOR.rgb;
 	if (meadow) {
 		// Nested patches of turf, softened before their edges become subpixel.

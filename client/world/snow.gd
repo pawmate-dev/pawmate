@@ -57,7 +57,10 @@ func _ready():
 	powder.set_shader_parameter("deposits", texture)
 	noise.frequency = .34
 	for item in island.get_children():
-		if item is StaticBody3D:
+		if item.has_meta("forest"):
+			for trunk in item.get_children():
+				register_obstacle(Vector2(trunk.position.x, trunk.position.z))
+		elif item is StaticBody3D:
 			register_obstacle(Vector2(item.position.x, item.position.z))
 	var plane := PlaneMesh.new()
 	plane.size = Vector2.ONE * 20

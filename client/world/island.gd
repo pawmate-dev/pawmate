@@ -267,7 +267,7 @@ func build(root: Node3D, pack: Node3D = null):
 	woodland(root, root.get_meta("terrain"))
 	Reserve.plant(self, root, root.get_meta("terrain"))
 	for body in root.get_children():
-		if body is StaticBody3D:
+		if body is StaticBody3D and not body.has_meta("forest"):
 			root.get_meta("terrain").reserve(body.position)
 	ink.bake(root)
 	for key in instances:
