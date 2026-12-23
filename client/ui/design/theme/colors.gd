@@ -115,6 +115,7 @@ const TITLE_COLORS := {
 }
 ## Dark pigments keep the original pale badges distinct. The board uses
 ## the same hue at a much lower saturation so clues stay easy to read.
+const GAME_DESK := Color("#384f4a")
 const GAME_TILES := {
 	"shikaku": Color("#823839"),
 	"arrows": Color("#304b8a"),

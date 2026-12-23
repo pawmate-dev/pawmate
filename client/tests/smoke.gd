@@ -103,14 +103,23 @@ func check():
 	assert(app.interactions.global_basis.is_equal_approx(room.camera.global_basis))
 	var choice: Button = app.interactions.choices.get_child(0)
 	click_button(choice)
-	assert(app.modal_kind == "games")
+	assert(app.modal_kind == "games" and root.disable_3d)
 	var games = app.modal_card.get_child(0)
 	await check_game_grid(app)
+	var library = games.library
 	games.select_game("pipes")
+	await process_frame
+	await process_frame
+	assert(app.modal.backdrop.color.is_equal_approx(PawmateColors.GAME_TILES.pipes))
+	assert(games.tutorial.cards[2].get_child_count() == 1)
+	games.tutorial.jump(2)
+	await process_frame
+	assert(games.tutorial.cards[2].get_child_count() == 2)
 	assert(games.title == app.l10n.t("pipes"))
 	app.play.start("pipes", "solo")
 	assert(games.board_view.puzzle.cell_count == 25)
 	games.menu()
+	assert(games.library == library and library.visible)
 	app.play.start("shikaku", "solo")
 	await process_frame
 	var board = games.board_view
@@ -136,6 +145,8 @@ func check():
 	games.calendar()
 	await capture("calendar")
 	app.back()
+	await process_frame
+	assert(not root.disable_3d)
 	app.toast_panel.hide()
 	for action in ["kiss", "hug", "holdHands"]:
 		app.interact(action)

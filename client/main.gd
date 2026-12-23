@@ -933,7 +933,7 @@ func _modal_canvas(kind: String, builder: Callable, remember := true):
 	if is_instance_valid(retiring):
 		retiring.hide()
 		retiring.queue_free()
-	modal = ClayPopup.new(trigger, reduced_motion)
+	modal = ClayPopup.new(trigger, reduced_motion, kind == "games")
 	modal.theme = screen.theme
 	modal.z_index = 20
 	canvas.add_child(modal)

@@ -15,31 +15,28 @@ var margin: MarginContainer
 var kind: String
 var inset := 0
 var closing := false
+var opaque := false
+var suspended_world := false
 
 
 ## Remember a normalized trigger position through resizes and keyboard changes.
-func _init(point: Vector2, reduced: bool):
+func _init(point: Vector2, reduced: bool, game_page := false):
 	origin = point
 	still = reduced or DisplayServer.get_name() == "headless"
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	# A second dialog must capture the underlying modal too.
-	var copy := BackBufferCopy.new()
-	copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
-	add_child(copy)
-	blur.shader = preload("res://ui/design/effects/backdrop.gdshader")
-	blur.set_shader_parameter("shade", Color(PawmateColors.INK, .17))
-	backdrop.material = blur
-	add_child(backdrop)
+	opaque = game_page
+	if opaque:
+		# Game pages fill the viewport and accept input immediately. The
+		# regular popup would copy the entire screen twice on every frame.
+		still = true
+		backdrop.color = PawmateColors.GAME_DESK
+		add_child(backdrop)
+		add_child(surface)
+	else:
+		build_glass()
 	backdrop.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	var composite := CanvasGroup.new()
-	add_child(composite)
-	warp.shader = preload("res://ui/design/effects/unfold.gdshader")
-	warp.set_shader_parameter("origin", origin)
-	composite.material = warp
-	# Cover the entire travel path, including triggers outside the final card.
 	surface.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	surface.color = Color.TRANSPARENT
-	composite.add_child(surface)
 	# CanvasGroup has no Control anchors. Supply its root rectangle explicitly.
 	resized.connect(_resize_surface)
 	_resize_surface()
@@ -50,6 +47,41 @@ func _init(point: Vector2, reduced: bool):
 		set_fraction(1.0)
 
 
+## Other modals retain their translucent island backdrop and opening warp.
+func build_glass():
+	var copy := BackBufferCopy.new()
+	copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+	add_child(copy)
+	blur.shader = preload("res://ui/design/effects/backdrop.gdshader")
+	blur.set_shader_parameter("shade", Color(PawmateColors.INK, .17))
+	backdrop.material = blur
+	add_child(backdrop)
+	var composite := CanvasGroup.new()
+	add_child(composite)
+	warp.shader = preload("res://ui/design/effects/unfold.gdshader")
+	warp.set_shader_parameter("origin", origin)
+	composite.material = warp
+	composite.add_child(surface)
+
+
+## Suspend only the viewport this opaque popup covers. Hidden retiring
+## popups must release it immediately, including rapid close and reopen.
+func _notification(what: int):
+	if not opaque:
+		return
+	if (
+		what in [NOTIFICATION_ENTER_TREE, NOTIFICATION_VISIBILITY_CHANGED, NOTIFICATION_EXIT_TREE]
+		and is_inside_tree()
+	):
+		if what != NOTIFICATION_EXIT_TREE and is_visible_in_tree():
+			if not get_viewport().disable_3d:
+				get_viewport().disable_3d = true
+				suspended_world = true
+		elif suspended_world:
+			get_viewport().disable_3d = false
+			suspended_world = false
+
+
 func _resize_surface():
 	surface.size = size
 
@@ -57,6 +89,8 @@ func _resize_surface():
 ## Reserve space around the panel on phones and limit line length on tablets.
 func fit_card(card: Control, page: String, keyboard: int):
 	kind = page
+	if opaque:
+		card.set_meta("game_popup", self)
 	margin = MarginContainer.new()
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	surface.add_child(margin)
@@ -97,8 +131,9 @@ func layout():
 ## Input hits native, unwarped controls only once the opening is complete.
 func set_fraction(value: float):
 	fraction = value
-	warp.set_shader_parameter("progress", value)
-	blur.set_shader_parameter("amount", value)
+	if not opaque:
+		warp.set_shader_parameter("progress", value)
+		blur.set_shader_parameter("amount", value)
 	# CanvasGroup breaks Control inheritance. Disable the surface separately
 	# and keep the backdrop blocking world input only while opening.
 	var enabled := value >= 1.0 and not closing

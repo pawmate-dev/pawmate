@@ -65,6 +65,11 @@ func tint_page(id: String):
 		var skin := panel.get_theme_stylebox("panel") as StyleBoxFlat
 		panel.color = PawmateColors.PAPER if id.is_empty() else PawmateColors.game_paper(id, .37)
 		skin.bg_color = panel.color
+		var popup := panel.get_meta("game_popup", null) as ClayPopup
+		if popup and popup.opaque:
+			popup.backdrop.color = (
+				PawmateColors.GAME_DESK if id.is_empty() else PawmateColors.GAME_TILES[id]
+			)
 
 
 func _ready():
