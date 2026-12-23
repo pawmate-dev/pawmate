@@ -9,7 +9,7 @@ groups = {
     "小港一日": "port 上午十点半 dusk 日落前 harbor_night 夜航灯 coast 浅水与木栈桥",
     "两个人的家": "house 蓝瓦屋 garden 庭院 inside 进门剖切 living 客厅 pair 双人近景 night 门廊灯 rain 太阳雨 winter 雪天",
     "家园界面": "phone 家园 build 建造 settings 调试设置 pairing 配对 chat 空白会话 messages 长消息 restaurant 食堂 market 超市 gym 健身房 office 事务所 relocate 搬迁 dragged 拖动预览",
-    "游戏桌": "games 游戏入口 tutorial 玩法 invitation 收到邀请 waiting 等待加入 board 王冠 result 结算 unavailable 离线 shikaku 数方 pipes 水管 atoms 原子",
+    "游戏桌": "games 游戏入口 tutorial 玩法 invitation 收到邀请 waiting 等待加入 board 王冠 result 结算 unavailable 离线 shikaku 数方 arrows 箭头 pipes 水管 snap 连线 atoms 原子 mambo 曼波 mosaic 马赛克",
 }
 baseline = root.parent / "anime-before/home.png"
 if baseline.exists():

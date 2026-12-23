@@ -180,10 +180,23 @@ func capture():
 		if i == 1:
 			await shot("board")
 	await shot("result")
-	for id in ["shikaku", "atoms", "pipes"]:
+	for id in ["shikaku", "arrows", "atoms", "pipes", "snap", "mambo", "mosaic"]:
 		page.menu()
 		page.select_game(id)
 		app.play.start(id, "solo")
+		var puzzle = app.play.board
+		if id == "arrows":
+			page.board_view.show_hint()
+		if id == "snap":
+			for i in puzzle.solution.size() / 2:
+				app.play.move(puzzle.solution[i], puzzle.solution[i])
+		if id == "shikaku":
+			for pair in puzzle.solution.slice(0, mini(3, puzzle.solution.size() - 1)):
+				app.play.move(pair[0], pair[1])
+		if id == "atoms":
+			for edge in puzzle.solution.keys().slice(0, mini(3, puzzle.solution.size() - 1)):
+				for j in puzzle.solution[edge]:
+					app.play.move(edge.x, edge.y)
 		await shot(id)
 	page.menu()
 	app.close_modal()

@@ -106,8 +106,30 @@ func check():
 	assert(app.modal_kind == "games")
 	var games = app.modal_card.get_child(0)
 	games.select_game("pipes")
+	assert(games.title == app.l10n.t("pipes"))
 	app.play.start("pipes", "solo")
-	assert(games.cells.size() == 25)
+	assert(games.board_view.puzzle.cell_count == 25)
+	games.menu()
+	app.play.start("shikaku", "solo")
+	await process_frame
+	var board = games.board_view
+	var pair = app.play.board.solution[0]
+	var gesture := InputEventMouseButton.new()
+	gesture.button_index = MOUSE_BUTTON_LEFT
+	gesture.pressed = true
+	gesture.position = board.center(pair[0])
+	board._gui_input(gesture)
+	var drag := InputEventMouseMotion.new()
+	drag.position = board.center(pair[1])
+	board._gui_input(drag)
+	gesture.pressed = false
+	gesture.position = board.center(pair[1])
+	board._gui_input(gesture)
+	if pair[0] == pair[1]:
+		board.keyboard_pick(pair[1])
+	assert(app.play.board.values[pair[0]] != 0)
+	games.menu()
+	app.play.start("pipes", "solo")
 	await capture("puzzle")
 	games.menu()
 	games.calendar()
@@ -680,30 +702,56 @@ func check_partner_motion(room):
 
 ## Replay generated solutions through public moves, including both endpoints.
 func verify_puzzles():
+	var widths := {"arrows": [5, 6, 7], "mambo": [4, 6, 8]}
 	for key in Play.GAMES:
 		var plugin = Play.GAMES[key]
-		for number in range(1, 101):
-			var puzzle = plugin.new(number)
-			assert(not puzzle.solved() and puzzle.solution == plugin.new(number).solution)
-			match key:
-				"kings":
-					for y in puzzle.N:
-						var i: int = puzzle.solution[y] + y * puzzle.N
-						puzzle.play(i, i)
-				"pipes":
-					for i in puzzle.COUNT:
-						for n in 4:
-							if puzzle.values[i] != puzzle.solution[i]:
+		for difficulty in 3:
+			for number in range(1, 101):
+				var puzzle = plugin.new(number, difficulty)
+				assert(
+					(
+						not puzzle.solved()
+						and puzzle.solution == plugin.new(number, difficulty).solution
+					)
+				)
+				assert(puzzle.width == widths.get(key, [5, 7, 9])[difficulty])
+				match key:
+					"kings":
+						for y in puzzle.width:
+							var i: int = puzzle.solution[y] + y * puzzle.width
+							puzzle.play(i, i)
+					"pipes":
+						for i in puzzle.cell_count:
+							for n in 4:
+								if puzzle.values[i] != puzzle.solution[i]:
+									puzzle.play(i, i)
+					"atoms":
+						for edge in puzzle.solution:
+							for count in puzzle.solution[edge]:
+								puzzle.play(edge.x, edge.y)
+					"shikaku":
+						assert(1 not in puzzle.clues.values())
+						for pair in puzzle.solution:
+							puzzle.play(pair[0], pair[1])
+					"arrows":
+						assert(not puzzle.can_clear(-1))
+						for cell in puzzle.solution:
+							assert(puzzle.can_clear(cell))
+							puzzle.play(cell, cell)
+					"snap":
+						for index in puzzle.solution.size():
+							var cell: int = puzzle.solution[index]
+							puzzle.play(puzzle.solution[index - 1] if index > 0 else cell, cell)
+					"mambo":
+						for i in puzzle.cell_count:
+							if puzzle.fixed.has(i):
+								continue
+							while puzzle.values[i] != puzzle.solution[i]:
 								puzzle.play(i, i)
-				"atoms":
-					for i in puzzle.COUNT:
-						for d in [1, 2]:
-							if puzzle.solution[i] & (1 << d):
-								puzzle.play(i, puzzle.neighbor(i, d))
-				"shikaku":
-					for pair in puzzle.solution:
-						puzzle.play(pair[0], pair[1])
-			assert(puzzle.solved())
+					"mosaic":
+						for move in puzzle.solution:
+							puzzle.play(move[0], move[1])
+				assert(puzzle.solved())
 
 
 ## Compare both zoom regimes and exercise the same ground mask used in play.
