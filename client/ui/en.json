@@ -26,7 +26,7 @@
   "shopEdit": "Edit interior",
   "shopMove": "Move building",
   "shopStale": "Reopen the shop or resolve the layout conflict first",
-  "chooseLot": "Choose a vacant lot. Furniture moves with the building",
+  "chooseLot": "Drag the outlined building to open land. Leave one row clear at the entrance, then save",
   "noLots": "No vacant lots",
   "lotWest": "{metres} m west of home",
   "lotEast": "{metres} m east of home",

@@ -295,8 +295,15 @@ func visit_shops(app):
 			assert(room.plan.groceries == "011000")
 			page.destinations()
 			await shot("relocate")
-			page.relocate(4)
-			assert(room.plan.town == "0423")
+			var drag = app.builder_panel.mover
+			var start: Vector2 = drag.screen(drag.cell + Vector2i.ONE)
+			drag.grab(0, start)
+			drag.slide(0, drag.screen(Vector2i(-5, -2)))
+			assert(not drag.allowed)
+			drag.slide(0, drag.screen(Vector2i(6, -6)))
+			assert(drag.allowed)
+			app.builder_panel.finish(true)
+			assert(room.plan.town == "-6,-3;5,-7;-10,-3;7,-3")
 		else:
 			app.close_modal()
 		await process_frame

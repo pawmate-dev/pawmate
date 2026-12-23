@@ -26,7 +26,7 @@
   "shopEdit": "布置店内",
   "shopMove": "整栋搬迁",
   "shopStale": "布局已更新，请重新打开或先解决建造冲突",
-  "chooseLot": "选择空地，店内家具会一起搬迁",
+  "chooseLot": "拖动描边建筑到空地，入口前留一排空位，保存后整栋搬迁",
   "noLots": "暂无可用空地",
   "lotWest": "家向西 {metres} 米",
   "lotEast": "家向东 {metres} 米",

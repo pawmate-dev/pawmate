@@ -123,47 +123,16 @@ func save(changes: Dictionary) -> bool:
 		return true
 	if not app.demo:
 		app.state.stage_plan(next, revision)
-	if changes.has("town"):
-		app.room.rebuild(next)
-		app.room.relocate()
-	else:
-		app.room.plan = next
+	app.room.plan = next
 	base = next.duplicate()
 	return true
 
 
-## A fresh parcel choice leaves the existing building in place until confirmed.
+## Move the actual building under the pointer in the top-down editor.
 func destinations():
-	clear()
-	line(locale.t("chooseLot"))
-	var sites := Town.lots(base)
-	var found := false
-	for lot in Town.CENTRES.size():
-		if sites.size() == 4 and lot not in sites and Town.available(base, lot):
-			found = true
-			option(address(lot), confirm_move.bind(lot))
-	if not found:
-		line(locale.t("noLots"))
-	option(locale.t("back"), show_service)
-
-
-func address(lot: int) -> String:
-	var x: int = Town.CENTRES[lot]
-	return locale.format("lotWest" if x < 0 else "lotEast", {"metres": absi(x)})
-
-
-func confirm_move(lot: int):
-	clear()
-	line(locale.t(Town.IDS[venue]) + " → " + address(lot))
-	option(locale.t("moveHere"), relocate.bind(lot), true)
-	option(locale.t("back"), destinations)
-
-
-func relocate(lot: int):
-	var next := Town.move(base, venue, lot)
-	if next != base and save({"town": next.town}):
+	if current():
 		app.close_modal()
-		app.notify(locale.t("shopMoved"))
+		app.builder_panel.move_shop(venue)
 
 
 func decorate():
