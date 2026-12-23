@@ -7,6 +7,7 @@ import struct
 from collections import Counter, defaultdict
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+from puzzle_checks import replay
 
 SOURCE = Path(".temp/demo-games/out")
 DEST = Path("client/demo_games.paw")
@@ -126,7 +127,7 @@ def decode(key, raw):
         patches = []
         for name, items in groups.items():
             first, last = items[0], items[-1]
-            if name not in clues or len(items) != int(name[:-1]) or len(items) < 2:
+            if name not in clues or len(items) != int(name[:-1]):
                 return
             if items != [
                 y * w + x
@@ -155,7 +156,7 @@ def decode(key, raw):
             d = int(s[1])
             masks.append((mask << d | mask >> (4 - d)) & 15)
         source = next(i for i, s in enumerate(cells) if s.endswith("!"))
-        return [w, h, masks, source]
+        return [w, h, masks, source, tail[0]]
 
 
 def build():
@@ -170,6 +171,8 @@ def build():
             raw = base64.b64decode(meta["payload_b64"])
             try:
                 level = decode(key, raw)
+                if level and not replay(key, level):
+                    level = None
             except (ValueError, IndexError, KeyError, struct.error, StopIteration):
                 level = None
             if not level:
