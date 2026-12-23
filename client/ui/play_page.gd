@@ -57,19 +57,14 @@ func option(key: String, action: Callable, main := false):
 	column.add_child(ClayButton.new(locale.t(key), action, main))
 
 
-## The popup owns its padding and shadow. Change only the fill when
-## navigating between the library, setup, round and calendar.
-func tint_page(id: String):
+## Every game screen sits on the same panel colour over one frozen island
+## backdrop, so switching games never flashes a different background.
+func tint_page(_id: String):
 	var panel := get_parent() as ClayCard
 	if panel:
 		var skin := panel.get_theme_stylebox("panel") as StyleBoxFlat
-		panel.color = PawmateColors.PAPER if id.is_empty() else PawmateColors.game_paper(id, .37)
+		panel.color = PawmateColors.PAPER
 		skin.bg_color = panel.color
-		var popup := panel.get_meta("game_popup", null) as ClayPopup
-		if popup and popup.opaque:
-			popup.backdrop.color = (
-				PawmateColors.GAME_DESK if id.is_empty() else PawmateColors.GAME_TILES[id]
-			)
 
 
 func _ready():
@@ -140,7 +135,7 @@ func refresh():
 			board_view = preload("res://ui/puzzle_board.gd").new(
 				play.board, play.game, reduced, false, locale
 			)
-			var tray := ClayCard.new(PawmateColors.game_paper(play.game, .56), 10)
+			var tray := ClayCard.new(PawmateColors.CARD, 10)
 			column.add_child(tray)
 			tray.add_child(board_view)
 			board_view.moved.connect(func(a, b): play.move(a, b))
@@ -237,13 +232,17 @@ func game_card(id: String) -> Button:
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(label)
 	for state in ["normal", "hover", "pressed"]:
-		var fill: Color = PawmateColors.GAME_TILES[id].lightened(.07 if state == "hover" else 0.)
+		var fill: Color = PawmateColors.CARD
+		if state == "hover":
+			fill = PawmateColors.PORCELAIN
+		elif state == "pressed":
+			fill = PawmateColors.WELL
 		var skin := PawmateColors.surface(fill, 12, 2 if state == "pressed" else 6)
-		skin.border_color = fill.darkened(.24)
+		skin.border_color = PawmateColors.BORDER
 		skin.set_border_width_all(2)
 		skin.border_width_bottom = 2 if state == "pressed" else 6
 		button.add_theme_stylebox_override(state, skin)
-	label.add_theme_color_override("font_color", PawmateColors.game_paper(id, .27))
+	label.add_theme_color_override("font_color", PawmateColors.INK)
 	var face := "NotoSansSC-Medium" if locale.language_code == "zh" else "Newsreader_24pt-Medium"
 	label.add_theme_font_override("font", Catalog.face(face, PawmateTheme.font(700)))
 	button.resized.connect(layout_tile.bind(button, symbol, label))

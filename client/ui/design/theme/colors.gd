@@ -113,28 +113,12 @@ const TITLE_COLORS := {
 	"mambo": Color("#9ecd9a"),
 	"mosaic": Color("#e78bb3")
 }
-## Dark pigments keep the original pale badges distinct. The board uses
-## the same hue at a much lower saturation so clues stay easy to read.
-const GAME_DESK := Color("#384f4a")
-const GAME_TILES := {
-	"shikaku": Color("#823839"),
-	"arrows": Color("#304b8a"),
-	"kings": Color("#694276"),
-	"pipes": Color("#11635c"),
-	"snap": Color("#514099"),
-	"atoms": Color("#23617e"),
-	"mambo": Color("#396345"),
-	"mosaic": Color("#873d64")
-}
+## Every game page shares the same panel surface, ink and frozen island scrim.
+const GAME_SCRIM := Color(INK, .17)
 const CHANNEL_EDGE := PUZZLE_INK
 const CHANNEL_BED := PUZZLE_PAPER
 const WATER_GLINT := Color("#edf7ff")
 const BOARD_PREVIEW := Color(PUZZLE_BLUE, .38)
-
-
-## Keep each board lighter than its surround, including tutorial previews.
-static func game_paper(id: String, tint := .22) -> Color:
-	return Color.WHITE.lerp(TITLE_COLORS[id], tint)
 
 
 ## Rounded, matte relief with a darker lower lip and diffuse contact shadow.

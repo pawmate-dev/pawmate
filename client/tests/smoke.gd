@@ -104,13 +104,18 @@ func check():
 	var choice: Button = app.interactions.choices.get_child(0)
 	click_button(choice)
 	assert(app.modal_kind == "games" and root.disable_3d)
+	assert(app.modal.frozen.texture != null and app.modal.frozen.material == null)
+	assert(app.modal.find_children("*", "BackBufferCopy", true, false).is_empty())
+	assert(app.modal.backdrop.color.is_equal_approx(PawmateColors.GAME_SCRIM))
+	assert(app.modal_card.color.is_equal_approx(PawmateColors.PAPER))
 	var games = app.modal_card.get_child(0)
 	await check_game_grid(app)
 	var library = games.library
 	games.select_game("pipes")
 	await process_frame
 	await process_frame
-	assert(app.modal.backdrop.color.is_equal_approx(PawmateColors.GAME_TILES.pipes))
+	assert(app.modal_card.color.is_equal_approx(PawmateColors.PAPER))
+	assert(app.modal.frozen.texture != null and app.modal.frozen.material == null)
 	assert(games.tutorial.cards[2].get_child_count() == 1)
 	games.tutorial.jump(2)
 	await process_frame
