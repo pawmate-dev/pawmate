@@ -11,31 +11,39 @@ const WOOD := Color("#c9a27c")
 const TERRACOTTA := Color("#c88170")
 const SUNLIGHT := Color("#ffe2a8")
 const BORDER := Color("#d9d3c5")
-const HAIR := Color("#493b39")
-const SKIN := Color("#ffdfba")
-const INK := Color("#35463f")
-const SOFT_BROWN := Color("#58655d")
-const PAPER := LINEN
-const CARD := PORCELAIN
-const PRIMARY := SEA_GLASS
-const ISLAND_PAPER := PAPER
-const ISLAND_INK := INK
-const ISLAND_ACCENT := PRIMARY
-const ROSE := Color("#efa992")
-const LAVENDER := MOSS
-const MINT := Color("#aed0ad")
-const SUN := SUNLIGHT
-const SKY := SEA_GLASS
+const PAPER := Color("#fff5de")
+const INK := Color("#513d34")
+const SOFT_BROWN := Color("#70574a")
+const ROSE := Color("#f5aa91")
+const LAVENDER := Color("#779d90")
+const MINT := Color("#a9c99b")
+const SUN := Color("#f6d58b")
+const SKY := Color("#94d2cd")
 const ERROR := Color("#a13932")
-const ROSE_PAPER := Color("#f6dfce")
-const LAVENDER_PAPER := Color("#e2ece1")
+const CARD := Color("#fffcf2")
+const ROSE_PAPER := Color("#ffd7c6")
+const LAVENDER_PAPER := Color("#dcebd8")
+
+# One-off page card tints used by the Flutter pairing/chat pages.
 const INVITE_PAPER := Color("#dbf1eb")
 const ERROR_PAPER := Color("#ffe9e4")
 const SUN_PAPER := Color("#fff3cf")
 const MINT_PAPER := Color("#d5efdf")
-const SHADOW := Color("#42666b24")
-const WELL := Color("#ede8dc")
-const FOCUS := Color("#286357")
+
+const SHADOW := Color("#68473026")
+const WELL := Color("#f2e6d2")
+const FOCUS := Color("#407465")
+
+const PRIMARY := ROSE
+const ISLAND_PAPER := PAPER
+const ISLAND_INK := INK
+const ISLAND_ACCENT := PRIMARY
+const PUZZLE_INK := Color("#19202e")
+const PUZZLE_PAPER := Color("#e5edf3")
+const PUZZLE_BLUE := Color("#87a7d1")
+const PUZZLE_RED := Color("#ed7776")
+const PUZZLE_GOLD := Color("#ffc384")
+const PUZZLE_LILAC := Color("#d7b3de")
 
 ## Boards retain strong boundary lines when colour differences are lost.
 const REGIONS := [
@@ -56,14 +64,21 @@ const WATER_GLINT := Color("#d5f0e8")
 const BOARD_PREVIEW := Color(MINT, .5)
 
 
-## Flat printed outlines. Keep the legacy depth argument for callers
-## choosing a borderless surface. The focus ring remains independent.
-static func surface(fill: Color, radius := 14, depth := 2, inset := false) -> StyleBoxFlat:
+## Rounded, matte relief with a darker lower lip and diffuse contact shadow.
+## Inset wells reverse the direction of the shaded edge.
+static func surface(fill: Color, radius := 21, depth := 4, inset := false) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = fill
-	box.set_corner_radius_all(mini(radius, 7))
-	box.border_color = fill.lerp(INK, .32 if inset else .16)
-	box.set_border_width_all(int(depth > 0))
+	box.set_corner_radius_all(radius)
+	box.corner_detail = 12
+	box.border_color = fill.lerp(INK, .15)
+	if inset:
+		box.border_width_top = depth
+	else:
+		box.border_width_bottom = depth
+		box.shadow_color = SHADOW
+		box.shadow_offset = Vector2(0, depth * .64)
+		box.shadow_size = depth + 1 if depth > 0 else 0
 	box.set_content_margin_all(0)
 	return box
 
