@@ -105,6 +105,7 @@ for key in [
     "save",
     "send",
     "game",
+    "countdowns",
     "mail",
     "land",
     "house",
@@ -275,6 +276,14 @@ for key in [
                 0.77,
                 rot=(0, 0, a),
             )
+    elif key == "countdowns":
+        # Raised calendar leaf with a clay heart, readable at toolbar size.
+        f((0, -0.06, -0.07), (0.89, 0.83, 0.23), mint, 0.38, n=32)
+        f((0, -0.10, 0.11), (0.84, 0.75, 0.16), milk, 0.34, n=32)
+        f((0, 0.49, 0.19), (0.86, 0.23, 0.15), peach, 0.46, n=32)
+        for x in (-0.46, 0.46):
+            bar((x, 0.54), (x, 0.84), 0.103, cocoa, 0.32)
+        heart(0, -0.23, 0.32, 0.50)
     elif key == "game":
         f((0, 0, 0), (0.79, 0.79, 0.44), peach, 0.46, n=32)
         for x, y in [(0, 0), (0.4, 0.4), (-0.4, -0.4), (-0.4, 0.4), (0.4, -0.4)]:

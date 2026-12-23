@@ -49,6 +49,7 @@ func RouterWithRelay(cfg config.Config, logger *slog.Logger, pairingService *pai
 	world := loadWorld(cfg.WorldPath, logger)
 	api.POST("/room", roomHandler(pairingService, world.digest, relay))
 	api.PUT("/room/plan", savePlanHandler(pairingService))
+	api.POST("/countdowns/sync", countdownsHandler(pairingService))
 	api.GET("/room/model", world.serve(pairingService))
 	api.GET("/room/model/:digest", world.serve(pairingService))
 	chat := api.Group("/chat")

@@ -12,6 +12,8 @@ signal layout_requested(digest: String)
 signal plan_changed
 signal plan_conflict
 signal scores_changed
+signal days_changed
+signal day_conflict
 signal plan_pending
 signal changed
 const Plan = preload("res://world/plan.gd")
@@ -38,6 +40,136 @@ var published := []
 var partner_changed := false
 var active := true
 var save_pending := false
+
+## Guest events live separately so signing out never reveals a pair's dates.
+const GUEST_DAYS := "user://guest_days.paw"
+var guest_days := []
+
+## Serialize requests independently of chat. A slow server must not block chat delivery.
+var days_busy := false
+var days_failed := false
+
+
+## Only a completed pairing can exchange queued edits with the server.
+func paired_days() -> bool:
+	return data.has("token") and not str(data.get("pair_id", "")).is_empty()
+
+
+## Overlay the durable queue on the last server snapshot, including offline edits.
+func countdowns() -> Array:
+	if not data.has("token"):
+		return guest_days
+	var events: Array = data.get("shared_days", []).duplicate()
+	for change in data.get("day_queue", []):
+		var index := events.find_custom(func(item): return item.id == change.id)
+		if change.get("deleted", false):
+			if index >= 0:
+				events.remove_at(index)
+			continue
+		var item: Dictionary = change.duplicate()
+		item.version = int(change.version) + 1
+		if index < 0:
+			events.push_front(item)
+		else:
+			events[index] = item
+	return events + data.get("countdowns", [])
+
+
+## Match a private record by reference, so identical names and dates remain distinct.
+## Shared updates carry the version displayed when the edit form was opened.
+func change_day(original: Dictionary, event: String, date: String, share := false) -> bool:
+	var local: Array = data.get("countdowns", []) if data.has("token") else guest_days
+	var shared := data.has("token") and (original.is_empty() or original.has("id") or share)
+	if not original.is_empty() and not original.has("id"):
+		var index := local.find_custom(func(item): return is_same(item, original))
+		if index < 0:
+			day_conflict.emit()
+			return true
+		local.remove_at(index)
+	if shared:
+		var change := {
+			"id": original.get("id", Crypto.new().generate_random_bytes(16).hex_encode()),
+			"version": int(original.get("version", 0)),
+			"event": event,
+			"date": date,
+			"deleted": event.is_empty(),
+		}
+		data.get_or_add("day_queue", []).append(change)
+	elif not event.is_empty():
+		var entry := {"event": event, "date": date}
+		if original.is_empty() or original.has("pending_id") or share:
+			entry.pending_id = original.get(
+				"pending_id", Crypto.new().generate_random_bytes(16).hex_encode()
+			)
+		local.push_front(entry)
+	if not data.has("token"):
+		return vault.write(local, GUEST_DAYS)
+	data.countdowns = local
+	save()
+	if shared:
+		sync_days()
+	return persistent
+
+
+## Only dates created with the pairing notice or explicitly marked for sharing
+## leave guest storage. Stable IDs keep a repeated transfer idempotent.
+func adopt_guest_days():
+	var private_days := []
+	var queue := []
+	for entry in guest_days:
+		if entry.has("pending_id"):
+			queue.push_front(
+				{"id": entry.pending_id, "version": 0, "event": entry.event, "date": entry.date}
+			)
+		else:
+			private_days.append(entry)
+	if queue.is_empty():
+		save()
+		return
+	data.day_queue = queue
+	save()
+	if persistent:
+		vault.write(private_days, GUEST_DAYS)
+	guest_days = private_days
+
+
+## One acknowledged operation at a time makes retries after a lost response safe.
+## Never apply a previous account's response after sign-out or recovery.
+func sync_days():
+	if days_busy or not paired_days() or not active or not online or api.revoked:
+		return
+	days_busy = true
+	var snapshot := data
+	var queue: Array = data.get_or_add("day_queue", [])
+	var payload := {"revision": int(data.get("day_revision", 0))}
+	if not queue.is_empty():
+		payload.change = queue.front()
+	var result = await api.request("countdowns/sync", payload)
+	days_busy = false
+	if not is_same(snapshot, data):
+		return
+	var failed := days_failed
+	days_failed = not (
+		result is Dictionary
+		and result.has("revision")
+		and (
+			result.get("events") is Array
+			or (not payload.has("change") and result.revision == payload.revision)
+		)
+	)
+	if not days_failed and result.get("events") is Array:
+		data.shared_days = result.events
+		data.day_revision = int(result.revision)
+		if payload.has("change"):
+			queue.pop_front()
+			if result.get("conflict", false):
+				# Later edits based on the rejected version must not overwrite the partner.
+				data.day_queue = queue.filter(func(op): return op.id != payload.change.id)
+				day_conflict.emit()
+		save()
+		days_changed.emit()
+	elif failed != days_failed:
+		days_changed.emit()
 
 
 ## Debounces frequent edits (typing, dragging) into a single encrypted
@@ -68,6 +200,9 @@ func _ready():
 ## any. `persistent` tells the UI whether writes are actually durable.
 func restore():
 	vault.unlock()
+	var events = vault.read(GUEST_DAYS)
+	if events is Array:
+		guest_days = events
 	var saved = vault.read()
 	if saved is Dictionary:
 		data = saved
@@ -90,6 +225,7 @@ func start(credentials: Dictionary, role: String):
 	published.clear()
 	api.token = credentials.get("access_token", credentials.get(role + "_token", ""))
 	api.revoked = false
+	days_failed = false
 	data = {
 		"role": role,
 		"server": api.server,
@@ -108,7 +244,7 @@ func start(credentials: Dictionary, role: String):
 		"me_facing": PI / 4.0,
 		"partner_facing": PI / 4.0
 	}
-	save()
+	adopt_guest_days()
 
 
 ## Revalidates the session, pulls new messages and flushes the outbox.
@@ -157,6 +293,7 @@ func sync():
 			for item in data.outbox:
 				item.failed = false
 		flush()
+		sync_days()
 	if was_online != online or api.revoked:
 		connection.emit()
 	busy = false
