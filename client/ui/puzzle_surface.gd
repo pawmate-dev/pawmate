@@ -160,7 +160,9 @@ func style(
 
 
 func number(at: Vector2, text: String, color: Color, pixels: int):
-	var font := get_theme_default_font()
+	var font := preload("res://games/catalog.gd").face(
+		"Roboto-Bold" if game == "atoms" else "Roboto-Regular", get_theme_default_font()
+	)
 	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x
 	draw_string(
 		font,

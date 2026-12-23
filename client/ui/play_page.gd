@@ -83,7 +83,7 @@ func refresh():
 			var grid := GridContainer.new()
 			grid.columns = 2
 			grid.add_theme_constant_override("h_separation", 12)
-			grid.add_theme_constant_override("v_separation", 12)
+			grid.add_theme_constant_override("v_separation", 8)
 			column.add_child(grid)
 			for id in play.GAMES:
 				grid.add_child(game_card(id))
@@ -155,9 +155,51 @@ func begin_mode(mode: String):
 
 ## A puzzle badge and a native name share the same focusable card.
 func game_card(id: String) -> Button:
-	return icon_card(locale.t(id), id, select_game.bind(id), 72, 134)
+	var Catalog = preload("res://games/catalog.gd")
+	var title := locale.t(id)
+	var button := ClayButton.new(title, select_game.bind(id), false)
+	button.tooltip_text = title
+	button.custom_minimum_size = Vector2(0, 134)
+	for child in button.get_children():
+		child.hide()
+	var symbol := ClayIcon.new(id, true, 1)
+	var dark: Texture2D = Catalog.sprite("dark_" + id)
+	if dark:
+		symbol.texture = dark
+	button.add_child(symbol)
+	var label := Label.new()
+	label.text = title
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(label)
+	for state in ["normal", "hover", "pressed"]:
+		var fill := PawmateColors.PUZZLE_TILE.lightened(.06 if state == "hover" else 0.)
+		var skin := PawmateColors.surface(fill, 12, 2 if state == "pressed" else 6)
+		skin.border_color = Color("#303842")
+		skin.set_border_width_all(2)
+		skin.border_width_bottom = 2 if state == "pressed" else 6
+		button.add_theme_stylebox_override(state, skin)
+	label.add_theme_color_override("font_color", PawmateColors.TITLE_COLORS[id])
+	var face := "NotoSansSC-Medium" if locale.language_code == "zh" else "Newsreader_24pt-Medium"
+	label.add_theme_font_override("font", Catalog.face(face, PawmateTheme.font(700)))
+	button.resized.connect(layout_tile.bind(button, symbol, label))
+	return button
 
 
+## Scale the demo's 346 by 334 tile from the actual grid column width.
+## Both centres are measured from the top edge of the original prefab.
+func layout_tile(button: Button, symbol: ClayIcon, label: Label):
+	var unit := button.size.x / 346.
+	button.custom_minimum_size.y = roundf(334 * unit)
+	symbol.size = Vector2.ONE * roundf(160 * unit)
+	symbol.position = Vector2(93, 31) * unit
+	label.add_theme_font_size_override("font_size", maxi(16, roundi(49 * unit)))
+	label.size = Vector2(button.size.x, 60 * unit)
+	label.position = Vector2(0, 249.1 * unit - label.size.y / 2)
+
+
+## Mode buttons retain the native layout and clay icons.
 func icon_card(
 	name_text: String, id: String, action: Callable, icon_size: int, height: int
 ) -> Button:
@@ -172,28 +214,12 @@ func icon_card(
 	stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	stack.alignment = BoxContainer.ALIGNMENT_CENTER
 	var symbol := ClayIcon.new(id, true, icon_size)
-	if id in PawmateColors.TITLE_COLORS:
-		var dark := preload("res://games/catalog.gd").sprite("dark_" + id)
-		if dark:
-			symbol.texture = dark
 	stack.add_child(symbol)
 	var label := Label.new()
 	label.text = name_text
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if id in PawmateColors.TITLE_COLORS:
-		for state in ["normal", "hover", "pressed"]:
-			var fill := PawmateColors.PUZZLE_TILE.lightened(.06 if state == "hover" else 0.)
-			var skin := PawmateColors.surface(fill, 12, 2 if state == "pressed" else 6)
-			skin.border_color = Color("#303842")
-			skin.set_border_width_all(2)
-			skin.border_width_bottom = 2 if state == "pressed" else 6
-			button.add_theme_stylebox_override(state, skin)
-		label.add_theme_color_override("font_color", PawmateColors.TITLE_COLORS[id])
-		label.add_theme_font_override("font", PawmateTheme.font(700))
-		label.add_theme_font_size_override("font_size", 19)
-	else:
-		label.add_theme_color_override("font_color", PawmateColors.INK)
+	label.add_theme_color_override("font_color", PawmateColors.INK)
 	stack.add_child(label)
 	return button
 
