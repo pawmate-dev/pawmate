@@ -10,6 +10,7 @@ const PIGMENTS = [Color("#bf5741"), Color("#408368"), Color("#366981"), Color("#
 ## Build immutable envelopes from the validated plan. Include all bodies
 ## under the main building for spawn recovery and collision searches.
 static func build(room) -> Array:
+	var locale := AppLocalizations.load_locale(OS.get_locale_language())
 	var sites := Town.lots(room.plan)
 	var result := []
 	var pavement := Paint.new()
@@ -29,7 +30,7 @@ static func build(room) -> Array:
 		var centre := Vector3(lot.x * 2 + 3, 0, lot.y * 2 + 6)
 		var cells := Town.shell(room.plan, id, lot)
 		var shop := FallbackHome.house(
-			cells, room.kit, false, Vector3.ZERO, room.terrain, TILES[id]
+			cells, room.kit, false, Vector3.ZERO, room.terrain, TILES[id], id == 1
 		)
 		shop.name = Town.IDS[id]
 		room.building.add_child(shop)
@@ -43,8 +44,13 @@ static func build(room) -> Array:
 				counter(child, id)
 			if child.is_in_group("cutaway"):
 				walls.append(child)
-		var roof := shop.get_node("Roof")
-		front(roof, id, centre)
+		var roof: Node3D
+		if id == 1:
+			roof = preload("res://world/storefront.gd").new().build(shop, id, centre, locale)
+			Paint.block(shop, centre + Vector3(2.45, .93, .41), Vector3(.92, 1.86, .63))
+		else:
+			roof = shop.get_node("Roof")
+			front(roof, id, centre)
 		if id == 2:
 			var mats := Paint.new()
 			for x in [-2, 2]:
@@ -128,13 +134,35 @@ static func counter(table: Node3D, id: int):
 					bowl + Vector3.UP * .055, Vector3(.135, .064, .135), Color("#f8f3da"), 10
 				)
 		1:
-			paint.box(p + Vector3.UP * .05, Vector3(.92, .12, .34), Color("#a07954"))
-			for i in 5:
-				var at := p + Vector3(.17 * (i - 2), .19, 0)
-				paint.oval(
-					at, Vector3.ONE * .094, Color("#ed9b43") if i % 2 else Color("#ba4936"), 8
-				)
-				paint.oval(at + Vector3.UP * .084, Vector3(.045, .012, .023), Color("#5f9057"), 5)
+			# Reuse the editable table footprint as a double-sided grocery fixture.
+			for child in table.get_children():
+				if child is Node3D:
+					child.hide()
+			var stock := [
+				Color("#d65c41"),
+				Color("#ecb94f"),
+				Color("#559780"),
+				Color("#98c9d2"),
+				Color("#fff2cb")
+			]
+			paint.box(Vector3(0, .74, 0), Vector3(1.4, 1.46, .095), dark)
+			for row in 4:
+				var shelf := Vector3.UP * (.14 + row * .36)
+				paint.box(shelf, Vector3(1.42, .077, 1.02), Color("#f0e5d1"))
+				for side in [-1, 1]:
+					for col in 7:
+						var product := shelf + Vector3((col - 3) * .192, .17, side * .32)
+						paint.box(
+							product,
+							Vector3(.162, .26 - .04 * (col % 2), .28),
+							stock[(row + int(col / 2)) % 5]
+						)
+						paint.box(
+							product + Vector3(0, .028, .14 * side),
+							Vector3(.12, .048, .012),
+							Color.WHITE
+						)
+
 		3:
 			paint.box(p + Vector3.UP * .035, Vector3(.35, .055, .23), dark)
 			paint.box(p + Vector3.UP * .21, Vector3(.075, .34, .07), dark)

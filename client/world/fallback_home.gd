@@ -325,7 +325,8 @@ static func house(
 	editing: bool,
 	origin: Vector3,
 	terrain,
-	tile := Color.TRANSPARENT
+	tile := Color.TRANSPARENT,
+	storefront := false
 ) -> Node3D:
 	var root := Node3D.new()
 	var ink := Paint.new()
@@ -380,6 +381,21 @@ static func house(
 				furniture(root, kind.left(-1), p, int(kind.right(1)), pack)
 		else:
 			var vertical := fields[2] == "v"
+			if (
+				storefront
+				and not vertical
+				and kind in ["door", "window"]
+				and plan.get(Plan.key(cell.x, cell.y + 1)) == null
+				and int(fields[1]) == cell.y + 1
+			):
+				# Preserve the same jamb clearance when replacing the street elevation.
+				var at := p + Vector3(1, 1, 0)
+				if kind == "door":
+					for side in [-1, 1]:
+						Paint.block(root, at + Vector3.RIGHT * side * .84, Vector3(.33, 2, .18))
+				else:
+					Paint.block(root, at, Vector3(2, 2, .16))
+				continue
 			var next := Vector2i(int(fields[0]), int(fields[1]))
 			var previous := next - (Vector2i.RIGHT if vertical else Vector2i.DOWN)
 			var facing := (
@@ -402,5 +418,6 @@ static func house(
 			)
 	ink.bake(root)
 	const Roof = preload("res://world/roof.gd")
-	Roof.build(root, plan, terrain, Roof.TILE if tile == Color.TRANSPARENT else tile)
+	if not storefront:
+		Roof.build(root, plan, terrain, Roof.TILE if tile == Color.TRANSPARENT else tile)
 	return root
