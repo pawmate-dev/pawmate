@@ -7,12 +7,19 @@ var joints: Dictionary = {}
 var rest: Transform3D
 var phase := 0.0
 var amount := 0.0
+var eyes: Node3D
+var eyelids := Basis.IDENTITY
+var idle_time := 0.
 
 
 ## Keep imported rest transforms intact so custom GLBs may omit any joint.
 func _init(body: CharacterBody3D):
 	model = body.get_child(0)
 	rest = model.transform
+	eyes = model.find_child("Eyes", true, false) as Node3D
+	if eyes:
+		eyelids = eyes.basis
+	idle_time = 1.8 if model.name == "Invitee" else 0.
 	for id in ["ArmL", "ArmR", "LegL", "LegR", "Head"]:
 		var joint := model.find_child(id, true, false) as Node3D
 		if joint:
@@ -49,7 +56,13 @@ void fragment() {
 
 
 ## Hip and shoulder pairs oppose each other, with a smaller head counterturn.
-func step(distance: float, delta: float):
+func step(distance: float, delta: float, reduced := false):
+	idle_time += delta
+	var breath := 0. if reduced else sin(idle_time * 2.3) * (1. - amount)
+	if eyes:
+		var blink := 1. if reduced else smoothstep(.0, .102, absf(fmod(idle_time, 4.7) - 3.2))
+		eyes.basis = eyelids.scaled(Vector3(1, .07 + .93 * blink, 1))
+
 	phase = fmod(phase + minf(distance, delta * 3.4) * 3.8, TAU)
 	amount = lerpf(amount, clampf(distance / maxf(.0001, delta * 2.6), 0, 1), 1 - exp(-16 * delta))
 	var swing := sin(phase) * amount
@@ -58,12 +71,12 @@ func step(distance: float, delta: float):
 		"ArmR": .51 * swing,
 		"LegL": .64 * swing,
 		"LegR": -.64 * swing,
-		"Head": .095 * swing
+		"Head": .095 * swing + .037 * breath
 	}
 	for id in joints:
 		var pair: Array = joints[id]
 		pair[0].basis = Basis(Vector3.UP if id == "Head" else Vector3.RIGHT, angles[id]) * pair[1]
-	model.position = rest.origin + Vector3.UP * .047 * absf(swing)
+	model.position = rest.origin + Vector3.UP * (.047 * absf(swing) + .009 * breath)
 	model.basis = Basis(Vector3.BACK, .038 * swing) * rest.basis
 
 
