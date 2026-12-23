@@ -234,8 +234,24 @@ func district(room):
 	room.camera.position = Vector3(0, 0, -4) + room.camera.basis.z * 100
 	await shot("town")
 	room.camera.size = 17
-	room.camera.position = Vector3(-21, 1, -2) + room.camera.basis.z * 60
+	room.camera.position = Vector3(-13, 1, -2) + room.camera.basis.z * 60
 	await shot("street")
+	room.camera.rotation_degrees = Vector3(-21, 17, 0)
+	room.camera.size = 10
+	for i in 4:
+		var shop = room.shops[i]
+		var entry: Vector3 = shop.entry.global_position
+		assert(
+			(
+				shop.roof.get_node("Sign").text
+				== AppLocalizations.load_locale("zh").t(
+					preload("res://world/storefront.gd").KEYS[i]
+				)
+			)
+		)
+		room.camera.position = entry + Vector3(0, 1.72, -1.65) + room.camera.basis.z * 60
+		await shot("facade" + str(i))
+	room.camera.rotation_degrees = Vector3(-34, 9, 0)
 	room.camera.size = 88
 	room.camera.position = Vector3(0, 12, -82) + room.camera.basis.z * 230
 	await shot("reserve")
@@ -297,13 +313,24 @@ func visit_shops(app):
 			await shot("relocate")
 			var drag = app.builder_panel.mover
 			var start: Vector2 = drag.screen(drag.cell + Vector2i.ONE)
-			drag.grab(0, start)
-			drag.slide(0, drag.screen(Vector2i(-5, -2)))
+			var touch := InputEventScreenTouch.new()
+			touch.position = start + drag.global_position
+			touch.pressed = true
+			root.push_input(touch, true)
+			var motion := InputEventScreenDrag.new()
+			motion.position = drag.screen(Vector2i(-5, -2)) + drag.global_position
+			root.push_input(motion, true)
 			assert(not drag.allowed)
-			drag.slide(0, drag.screen(Vector2i(6, -6)))
+			motion.position = drag.screen(Vector2i(6, -6)) + drag.global_position
+			root.push_input(motion, true)
+			touch.position = motion.position
+			touch.pressed = false
+			root.push_input(touch, true)
+			await shot("dragged")
 			assert(drag.allowed)
 			app.builder_panel.finish(true)
 			assert(room.plan.town == "-6,-3;5,-7;-10,-3;7,-3")
+			assert(room.shops[i].entry.global_position == Vector3(13, 0, -8))
 		else:
 			app.close_modal()
 		await process_frame
