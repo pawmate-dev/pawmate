@@ -234,6 +234,8 @@ func build(root: Node3D, pack: Node3D = null):
 	for i in 16:
 		var a := i * TAU / 16
 		var p := Vector3(cos(a), 0, sin(a)) * rng.randf_range(10.5, 12.9)
+		if i == 12:
+			p.x -= 2.55
 		if i != 4:
 			tree(root, p, i)
 	var tufts := Paint.new()

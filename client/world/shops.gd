@@ -3,6 +3,7 @@
 extends RefCounted
 const Town = preload("res://world/town.gd")
 const Paint = preload("res://world/sculpt.gd")
+const TILES = [Color("#ad6654"), Color("#56867b"), Color("#536883"), Color("#767778")]
 const PIGMENTS = [Color("#bf5741"), Color("#408368"), Color("#366981"), Color("#916b50")]
 
 
@@ -13,7 +14,7 @@ static func build(room) -> Array:
 	var result := []
 	var pavement := Paint.new()
 	for x in range(-41, 41):
-		if absi(x) < 5:
+		if absi(x) < 5 or room.plan.has("%d,1,f" % floori(x / 2.)):
 			continue
 		var p := Vector3(x + .5, -.061, 3)
 		pavement.box(p, Vector3(.99, .062, 2.75), Color("#cabda6").lightened(.025 * (x % 3)))
@@ -23,7 +24,9 @@ static func build(room) -> Array:
 		var lot: int = sites[id]
 		var centre := Vector3(Town.CENTRES[lot], 0, 0)
 		var cells := Town.shell(room.plan, id, lot)
-		var shop := FallbackHome.house(cells, room.kit, false, Vector3.ZERO, room.terrain, true)
+		var shop := FallbackHome.house(
+			cells, room.kit, false, Vector3.ZERO, room.terrain, TILES[id]
+		)
 		shop.name = Town.IDS[id]
 		room.building.add_child(shop)
 		var prompt := Node3D.new()
@@ -32,10 +35,23 @@ static func build(room) -> Array:
 		shop.add_child(prompt)
 		var walls := []
 		for child in shop.get_children():
+			if child.get_meta("furnishing", "") == "table":
+				counter(child, id)
 			if child.is_in_group("cutaway"):
 				walls.append(child)
 		var roof := shop.get_node("Roof")
 		front(roof, id, centre)
+		if id == 2:
+			var mats := Paint.new()
+			for x in [-2, 2]:
+				mats.box(centre + Vector3(x, .012, -1), Vector3(1.1, .018, 1.78), PIGMENTS[id])
+				for line in 3:
+					mats.box(
+						centre + Vector3(x, .023, -1.64 + .056 * line),
+						Vector3(1.05, .006, .022),
+						Color("#a8cbc8")
+					)
+			mats.bake(shop)
 		result.append({"roof": roof, "walls": walls, "entry": prompt, "lot": lot})
 	return result
 
@@ -91,3 +107,34 @@ static func reveal(shops: Array, cell: Vector2i, room) -> bool:
 			)
 			wall.scale.y = .22 if room.editing or (inside and front) else 1.
 	return indoors
+
+
+## Fit accessories behind the two mugs. Parent them to each actual table,
+## so a rotation, replacement or removal also changes the props.
+static func counter(table: Node3D, id: int):
+	var paint := Paint.new()
+	var p := Vector3(.19, .804, -.35)
+	var dark := Color("#314a51")
+	match id:
+		0:
+			for x in 2:
+				var bowl := p + Vector3(.38 * x - .17, .082, 0)
+				paint.oval(bowl, Vector3(.158, .09, .158), Color("#94452c"), 10)
+				paint.oval(
+					bowl + Vector3.UP * .055, Vector3(.135, .064, .135), Color("#f8f3da"), 10
+				)
+		1:
+			paint.box(p + Vector3.UP * .05, Vector3(.92, .12, .34), Color("#a07954"))
+			for i in 5:
+				var at := p + Vector3(.17 * (i - 2), .19, 0)
+				paint.oval(
+					at, Vector3.ONE * .094, Color("#ed9b43") if i % 2 else Color("#ba4936"), 8
+				)
+				paint.oval(at + Vector3.UP * .084, Vector3(.045, .012, .023), Color("#5f9057"), 5)
+		3:
+			paint.box(p + Vector3.UP * .035, Vector3(.35, .055, .23), dark)
+			paint.box(p + Vector3.UP * .21, Vector3(.075, .34, .07), dark)
+			paint.box(p + Vector3.UP * .54, Vector3(.81, .51, .062), dark)
+			paint.box(p + Vector3(0, .54, .034), Vector3(.74, .43, .018), Color("#99c3ce"))
+	if paint.count:
+		paint.bake(table)

@@ -11,7 +11,7 @@ const SILL = 2.26
 
 ## Cover matching horizontal runs in successive rows. Never bridge missing
 ## tiles, courtyards or the space between disconnected buildings.
-static func build(root: Node3D, plan: Dictionary, terrain) -> MeshInstance3D:
+static func build(root: Node3D, plan: Dictionary, terrain, tile := TILE) -> MeshInstance3D:
 	var surface := Paint.new()
 	var cells := {}
 	for id in plan:
@@ -34,7 +34,7 @@ static func build(root: Node3D, plan: Dictionary, terrain) -> MeshInstance3D:
 				cells.erase(start + Vector2i(i, d))
 			d += 1
 		var center := Vector3(start.x * 2 + w, SILL + height, start.y * 2 + d)
-		section(surface, center, w, d)
+		section(surface, center, w, d, tile)
 	var roof := surface.bake(root)
 	roof.name = "Roof"
 	# The open interior gets daylight from above. Full-height wall casters
@@ -52,7 +52,7 @@ static func full_row(cells: Dictionary, start: Vector2i, width: int, height: flo
 
 ## Both slopes overlap the ridge. The lip beneath each course gives a warm
 ## edge without textures or a separate draw call per tile.
-static func section(ink: Paint, c: Vector3, w: int, d: int):
+static func section(ink: Paint, c: Vector3, w: int, d: int, tile: Color):
 	var height := .53 + w * .32
 	var up := Vector3.UP
 	var ridge := c + up * height
@@ -75,7 +75,7 @@ static func section(ink: Paint, c: Vector3, w: int, d: int):
 				var left := along * (2 * maxf(0, start) - 1) + up * .012
 				var right := along * (2 * minf(1, start + 1. / tiles) - 1) + up * .012
 				var seam := along.normalized() * .009
-				var glaze := TILE.lightened(.02 * ((j * 7 + i * 3 + i * j) % 5))
+				var glaze := tile.lightened(.02 * ((j * 7 + i * 3 + i * j) % 5))
 				ink.quad(
 					a + left + seam, b + left + offset + seam, b + right + offset, a + right, glaze
 				)
@@ -125,10 +125,10 @@ static func section(ink: Paint, c: Vector3, w: int, d: int):
 				ink.box(
 					p + Vector3(0, slat * .085 - .16, side * .09),
 					Vector3(.85, .041, .08),
-					TILE.lightened(.33)
+					tile.lightened(.33)
 				)
 		var gutter := edge - up * .145
-		ink.box(gutter, Vector3(.16, .095, 2 * depth.z), TILE.lightened(.24))
+		ink.box(gutter, Vector3(.16, .095, 2 * depth.z), tile.lightened(.24))
 		for j in 2 * d:
 			ink.box(gutter + Vector3.BACK * (j - d + .5), Vector3(.18, .13, .064), EDGE)
 		ink.finish = Paint.Finish.DRIP
@@ -142,7 +142,7 @@ static func section(ink: Paint, c: Vector3, w: int, d: int):
 		ink.box(
 			ridge + Vector3(0, .05, (j - 2 * d - .5) * .5),
 			Vector3(.28, .16, .478),
-			TILE.lightened(.17)
+			tile.lightened(.17)
 		)
 	if w >= 3 and d >= 2:
 		var base := c + Vector3(w * .56, height * .48, -d * .52)
