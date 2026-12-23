@@ -105,6 +105,7 @@ func check():
 	click_button(choice)
 	assert(app.modal_kind == "games")
 	var games = app.modal_card.get_child(0)
+	await check_game_grid(app)
 	games.select_game("pipes")
 	assert(games.title == app.l10n.t("pipes"))
 	app.play.start("pipes", "solo")
@@ -842,3 +843,23 @@ func check_world_preview(room, options):
 			break
 	clock.item_selected.emit(0)
 	assert(room.daylight.preview_hour == -1)
+
+
+## Exercise the overflow boundary independently of the host window. Without
+## a stable gutter the layout never returns to the next frame at 346 x 764.
+func check_game_grid(app):
+	var page := preload("res://ui/play_page.gd").new(app)
+	root.add_child(page)
+	var grid := page.column.get_child(0)
+	assert(grid.get_child_count() == 8)
+	var width := 0.
+	for height in [820, 766, 764, 762, 680, 764, 820]:
+		page.size = Vector2(346, height)
+		await process_frame
+		await process_frame
+		if width == 0:
+			width = grid.size.x
+		assert(grid.size.x == width)
+		if height in [680, 820]:
+			assert((page.body as ScrollContainer).get_v_scroll_bar().visible == (height == 680))
+	page.free()

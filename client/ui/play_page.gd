@@ -25,6 +25,9 @@ func _init(app):
 	play.changed.connect(refresh)
 	play.session.scores_changed.connect(update_scores)
 	column.add_theme_constant_override("separation", 10)
+	# Reserve the scrollbar gutter even when hidden. Otherwise the extra width
+	# makes the four rows taller and toggles overflow indefinitely at some heights.
+	(body as ScrollContainer).vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE
 	body.get_child(0).size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	refresh()
