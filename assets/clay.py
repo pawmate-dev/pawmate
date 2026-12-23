@@ -279,38 +279,40 @@ def canopy(tree, tint, profile, lobes, lean):
             )
 
 
+def bough(tree, path, tint, sides=10):
+    """Sweep circular rings along the centreline with a shared seam normal."""
+    base = len(tree.points)
+    points = [Vector(p[:3]) for p in path]
+    axis = Vector((1, 0, 0))
+    for k, (p, row) in enumerate(zip(points, path)):
+        tangent = (points[min(k + 1, len(path) - 1)] - points[max(k - 1, 0)]).normalized()
+        across = tangent.cross(axis).normalized()
+        axis = across.cross(tangent).normalized()
+        for i in range(sides):
+            a = math.tau * i / sides
+            tree.points.append(xyz(p + row[3] * (axis * math.cos(a) + across * math.sin(a))))
+            tree.colors.append(linear(tint))
+            if k:
+                j = base + (k - 1) * sides
+                u, v = j + i, j + (i + 1) % sides
+                tree.faces.append((u, v, v + sides, u + sides))
+    tree.faces.append(tuple(reversed(range(base, base + sides))))
+    tree.faces.append(tuple(range(len(tree.points) - sides, len(tree.points))))
+
+
 def trunk(tree, lean):
-    """Tapered boughs and a forked bole, shared by winter and summer meshes."""
-    f = tree.form
-    f(
-        (0, 1.07, 0),
-        (0.196, 1.37, 0.179),
-        "685142",
-        0.63,
-        rot=(0, 0, -lean * 0.42),
-        taper=-0.34,
-        n=12,
-    )
+    """Flared foot and curved forks rooted inside the bole, also used in winter."""
+    bough(tree, [(0, -.3, 0, .29), (0, .04, 0, .245), (0, .24, 0, .19),
+                 (lean * .25, 1, 0, .158), (lean * .55, 1.68, 0, .13),
+                 (lean, 2.27, .03, .085), (lean * .87, 2.95, .04, .035)], "695346", 14)
     for i in range(5):
-        a = math.tau * i / 5
+        a = 2.4 * i
         x, z = math.cos(a), math.sin(a)
-        f(
-            (0.38 * x + 0.06, 1.83 + 0.105 * i, 0.38 * z),
-            (0.086, 0.87, 0.079),
-            "715445",
-            0.71,
-            rot=(0.65 * z, 0, -0.72 * x),
-            taper=-0.62,
-            n=8,
-        )
-        f(
-            (0.17 * x, 0.067, 0.17 * z),
-            (0.09, 0.31, 0.087),
-            "6c5946",
-            0.78,
-            rot=(-0.91 * z, 0, 0.91 * x),
-            n=8,
-        )
+        y = 1.26 + .153 * i
+        root = lean * (.38 + .09 * i)
+        bough(tree, [(root, y, 0, .086), (root + .22*x, y+.23, .22*z, .074),
+                     (root + .58*x, y+.54, .55*z, .055),
+                     (root + .8*x, y+.98, .74*z, .028)], "695346", 8)
 
 
 def grove():
