@@ -45,6 +45,11 @@ func batch(
 		if pigment is ShaderMaterial and (tree_slot or slot != "stone"):
 			pigment = pigment.duplicate()
 			pigment.set_shader_parameter("plant", true)
+		if tree_slot and pigment is ShaderMaterial:
+			var fade := ShaderMaterial.new()
+			fade.shader = preload("res://world/canopy_fade.gdshader")
+			fade.set_shader_parameter("plant", true)
+			pigment.next_pass = fade
 		var distant: Mesh = (
 			tree_proxy(slot) if tree_slot and slot != "bare" and pigment is ShaderMaterial else null
 		)
@@ -100,6 +105,7 @@ static func plant_chunk(
 		node.material_override = pigment
 	if distant:
 		node.set_meta("near_mesh", mesh)
+		node.set_meta("canopy_fade", pigment.next_pass)
 		node.set_meta("far_mesh", distant)
 	root.add_child(node)
 

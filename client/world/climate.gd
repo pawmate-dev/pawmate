@@ -77,6 +77,10 @@ func refresh(date: Dictionary):
 					child.material_override.set_shader_parameter(
 						"autumn", season == 3 and type != "pine"
 					)
+					if child.has_meta("canopy_fade"):
+						child.get_meta("canopy_fade").set_shader_parameter(
+							"autumn", season == 3 and type != "pine"
+						)
 		get_parent().get_node("Snow").set_winter(season == 0)
 	forecast = preview_weather if override else predict(date)
 	rainfall = {"rain": .73, "storm": 1., "sunshower": .41}.get(forecast, 0.)
@@ -157,6 +161,9 @@ func publish(room, delta: float):
 		distant = map_view
 		for group in get_parent().get_children():
 			if group.has_meta("far_mesh"):
+				group.material_override.next_pass = (
+					null if distant else group.get_meta("canopy_fade")
+				)
 				group.multimesh.mesh = group.get_meta("far_mesh" if distant else "near_mesh")
 	if not reduced_motion:
 		elapsed += delta

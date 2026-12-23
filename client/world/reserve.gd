@@ -13,7 +13,7 @@ static func trail(z: float) -> float:
 
 
 static func walkway(p: Vector3) -> bool:
-	return p.z >= -182. and p.z <= -12. and absf(p.x - trail(p.z)) < 2.4
+	return p.z >= -182. and p.z <= -12. and absf(p.x - trail(p.z)) < 4.5
 
 
 ## Keep the entire coastal terrace free of scenery, including spare land
