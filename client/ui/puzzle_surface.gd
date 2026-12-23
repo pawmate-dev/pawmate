@@ -178,7 +178,7 @@ func number(at: Vector2, text: String, color: Color, pixels: int):
 func draw_board_bg():
 	var rect := board_rect().grow(8)
 	var radius := minf(22., rect.size.x * .14)
-	draw_style_box(style(Palette.PUZZLE_PAPER, radius, 1, Color(Palette.PUZZLE_INK, .22)), rect)
+	draw_style_box(style(Palette.game_paper(game), radius, 1, Color(Palette.PUZZLE_INK, .22)), rect)
 
 
 func draw_grid(color: Color, width := 1.):

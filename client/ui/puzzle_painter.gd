@@ -321,6 +321,7 @@ func draw_snap():
 
 
 func draw_mambo():
+	draw_board_bg()
 	var step := tile()
 	var errors: Dictionary = puzzle.error_cells()
 	for i in puzzle.cell_count:

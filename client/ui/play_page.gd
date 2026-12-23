@@ -46,6 +46,20 @@ func option(key: String, action: Callable, main := false):
 	column.add_child(ClayButton.new(locale.t(key), action, main))
 
 
+## The popup owns its padding and shadow. Change only the fill when
+## navigating between the library, setup, round and calendar.
+func tint_page(id: String):
+	var panel := get_parent() as ClayCard
+	if panel:
+		var skin := panel.get_theme_stylebox("panel") as StyleBoxFlat
+		panel.color = PawmateColors.PAPER if id.is_empty() else PawmateColors.game_paper(id, .37)
+		skin.bg_color = panel.color
+
+
+func _ready():
+	tint_page("" if stage == "idle" else play.game)
+
+
 func clear():
 	column.alignment = BoxContainer.ALIGNMENT_BEGIN
 	for child in column.get_children():
@@ -78,6 +92,7 @@ func refresh():
 		return
 	stage = play.phase
 	clear()
+	tint_page("" if stage == "idle" else play.game)
 	set_title(locale.t("games" if stage == "idle" else play.game))
 	if stage != "idle":
 		column.add_child(GameStatus.new(play, locale))
@@ -100,7 +115,7 @@ func refresh():
 			board_view = preload("res://ui/puzzle_board.gd").new(
 				play.board, play.game, reduced, false, locale
 			)
-			var tray := ClayCard.new(PawmateColors.PUZZLE_PAPER, 10)
+			var tray := ClayCard.new(PawmateColors.game_paper(play.game, .56), 10)
 			column.add_child(tray)
 			tray.add_child(board_view)
 			board_view.moved.connect(func(a, b): play.move(a, b))
@@ -135,6 +150,7 @@ func select_game(id: String):
 	stage = "select"
 	selected_game = id
 	clear()
+	tint_page(id)
 	set_title(locale.t(id))
 	column.add_child(
 		preload("res://ui/puzzle_tutorial.gd").new(play.GAMES[id], id, locale, reduced)
@@ -174,13 +190,13 @@ func game_card(id: String) -> Button:
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(label)
 	for state in ["normal", "hover", "pressed"]:
-		var fill := PawmateColors.PUZZLE_TILE.lightened(.06 if state == "hover" else 0.)
+		var fill: Color = PawmateColors.GAME_TILES[id].lightened(.07 if state == "hover" else 0.)
 		var skin := PawmateColors.surface(fill, 12, 2 if state == "pressed" else 6)
-		skin.border_color = Color("#303842")
+		skin.border_color = fill.darkened(.24)
 		skin.set_border_width_all(2)
 		skin.border_width_bottom = 2 if state == "pressed" else 6
 		button.add_theme_stylebox_override(state, skin)
-	label.add_theme_color_override("font_color", PawmateColors.TITLE_COLORS[id])
+	label.add_theme_color_override("font_color", PawmateColors.game_paper(id, .27))
 	var face := "NotoSansSC-Medium" if locale.language_code == "zh" else "Newsreader_24pt-Medium"
 	label.add_theme_font_override("font", Catalog.face(face, PawmateTheme.font(700)))
 	button.resized.connect(layout_tile.bind(button, symbol, label))
@@ -232,6 +248,7 @@ func update_scores():
 func calendar():
 	clear()
 	stage = "calendar"
+	tint_page("")
 	set_title(locale.t("calendar"))
 	var picker = preload("res://ui/month_grid.gd").new(locale, play.history())
 	column.add_child(picker)
