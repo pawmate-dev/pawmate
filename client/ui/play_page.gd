@@ -67,8 +67,13 @@ func refresh():
 	clear()
 	match stage:
 		"idle":
+			var grid := GridContainer.new()
+			grid.columns = 2
+			grid.add_theme_constant_override("h_separation", 12)
+			grid.add_theme_constant_override("v_separation", 12)
+			column.add_child(grid)
 			for id in play.GAMES:
-				option(id, select_game.bind(id))
+				grid.add_child(game_card(id))
 			option("calendar", calendar, true)
 		"offer", "waiting":
 			add_text(locale.t(play.game) + " · " + locale.t(play.mode))
@@ -165,6 +170,34 @@ func draw_links(button: Button, i: int):
 			)
 	if not button.text:
 		button.draw_circle(half, 6, PawmateColors.SOFT_BROWN)
+
+
+## A puzzle badge and a native name share the same focusable card.
+func game_card(id: String) -> Button:
+	return icon_card(locale.t(id), id, select_game.bind(id), 78, 130)
+
+
+func icon_card(
+	name_text: String, id: String, action: Callable, icon_size: int, height: int
+) -> Button:
+	var button := ClayButton.new(name_text, action, false)
+	button.tooltip_text = name_text
+	button.custom_minimum_size = Vector2(0, height)
+	for child in button.get_children():
+		child.hide()
+	var stack := VBoxContainer.new()
+	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(stack)
+	stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	stack.alignment = BoxContainer.ALIGNMENT_CENTER
+	stack.add_child(ClayIcon.new(id, true, icon_size))
+	var label := Label.new()
+	label.text = name_text
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_color_override("font_color", PawmateColors.INK)
+	stack.add_child(label)
+	return button
 
 
 func update_scores():
