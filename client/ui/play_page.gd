@@ -1,23 +1,16 @@
 ## Native puzzle controls. The page owns selection only. State and ordered
 ## moves live in core/play.gd and each puzzle supplies its own rules.
 extends ClayScaffold
-const COLORS = [
-	PawmateColors.CARD,
-	PawmateColors.MINT,
-	PawmateColors.SKY,
-	PawmateColors.SUN,
-	PawmateColors.ROSE,
-	PawmateColors.INVITE_PAPER,
-	PawmateColors.LAVENDER_PAPER,
-	PawmateColors.ROSE_PAPER,
-	PawmateColors.SUN_PAPER
-]
+const GameStatus = preload("res://ui/design/components/game_status.gd")
 var play
 var locale: AppLocalizations
 var column := VBoxContainer.new()
-var picked := -1
-var cells := []
-var status: Label
+var board_view: Control
+var budget: Label
+var reduced: bool
+var difficulty := 0
+var selected_game := ""
+var close_page: Callable
 var stage := ""
 var summary: Label
 var selected_day := Time.get_date_string_from_system()
@@ -25,11 +18,15 @@ var selected_day := Time.get_date_string_from_system()
 
 func _init(app):
 	play = app.play
+	reduced = app.reduced_motion
 	locale = app.l10n
-	super(locale.t("games"), ClayScaffold.scroll_body(column, [8, 0, 8, 12]), [], app.close_modal)
+	close_page = app.close_modal
+	super(locale.t("games"), ClayScaffold.scroll_body(column, [8, 0, 8, 12]), [], go_back)
 	play.changed.connect(refresh)
 	play.session.scores_changed.connect(update_scores)
 	column.add_theme_constant_override("separation", 10)
+	body.get_child(0).size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	refresh()
 
 
@@ -47,11 +44,23 @@ func option(key: String, action: Callable, main := false):
 
 
 func clear():
+	column.alignment = BoxContainer.ALIGNMENT_BEGIN
 	for child in column.get_children():
 		column.remove_child(child)
 		child.queue_free()
-	cells.clear()
-	picked = -1
+	board_view = null
+	budget = null
+
+
+## Back returns to the previous game screen; the library returns to the island.
+func go_back():
+	if stage == "idle":
+		close_page.call()
+	elif stage in ["playing", "done", "waiting", "unavailable"]:
+		play.leave()
+		select_game(play.game)
+	else:
+		menu()
 
 
 func menu():
@@ -61,10 +70,14 @@ func menu():
 
 func refresh():
 	if stage == "playing" and play.phase == stage:
-		update_cells()
+		board_view.refresh()
+		refresh_budget()
 		return
 	stage = play.phase
 	clear()
+	set_title(locale.t("games" if stage == "idle" else play.game))
+	if stage != "idle":
+		column.add_child(GameStatus.new(play, locale))
 	match stage:
 		"idle":
 			var grid := GridContainer.new()
@@ -76,105 +89,73 @@ func refresh():
 				grid.add_child(game_card(id))
 			option("calendar", calendar, true)
 		"offer", "waiting":
-			add_text(locale.t(play.game) + " · " + locale.t(play.mode))
-			add_text(locale.t(stage))
 			if stage == "offer":
 				option("joinRound", play.accept, true)
 			option("build_cancel", menu)
 		"playing":
-			add_text(locale.t(play.game + "Rules"))
-			status = add_text("")
-			var grid := GridContainer.new()
-			grid.columns = play.board.N
-			grid.add_theme_constant_override("h_separation", 3)
-			grid.add_theme_constant_override("v_separation", 3)
-			column.add_child(grid)
-			for i in play.board.COUNT:
-				var button := Button.new()
-				button.custom_minimum_size = Vector2(44, 49)
-				button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				button.pressed.connect(tap.bind(i))
-				button.draw.connect(draw_links.bind(button, i))
-				for state in ["font_color", "font_hover_color", "font_pressed_color"]:
-					button.add_theme_color_override(state, PawmateColors.INK)
-				grid.add_child(button)
-				cells.append(button)
-			update_cells()
-			option("build_cancel", menu)
+			column.alignment = BoxContainer.ALIGNMENT_CENTER
+			board_view = preload("res://ui/puzzle_board.gd").new(
+				play.board, play.game, reduced, false, locale
+			)
+			var tray := ClayCard.new(PawmateColors.PUZZLE_PAPER, 10)
+			column.add_child(tray)
+			tray.add_child(board_view)
+			board_view.moved.connect(func(a, b): play.move(a, b))
+			if play.game == "pipes" and play.board.wrap_edges:
+				add_text(locale.t("pipeWrap")).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			if play.game == "arrows":
+				option("arrowHint", board_view.show_hint)
+			if play.game == "mosaic" and play.board.remaining >= 0:
+				budget = add_text("")
+				budget.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				refresh_budget()
 		"done":
-			add_text(locale.t(play.result) + " · %.2f s" % (play.elapsed / 1000.))
-			option("again", play.start.bind(play.game, play.mode), true)
+			option("again", play.start.bind(play.game, play.mode, play.difficulty), true)
 			option("calendar", calendar)
-			option("back", menu)
 		_:
-			add_text(locale.t("unavailable"))
-			option("back", menu)
+			option("build_cancel", menu)
 
 
-func select_game(id: String):
-	clear()
-	add_text(locale.t(id + "Rules"))
-	for mode in play.MODES:
-		option(mode, play.start.bind(id, mode), mode == "solo")
-	option("back", menu)
-
-
-func _process(_delta):
-	if stage == "playing" and play.phase == "playing":
-		status.text = (
-			locale.t(play.mode) + " · %.1f s" % ((Time.get_ticks_msec() - play.started) / 1000.)
+## A failed puzzle stays visible. Restarting consumes the same ordered
+## input as an ordinary move, so a shared board resets on both devices.
+func refresh_budget():
+	if budget:
+		budget.text = (
+			locale.format("movesLeft", {"count": play.board.remaining})
+			if play.board.remaining
+			else locale.t("mosaicRetry")
 		)
 
 
-func tap(i: int):
-	if play.phase != "playing":
-		return
-	if play.board.paired_tap and picked < 0:
-		picked = i
-		update_cells()
-		return
-	var a := picked
-	picked = -1
-	play.move(i if a < 0 else a, i)
+## The setup contains examples, a three-detent slider and mode shortcuts.
+func select_game(id: String):
+	stage = "select"
+	selected_game = id
+	clear()
+	set_title(locale.t(id))
+	column.add_child(
+		preload("res://ui/puzzle_tutorial.gd").new(play.GAMES[id], id, locale, reduced)
+	)
+	var slider := preload("res://ui/difficulty_slider.gd").new(locale, difficulty)
+	var level := add_text(slider.accessibility_name)
+	level.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	slider.value_changed.connect(func(_value): level.text = slider.accessibility_name)
+	column.add_child(slider)
+	slider.value_changed.connect(func(value): difficulty = int(value))
+	var modes := HBoxContainer.new()
+	modes.add_theme_constant_override("separation", 8)
+	column.add_child(modes)
+	for mode in play.MODES:
+		modes.add_child(icon_card(locale.t(mode), mode, begin_mode.bind(mode), 64, 108))
 
 
-func update_cells():
-	var puzzle = play.board
-	for i in cells.size():
-		var button: Button = cells[i]
-		button.text = puzzle.label(i)
-		button.accessibility_name = locale.t(play.game) + " %d  " % (i + 1) + button.text
-		var style := PawmateColors.surface(COLORS[puzzle.regions[i]], 10, 2)
-		if picked == i:
-			style.set_border_width_all(3)
-			style.border_color = PawmateColors.INK
-		for state in ["normal", "hover", "pressed"]:
-			button.add_theme_stylebox_override(state, style)
-		button.queue_redraw()
-
-
-## Half-edges join across cells. Keep valence numbers readable in the well.
-func draw_links(button: Button, i: int):
-	if play.phase != "playing" or not play.board.links:
-		return
-	var half := button.size * .5
-	for d in 4:
-		if play.board.values[i] & (1 << d):
-			var axis: Vector2 = [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT][d]
-			button.draw_line(
-				half + axis * (12 if button.text else 0),
-				half + axis * (half + Vector2.ONE * 2),
-				PawmateColors.LAVENDER,
-				6,
-				true
-			)
-	if not button.text:
-		button.draw_circle(half, 6, PawmateColors.SOFT_BROWN)
+func begin_mode(mode: String):
+	play.start(selected_game, mode, difficulty)
 
 
 ## A puzzle badge and a native name share the same focusable card.
 func game_card(id: String) -> Button:
-	return icon_card(locale.t(id), id, select_game.bind(id), 78, 130)
+	return icon_card(locale.t(id), id, select_game.bind(id), 72, 134)
 
 
 func icon_card(
@@ -190,12 +171,29 @@ func icon_card(
 	button.add_child(stack)
 	stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	stack.alignment = BoxContainer.ALIGNMENT_CENTER
-	stack.add_child(ClayIcon.new(id, true, icon_size))
+	var symbol := ClayIcon.new(id, true, icon_size)
+	if id in PawmateColors.TITLE_COLORS:
+		var dark := preload("res://games/catalog.gd").sprite("dark_" + id)
+		if dark:
+			symbol.texture = dark
+	stack.add_child(symbol)
 	var label := Label.new()
 	label.text = name_text
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.add_theme_color_override("font_color", PawmateColors.INK)
+	if id in PawmateColors.TITLE_COLORS:
+		for state in ["normal", "hover", "pressed"]:
+			var fill := PawmateColors.PUZZLE_TILE.lightened(.06 if state == "hover" else 0.)
+			var skin := PawmateColors.surface(fill, 12, 2 if state == "pressed" else 6)
+			skin.border_color = Color("#303842")
+			skin.set_border_width_all(2)
+			skin.border_width_bottom = 2 if state == "pressed" else 6
+			button.add_theme_stylebox_override(state, skin)
+		label.add_theme_color_override("font_color", PawmateColors.TITLE_COLORS[id])
+		label.add_theme_font_override("font", PawmateTheme.font(700))
+		label.add_theme_font_size_override("font_size", 19)
+	else:
+		label.add_theme_color_override("font_color", PawmateColors.INK)
 	stack.add_child(label)
 	return button
 
@@ -208,12 +206,20 @@ func update_scores():
 func calendar():
 	clear()
 	stage = "calendar"
+	set_title(locale.t("calendar"))
 	var picker = preload("res://ui/month_grid.gd").new(locale, play.history())
 	column.add_child(picker)
 	picker.selected.connect(report)
+	var streak := 0
+	var today := Time.get_unix_time_from_datetime_dict(Time.get_date_dict_from_system())
+	if not play.history().has(Time.get_date_string_from_unix_time(today)):
+		today -= 86400
+	while play.history().has(Time.get_date_string_from_unix_time(today - streak * 86400)):
+		streak += 1
+	var streak_label := add_text(locale.t("playStreak") % streak)
+	streak_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	summary = add_text("")
 	report(Time.get_date_string_from_system())
-	option("back", menu)
 
 
 func report(day: String):
