@@ -23,7 +23,7 @@ if [[ "$target" == assets || ! -f "$marker" || assets/icons.py -nt "$marker" || 
   render_clay assets/icons.py
 fi
 case "$target" in
-  assets | android | demo | run | test | integration)
+  assets | android | demo | review | run | test | integration)
     if [[ "$target" == assets || ! -f build/clay.zip || assets/clay.py -nt build/clay.zip ]]; then
       render_clay assets/clay.py
     fi
@@ -45,6 +45,16 @@ godot --headless --path client --import
 case "$target" in
   run) exec godot --path client ;;
   demo) exec godot --path client -- --demo ;;
+  review)
+    XDG_DATA_HOME="$(mktemp -d)"
+    export XDG_DATA_HOME
+    export XDG_CONFIG_HOME="$XDG_DATA_HOME/config"
+    export PAWMATE_SHOTS="$PWD/build/screenshots/archipelago"
+    mkdir -p "$PAWMATE_SHOTS"
+    timeout 180 godot --path client --resolution 540x1168 --fixed-fps 30 --script tests/art_preview.gd -- --demo 2>&1 | tee build/art-review.log
+    ! grep -q 'ERROR:' build/art-review.log || exit 1
+    python3 tools/art_review.py
+    ;;
   integration)
     unset DBUS_SESSION_BUS_ADDRESS
     PAWMATE_TEST_GODOT=1 go -C server test ./internal/httpapi -count=1 -run TestGodotClient -v
@@ -54,8 +64,10 @@ case "$target" in
     XDG_CONFIG_HOME="$(mktemp -d)"
     export XDG_DATA_HOME XDG_CONFIG_HOME
     unset DBUS_SESSION_BUS_ADDRESS
-    timeout 45 godot --headless --path client --script tests/smoke.gd 2>&1 | tee build/smoke.log
-    ! grep -q 'ERROR:' build/smoke.log || exit 1
+    for suite in island_clock town smoke; do
+      timeout 60 godot --headless --path client --script "tests/$suite.gd" 2>&1 | tee "build/$suite.log"
+      ! grep -q 'ERROR:' "build/$suite.log" || exit 1
+    done
     ;;
   android | android-release)
     : "${ANDROID_HOME:?Set ANDROID_HOME}" "${JAVA_HOME:?Set JAVA_HOME}"
@@ -89,6 +101,6 @@ SETTINGS
     ;;
   desktop) godot --headless --path client --export-release "${2:-Linux}" "$PWD/build/${3:-pawmate.x86_64}" ;;
   *)
-    echo "Usage: tools/client [run|demo|assets|test|integration|android|android-release|desktop|format|lint]" >&2; exit 2
+    echo "Usage: tools/client [run|demo|review|assets|test|integration|android|android-release|desktop|format|lint]" >&2; exit 2
     ;;
 esac
