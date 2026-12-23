@@ -4,6 +4,7 @@ render_mode specular_disabled;
 
 #include "res://world/atmosphere.gdshaderinc"
 
+global uniform vec4 island_walker;
 uniform int finish_slot = 0;
 uniform bool plant = false;
 uniform bool autumn = false;
@@ -27,6 +28,17 @@ void vertex() {
 	if (plant) {
 		float tip=smoothstep(.08,2.8,VERTEX.y);
 		float wave=gust(world.xz);
+		// Open the sightline under tall crowns. Project the trunk segment
+		// against the walker, leaving background trees and physics intact.
+		if (island_walker.w>0. && length(MODEL_MATRIX[1].xyz)>3.) {
+			vec3 base=(VIEW_MATRIX*vec4(MODEL_MATRIX[3].xyz-island_walker.xyz,0.)).xyz;
+			vec3 step_up=(VIEW_MATRIX*MODEL_MATRIX[1]).xyz;
+			float t=clamp(-dot(base.xy,step_up.xy)/dot(step_up.xy,step_up.xy),0.,4.2);
+			vec3 nearest=base+t*step_up;
+			float gap=smoothstep(3.4,6.9,length(nearest.xy));
+			float clear_view=smoothstep(0.,1.,nearest.z)*island_walker.w;
+			if (VERTEX.y>0.) VERTEX.y*=mix(1.,.095+.905*gap,clear_view);
+		}
 		VERTEX.xz+=vec2(.074,-.048)*wave*(tip+.083*smoothstep(.05,.3,VERTEX.y));
 	}
 	if (autumn && COLOR.g > COLOR.r) COLOR.rgb = vec3(.84,.49,.105);
@@ -87,7 +99,7 @@ void fragment() {
 	if (finish==6) {
 		float damp=1.-smoothstep(.03,.32,world.y-island_light.w);
 		paint+=.037*(field(p*22.)-.5)*fine;
-		paint*=mix(vec3(1.),vec3(.66,.79,.78),damp);
+		paint*=mix(vec3(1.),vec3(.77,.71,.65),damp);
 	}
 	if ((finish==2 || finish==1 || finish==4) && island_light.z>0. && fine>0.) {
 		float pool=sin(p.x*4.+sin(p.y*6.))+cos(p.y*3.+sin(p.x*7.));

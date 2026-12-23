@@ -644,6 +644,11 @@ func _physics_process(delta):
 ## between physics samples and use a frame-rate independent time constant.
 ## No distance threshold toggles camera movement at wide zoom.
 func _process(delta):
+	if player:
+		var eye := player.position + Vector3.UP * .85
+		RenderingServer.global_shader_parameter_set(
+			"island_walker", Vector4(eye.x, eye.y, eye.z, smoothstep(.28, .58, zoom))
+		)
 	if not player or not following or editing or not active or touches.size() > 1:
 		return
 	var target := (
