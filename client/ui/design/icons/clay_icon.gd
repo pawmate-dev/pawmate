@@ -18,43 +18,42 @@ func _init(key: String, active := true, pixels := 40.0):
 	size = custom_minimum_size
 	size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var path := "res://assets/clay_icons/" + key + ".png"
+	if key in ["Inviter", "Invitee"]:
+		drawing = key
+		return
 	drawing = "pot" if key == "decor" else key
 	if drawing in LINES:
 		return
 	drawing = ""
-	if key in ["Inviter", "Invitee"] and ResourceLoader.exists(path):
-		texture = load(path)
-	else:
-		var symbol: String = (
-			{
-				"solo": "person",
-				"coop": "link",
-				"turn": "refresh",
-				"together": "favorite_border",
-				"kiss": "favorite",
-				"hug": "favorite_border",
-				"holdHands": "link",
-				"chat": "mail_outline",
-				"Inviter": "person",
-				"Invitee": "person",
-				"life": "settings",
-				"build": "edit",
-				"mail": "mail_outline",
-				"game": "favorite",
-				"createInvitation": "mail_outline",
-				"acceptInvitation": "link",
-				"restoreHome": "key_outlined",
-				"addDevice": "devices",
-				"stickers": "favorite",
-				"file": "attach_file",
-				"save": "arrow_downward"
-			}
-			. get(key, key)
-		)
-		var glyph := MaterialIcon.create(symbol, pixels * .72)
-		add_child(glyph)
-		glyph.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var symbol: String = (
+		{
+			"solo": "person",
+			"coop": "link",
+			"turn": "refresh",
+			"together": "favorite_border",
+			"kiss": "favorite",
+			"hug": "favorite_border",
+			"holdHands": "link",
+			"chat": "mail_outline",
+			"Inviter": "person",
+			"Invitee": "person",
+			"life": "settings",
+			"build": "edit",
+			"mail": "mail_outline",
+			"game": "favorite",
+			"createInvitation": "mail_outline",
+			"acceptInvitation": "link",
+			"restoreHome": "key_outlined",
+			"addDevice": "devices",
+			"stickers": "favorite",
+			"file": "attach_file",
+			"save": "arrow_downward"
+		}
+		. get(key, key)
+	)
+	var glyph := MaterialIcon.create(symbol, pixels * .72)
+	add_child(glyph)
+	glyph.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
 ## Two-colour line art on a 24-unit grid. Preserve the native accessible
@@ -146,6 +145,9 @@ func _draw():
 		return
 	var scale_factor := minf(size.x, size.y) * .78 / 24.
 	draw_set_transform(size * .5 - Vector2.ONE * 12. * scale_factor, 0, Vector2.ONE * scale_factor)
+	if drawing in ["Inviter", "Invitee"]:
+		portrait(drawing == "Inviter")
+		return
 	for path in LINES[drawing]:
 		var points := PackedVector2Array()
 		for i in range(0, path.size(), 2):
@@ -153,3 +155,49 @@ func _draw():
 		draw_polyline(
 			points, PawmateColors.INK if points.size() > 2 else PawmateColors.FOCUS, 1.65, true
 		)
+
+
+## Flat silhouettes echo the companions' hair and accessories. Uploaded
+## portraits take priority in the avatar component.
+func portrait(cap: bool):
+	var ink := PawmateColors.INK
+	var hair := PawmateColors.HAIR
+	draw_circle(
+		Vector2(12, 12),
+		11.5,
+		PawmateColors.INVITE_PAPER if cap else PawmateColors.ROSE_PAPER,
+		true,
+		-1,
+		true
+	)
+	draw_circle(Vector2(12, 11), 9., hair, true, -1, true)
+	if not cap:
+		draw_rect(Rect2(3, 11, 18, 7), hair)
+	draw_circle(Vector2(12, 13.5), 7.5, PawmateColors.SKIN, true, -1, true)
+	draw_colored_polygon(
+		PackedVector2Array(
+			[
+				Vector2(4, 10),
+				Vector2(7, 4),
+				Vector2(16, 4),
+				Vector2(20, 11),
+				Vector2(15, 8),
+				Vector2(15, 10),
+				Vector2(11, 8),
+				Vector2(7, 11),
+				Vector2(8, 9)
+			]
+		),
+		hair
+	)
+	for x in [9, 15]:
+		draw_circle(Vector2(x, 13), .86, ink, true, -1, true)
+		if cap:
+			draw_arc(Vector2(x, 13), 2.6, 0, TAU, 18, ink, .88, true)
+	if cap:
+		draw_circle(Vector2(12, 6), 6., PawmateColors.TERRACOTTA, true, -1, true)
+		draw_line(Vector2(3, 8), Vector2(21, 8), PawmateColors.TERRACOTTA, 3., true)
+		draw_line(Vector2(11, 13), Vector2(13, 13), ink, .9, true)
+	else:
+		draw_line(Vector2(17, 6), Vector2(20, 9), PawmateColors.SUN, 1.5, true)
+	draw_arc(Vector2(12, 15.6), 1.7, .48, PI - .48, 10, ink, .85, true)
