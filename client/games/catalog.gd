@@ -1,10 +1,11 @@
-## The optional local export contains only PNG sprites and JSON chunks.
+## The optional local export contains PNG sprites, fonts and JSON chunks.
 ## Never load scripts or objects from it. A checkout without the supplied
 ## data keeps the native seeded generators and vector badges.
 extends RefCounted
 const PACK = "res://demo_games.paw"
 static var archive: ZIPReader
 static var textures := {}
+static var fonts := {}
 static var counts := {}
 static var attempted := false
 static var last_chunk := ""
@@ -19,6 +20,21 @@ static func available() -> bool:
 			if reader.open(PACK) == OK:
 				archive = reader
 	return archive != null
+
+
+## Share the embedded faces across labels and board redraws. Older archives
+## omit fonts, so cache the native fallback for those as well.
+static func face(key: String, fallback: Font) -> Font:
+	if not fonts.has(key):
+		var path := key + ".ttf"
+		if available() and archive.file_exists(path):
+			var font := FontFile.new()
+			font.data = archive.read_file(path)
+			font.fallbacks = [fallback]
+			fonts[key] = font
+		else:
+			fonts[key] = fallback
+	return fonts[key]
 
 
 ## Preserve the supplied pixels. Cache once for all game cards and boards.

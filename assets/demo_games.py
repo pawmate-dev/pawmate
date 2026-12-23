@@ -190,6 +190,8 @@ def build():
         def write(name, content):
             pack.writestr(ZipInfo(name), content, compress_type=ZIP_DEFLATED)
 
+        for font in sorted(Path("build/demo-fonts").glob("*.ttf")):
+            write(font.name, font.read_bytes())
         for key, levels in sorted(buckets.items()):
             print(key, len(levels))
             write(key + "/count", str(len(levels)))
