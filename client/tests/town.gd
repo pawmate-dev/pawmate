@@ -1,7 +1,7 @@
 ## Plan-level regression tests run without a renderer or a network session.
 extends SceneTree
 const Plan = preload("res://world/plan.gd")
-const Town = Plan.Town
+const Town = preload("res://world/town.gd")
 
 
 func _initialize():

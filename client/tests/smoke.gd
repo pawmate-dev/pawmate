@@ -6,6 +6,7 @@
 # to /tmp (never into the repository).
 extends SceneTree
 const Play = preload("res://core/play.gd")
+const Climate = preload("res://world/climate.gd")
 
 
 ## Deferred entry point so SceneTree is ready before nodes are added.
@@ -39,7 +40,6 @@ func check():
 	app.apply_locale("zh")
 	assert(app.demo and app.state.data.is_empty())
 	var room = app.room
-	var Climate = preload("res://world/climate.gd")
 	var seen := {}
 	for month in [1, 6]:
 		for day in range(1, 29):
@@ -48,10 +48,18 @@ func check():
 					{"year": 2026, "month": month, "day": day, "hour": hour}
 				)
 				assert(
-					forecast in (["snow", "clear"] if month == 1 else ["rain", "storm", "clear"])
+					(
+						forecast
+						in (
+							["snow", "clear"]
+							if month == 1
+							else ["rain", "storm", "clear", "sunshower"]
+						)
+					)
 				)
 				seen[forecast] = true
-	assert(seen.size() == 4)
+	assert(seen.size() == 5)
+	await check_snow(room)
 	await check_daylight(room, app)
 	await capture("entry")
 	tap_at(room.camera.unproject_position(room.mailbox.global_position + Vector3.UP * .8))
@@ -244,6 +252,7 @@ func check():
 	await capture("settings")
 	var options: Control = app.modal_card.get_child(0).body
 	await check_scroll(app, options.find_children("*", "Button", true, false)[0])
+	check_world_preview(app.room, options)
 	app.close_modal()
 	app.close_modal()
 	app.show_language_dialog()
@@ -673,25 +682,122 @@ func check_partner_motion(room):
 func verify_puzzles():
 	for key in Play.GAMES:
 		var plugin = Play.GAMES[key]
-		for number in range(1, 101):
-			var puzzle = plugin.new(number)
-			assert(not puzzle.solved() and puzzle.solution == plugin.new(number).solution)
-			match key:
-				"kings":
-					for y in puzzle.N:
-						var i: int = puzzle.solution[y] + y * puzzle.N
-						puzzle.play(i, i)
-				"pipes":
-					for i in puzzle.COUNT:
-						for n in 4:
-							if puzzle.values[i] != puzzle.solution[i]:
-								puzzle.play(i, i)
-				"atoms":
-					for i in puzzle.COUNT:
-						for d in [1, 2]:
-							if puzzle.solution[i] & (1 << d):
-								puzzle.play(i, puzzle.neighbor(i, d))
-				"shikaku":
-					for pair in puzzle.solution:
-						puzzle.play(pair[0], pair[1])
-			assert(puzzle.solved())
+		for difficulty in 3:
+			for number in range(1, 101):
+				var puzzle = plugin.new(number, difficulty)
+				assert(
+					(
+						not puzzle.solved()
+						and puzzle.solution == plugin.new(number, difficulty).solution
+					)
+				)
+				assert(puzzle.width == [5, 7, 9][difficulty])
+				match key:
+					"kings":
+						for y in puzzle.width:
+							var i: int = puzzle.solution[y] + y * puzzle.width
+							puzzle.play(i, i)
+					"pipes":
+						for i in puzzle.cell_count:
+							for n in 4:
+								if puzzle.values[i] != puzzle.solution[i]:
+									puzzle.play(i, i)
+					"atoms":
+						for edge in puzzle.solution:
+							for count in puzzle.solution[edge]:
+								puzzle.play(edge.x, edge.y)
+					"shikaku":
+						assert(1 not in puzzle.clues.values())
+						for pair in puzzle.solution:
+							puzzle.play(pair[0], pair[1])
+				assert(puzzle.solved())
+
+
+## Compare both zoom regimes and exercise the same ground mask used in play.
+## Rejoining, standing still, paving and thawing must never paint footprints.
+func check_snow(room):
+	var snow = room.layout.get_node("Snow")
+	var previous: bool = snow.winter
+	var zoom: float = room.zoom
+	var actor = room.player
+	var start: Vector3 = actor.position
+	var other: Vector3 = room.partner.position
+	snow.set_winter(true)
+	var deadline := Time.get_ticks_msec() + 4500
+	while not snow.patch.visible and Time.get_ticks_msec() < deadline:
+		await physics_frame
+	assert(snow.patch.visible)
+	var road := Vector2i((Vector2(1, 7) - snow.origin) * snow.RES)
+	assert(snow.field.get_pixelv(road).g == 0.)
+	var low := INF
+	var high := 0.
+	for i in 30:
+		var point := Vector2i((Vector2(-2, 5 + i * .18) - snow.origin) * snow.RES)
+		var depth: float = snow.field.get_pixelv(point).g
+		low = minf(low, depth)
+		high = maxf(high, depth)
+	assert(high - low > .04)
+	snow.prints.clear()
+	actor.position = Vector3(1, 0, 7)
+	snow.advance(.016)
+	actor.position.z += .7
+	snow.advance(.016)
+	assert(snow.prints.is_empty())
+	actor.position = Vector3(-2, 0, 7)
+	snow.advance(.016)
+	for i in 2:
+		actor.position.z += .7
+		snow.advance(.016)
+	assert(snow.prints.size() == 2)
+	assert((snow.prints[0].point.x + 2) * (snow.prints[1].point.x + 2) < 0)
+	var pixel := Vector2i((snow.prints[0].point - snow.track_origin) * snow.TRACK_RES)
+	assert(snow.tracks.get_pixelv(pixel).r > .5)
+	room.partner.position = Vector3(3, 0, 8)
+	snow.advance(.016)
+	room.partner.position.z += .7
+	snow.advance(.016)
+	assert(snow.prints.size() == 3)
+	room.zoom = room.terrain.MIN_ZOOM
+	snow.advance(.016)
+	assert(not snow.patch.visible and not snow.tracks)
+	snow.advance(91.)
+	assert(snow.prints.is_empty())
+	snow.set_winter(false)
+	assert(not room.layout.get_node("Highlands").material_override)
+	actor.position = start
+	room.partner.position = other
+	room.zoom = zoom
+	snow.set_winter(previous)
+
+
+## Drive both debug controls through their native signals, including a
+## timer tick, season restoration and escape from an active storm.
+func check_world_preview(room, options):
+	var clock = options.find_child("previewTime", true, false)
+	var sky = options.find_child("previewWeather", true, false)
+	assert(clock.item_count == 25 and sky.item_count == 6)
+	clock.item_selected.emit(1)
+	room.daylight.sync()
+	assert(room.daylight.display == "00:00")
+	for node in room.layout.get_children():
+		if node is Climate:
+			for index in range(1, 5):
+				sky.item_selected.emit(index)
+				assert(node.forecast == ["", "clear", "rain", "storm", "snow"][index])
+			assert(node.season == 0)
+			sky.item_selected.emit(5)
+			assert(node.forecast == "sunshower" and node.rainfall > 0. and node.cover < .3)
+			sky.item_selected.emit(1)
+			assert(node.season == 2 and not node.drops.emitting)
+			var previous = node.economical
+			node.economical = true
+			sky.item_selected.emit(3)
+			node.publish(room, 0.)
+			assert(node.drops.amount == 429 and not node.visitors.visible)
+			node.economical = previous
+			sky.item_selected.emit(0)
+			assert(node.preview_weather.is_empty())
+			assert(node.forecast == Climate.predict(room.daylight.civil()))
+			break
+	clock.item_selected.emit(0)
+	assert(room.daylight.preview_hour == -1)
