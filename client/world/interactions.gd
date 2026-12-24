@@ -67,6 +67,8 @@ func register():
 		add_target(world.partner, STANDING, HEIGHT, "together")
 	if world.building:
 		for item in world.building.get_children():
+			if item.has_node("BedCalendar"):
+				add_target(item.get_node("BedCalendar"), ["periodCalendar"], 1.96, "countdowns")
 			if item.has_meta("furnishing"):
 				add_target(item, ["build_open"], 1.12)
 
@@ -98,6 +100,11 @@ func reachable(node: Node3D) -> bool:
 		return false
 	if node.has_meta("furnishing") and world.roof.visible:
 		return false
+	if node.name == "BedCalendar":
+		if world.roof.visible or node.get_parent().scale.y < .99:
+			return false
+		if node.global_basis.z.dot(world.player.global_position - node.global_position) <= 0:
+			return false
 	var feet: Vector3 = world.player.global_position
 	return (
 		node.global_position.distance_to(feet) <= RADIUS
@@ -116,6 +123,8 @@ func select(point: Vector2):
 		if not reachable(node):
 			continue
 		var center: Vector3 = node.global_position + Vector3.UP * entry.height * .5
+		if node.name == "BedCalendar":
+			center = node.global_position + Vector3.UP * 1.43
 		var distance: float = world.camera.unproject_position(center).distance_to(point)
 		if distance < minf(best, maxf(24, ppm * .72)):
 			best = distance

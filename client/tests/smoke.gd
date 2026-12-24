@@ -55,6 +55,7 @@ func check():
 	assert(seen.size() == 4)
 	await check_daylight(room, app)
 	await capture("entry")
+	await check_periods(app)
 	await check_countdowns(app)
 	tap_at(room.camera.unproject_position(room.mailbox.global_position + Vector3.UP * .8))
 	assert(app.modal_kind == "mailbox" and not room.active)
@@ -351,6 +352,52 @@ func check_cutaway(room):
 	assert(room.walls.any(func(wall): return wall.scale.y < .3))
 	for mesh in shadows:
 		assert(mesh.is_visible_in_tree() and mesh.global_transform == shadows[mesh])
+
+
+## Exercise a wall tap and leap day without touching the device's private file.
+func check_periods(app):
+	var room = app.room
+	var anchor = room.building.find_child("BedCalendar", true, false)
+	assert(anchor and not app.interactions.reachable(anchor))
+	var origin = room.player.position
+	var focus = room.focus
+	var yaw = room.yaw
+	room.player.position = Vector3(-3, 0, -1.44)
+	room.focus = Vector3(-2.6, 0, -2)
+	room.yaw = .8
+	room.adjust_camera()
+	var saved = app.state.period_starts
+	var locked = app.state.period_locked
+	var persistent = app.state.period_persistent
+	app.state.period_starts = {}
+	app.state.period_locked = true
+	app.interactions.select(room.camera.unproject_position(anchor.global_position + Vector3.UP * 1.43))
+	assert(app.modal_kind == "periodCalendar" and not room.active)
+	var page = app.modal_card.get_child(0)
+	page.month = 2024 * 12 + 1
+	page.show_month(0)
+	var button = page.grid.get_child(-1)
+	assert(button.accessibility_name == "2024-02-29")
+	button.pressed.emit()
+	assert(page.covered.size() == 7 and button.primary)
+	page.show_month(1)
+	assert(page.cells["2024-03-06"].primary and not page.cells["2024-03-07"].primary)
+	page.cells["2024-03-06"].pressed.emit()
+	assert(page.covered.is_empty() and app.state.period_starts.is_empty())
+	page.show_month(-1)
+	page.grid.get_child(-1).pressed.emit()
+	assert(page.grid.get_child(-1).primary)
+	await capture("period-calendar")
+	page.grid.get_child(-1).pressed.emit()
+	assert(app.state.period_starts.is_empty())
+	app.close_modal()
+	app.state.period_starts = saved
+	app.state.period_locked = locked
+	app.state.period_persistent = persistent
+	room.player.position = origin
+	room.focus = focus
+	room.yaw = yaw
+	room.adjust_camera()
 
 
 ## Route screen taps through the real GUI and world gesture recognizers.
