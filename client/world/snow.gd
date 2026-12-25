@@ -4,6 +4,7 @@ extends Node3D
 
 const Sampler = preload("res://world/snow_field.gd")
 const Paint = preload("res://world/sculpt.gd")
+const Town = preload("res://world/town.gd")
 const SIZE := Sampler.SIZE
 const HALF := 10
 const RES := Sampler.RES
@@ -16,6 +17,8 @@ var room
 var terrain
 var blanket := ShaderMaterial.new()
 var powder := ShaderMaterial.new()
+var pavement := ShaderMaterial.new()
+var cap := MeshInstance3D.new()
 var patch := MeshInstance3D.new()
 var noise := FastNoiseLite.new()
 var field: Image
@@ -29,6 +32,8 @@ var prints := []
 var walkers := {}
 var obstacles := {}
 var paving := {}
+var roads := {}
+var walkway := {}
 var job: Sampler
 var task := -1
 var pending := Vector2.ZERO
@@ -53,10 +58,14 @@ func _ready():
 	wind.generate_mipmaps()
 	powder.shader = preload("res://world/powder.gdshader")
 	blanket.shader = preload("res://world/snow.gdshader")
+	pavement.shader = blanket.shader
 	var texture := ImageTexture.create_from_image(wind)
 	blanket.set_shader_parameter("deposits", texture)
 	powder.set_shader_parameter("deposits", texture)
-	Paint.material().set_shader_parameter("deposits", texture)
+	pavement.set_shader_parameter("deposits", texture)
+	cap.material_override = pavement
+	cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(cap)
 	noise.frequency = .34
 	for item in island.get_children():
 		if item.has_meta("forest"):
@@ -91,7 +100,6 @@ func register_obstacle(p: Vector2):
 ## collision or the network pose, and thawing clears both walkers' trails.
 func set_winter(enabled: bool):
 	winter = enabled
-	Paint.material().set_shader_parameter("winter_paving", enabled)
 	if not enabled and room.player:
 		for actor in [room.player, room.partner]:
 			actor.get_node("FootShadow").position.y = .009
@@ -109,18 +117,64 @@ func set_winter(enabled: bool):
 ## Re-evaluate the footprint after a local edit or remote layout update.
 func invalidate():
 	paving = {}
-	# Keep the same footprint dry as the ordinary building mesh.
-	const Town = preload("res://world/town.gd")
-	for lot in Town.lots(room.plan):
+	roads = {}
+	var sites := Town.lots(room.plan)
+	walkway = Town.walkway(room.plan, sites)
+	# Exclude covered floors and outdoor slabs from the camera-local powder.
+	for lot in sites:
 		for x in 3:
 			for z in 3:
 				paving[lot + Vector2i(x, z)] = true
 	for id in room.plan:
 		if id.ends_with(",f") and room.plan[id] not in ["fence0", "fence1"]:
 			var parts = id.split(",")
-			paving[Vector2i(int(parts[0]), int(parts[1]))] = true
+			var cell := Vector2i(int(parts[0]), int(parts[1]))
+			paving[cell] = true
+			if room.plan[id] == "road":
+				roads[cell] = true
+	cap.mesh = null
+	pavement.set_shader_parameter("track_detail", 0.)
+	if winter:
+		build_cap()
 	field = null
 	patch.hide()
+
+
+## Keep the upper surface above the stone and merge adjoining tiles at
+## identical world coordinates. This mesh only changes with the layout or season.
+func build_cap():
+	var ink := Paint.new()
+	for x in walkway:
+		var bounds := Rect2(x, Town.WALK_NORTH, 1., Town.WALK_SOUTH - Town.WALK_NORTH)
+		cover_rect(ink, bounds, 0.)
+	for cell in roads:
+		cover_rect(ink, Rect2(Vector2(cell) * 2., Vector2.ONE * 2.), terrain.footing(cell))
+	if ink.count:
+		cap.mesh = ink.surface.commit()
+
+
+## Coarse world-space relief is enough for shallow snow on hard surfaces.
+## Every edge sample is shared by neighbouring tiles at the same footing.
+func cover_rect(ink: Paint, bounds: Rect2, height: float):
+	var columns := ceili(bounds.size.x * 4.)
+	var rows := ceili(bounds.size.y * 4.)
+	var stride := columns + 1
+	var points := PackedVector3Array()
+	for z in range(rows + 1):
+		for x in range(stride):
+			var p := bounds.position + bounds.size * Vector2(float(x) / columns, float(z) / rows)
+			points.append(Vector3(p.x, height + cap_depth(p), p.y))
+	for z in rows:
+		for x in columns:
+			var i := z * stride + x
+			ink.quad(
+				points[i], points[i + 1], points[i + stride + 1], points[i + stride], Color.WHITE
+			)
+
+
+## Sample the same shallow relief for the mesh and the avatars' contact shadows.
+func cap_depth(p: Vector2) -> float:
+	return .047 + .036 * noise.get_noise_2d(p.x * 1.5 + p.y * .4, p.y * 1.4)
 
 
 ## Finish only completed jobs on the physics thread. A changed layout
@@ -140,6 +194,7 @@ func recenter(start: Vector2):
 	job.terrain = terrain
 	job.noise = noise
 	job.paving = paving
+	job.walkway = walkway
 	job.obstacles = obstacles
 	pending = start
 	task = WorkerThreadPool.add_task(job.generate.bind(start, origin, field))
@@ -200,6 +255,7 @@ func refresh_tracks():
 		step.born -= shift
 		stamp(step.point, step.heading, step.born)
 	powder.set_shader_parameter("track_origin", track_origin)
+	pavement.set_shader_parameter("track_origin", track_origin)
 	dirty = true
 
 
@@ -207,6 +263,7 @@ func refresh_tracks():
 ## rotation. Track the two actors independently even while holding hands.
 func walk(body: CharacterBody3D, pose, hidden: bool):
 	var here := Vector2(body.position.x, body.position.z)
+	var here_cell := Vector2i((here * .5).floor())
 	var state: Dictionary = walkers.get(body, {"last": here, "stride": 0., "side": 1.})
 	var delta: Vector2 = here - state.last
 	state.last = here
@@ -220,7 +277,8 @@ func walk(body: CharacterBody3D, pose, hidden: bool):
 			var heading := delta.normalized()
 			var point: Vector2 = here + heading.orthogonal() * .134 * state.side
 			state.side *= -1.
-			if not paving.has(Vector2i((point * .5).floor())):
+			var cell := Vector2i((point * .5).floor())
+			if not paving.has(cell):
 				prints.append({"point": point, "heading": heading, "born": clock})
 				if prints.size() > 256:
 					prints.pop_front()
@@ -228,7 +286,11 @@ func walk(body: CharacterBody3D, pose, hidden: bool):
 					stamp(point, heading, clock)
 	var lift := 0.
 	var pixel := (here - origin) * RES
-	if (
+	if roads.has(here_cell):
+		lift = cap_depth(here)
+	elif here.y >= Town.WALK_NORTH and here.y < Town.WALK_SOUTH and walkway.has(floori(here.x)):
+		lift = maxf(0., cap_depth(here) - body.position.y)
+	elif (
 		patch.visible
 		and pixel.x >= 0
 		and pixel.y >= 0
@@ -268,12 +330,15 @@ func advance(delta: float):
 		powder.set_shader_parameter("focus", Vector2(room.focus.x, room.focus.z))
 		powder.set_shader_parameter("clock", clock)
 		powder.set_shader_parameter("detail", detail)
+	pavement.set_shader_parameter("track_detail", detail if patch.visible else 0.)
+	pavement.set_shader_parameter("clock", clock)
 	walk(room.player, room.local_pose, room.editing)
 	walk(room.partner, room.remote_pose, room.editing or room.presence < 1.)
 	if dirty and tracks:
 		if not impressions:
 			impressions = ImageTexture.create_from_image(tracks)
 			powder.set_shader_parameter("tracks", impressions)
+			pavement.set_shader_parameter("tracks", impressions)
 		else:
 			impressions.update(tracks)
 		dirty = false

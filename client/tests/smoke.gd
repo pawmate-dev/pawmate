@@ -781,6 +781,8 @@ func check_snow(room):
 	var start: Vector3 = actor.position
 	var other: Vector3 = room.partner.position
 	snow.set_winter(true)
+	var cap: Mesh = snow.cap.mesh
+	assert(cap != null)
 	var deadline := Time.get_ticks_msec() + 4500
 	while not snow.patch.visible and Time.get_ticks_msec() < deadline:
 		await physics_frame
@@ -818,10 +820,12 @@ func check_snow(room):
 	room.zoom = room.terrain.MIN_ZOOM
 	snow.advance(.016)
 	assert(not snow.patch.visible and not snow.tracks)
+	assert(is_same(snow.cap.mesh, cap))
 	snow.advance(91.)
 	assert(snow.prints.is_empty())
 	snow.set_winter(false)
 	assert(not room.layout.get_node("Highlands").material_override)
+	assert(snow.cap.mesh == null)
 	actor.position = start
 	room.partner.position = other
 	room.zoom = zoom

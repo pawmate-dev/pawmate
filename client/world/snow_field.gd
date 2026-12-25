@@ -2,11 +2,13 @@
 ## vertices and seeded noise. The render thread owns all scene and GPU state.
 extends RefCounted
 
+const Town = preload("res://world/town.gd")
 const SIZE := 161
 const RES := 8
 var terrain
 var noise: FastNoiseLite
 var paving: Dictionary
+var walkway: Dictionary
 var obstacles: Dictionary
 var result: Image
 
@@ -36,6 +38,14 @@ func deposit(p: Vector2, cell: Vector2i) -> float:
 		gap = minf(gap, local.y)
 	if local.y > 1.35 and paving.has(cell + Vector2i.DOWN):
 		gap = minf(gap, 2. - local.y)
+	# Feather the loose snow into the fixed, continuous cover on the walkway.
+	var across := maxf(Town.WALK_NORTH - p.y, p.y - Town.WALK_SOUTH)
+	if across < .65:
+		var column := floori(p.x)
+		for x in range(column - 1, column + 2):
+			if walkway.has(x):
+				var along := maxf(x - p.x, p.x - (x + 1))
+				gap = minf(gap, maxf(0., maxf(across, along)))
 	return (depth + .055 * (1. - smoothstep(.24, .65, gap))) * smoothstep(0., .31 + fresh * .1, gap)
 
 

@@ -4,23 +4,14 @@ shader_type spatial;
 render_mode diffuse_lambert_wrap, specular_disabled;
 
 #include "res://world/snow_color.gdshaderinc"
+#include "res://world/snow_tracks.gdshaderinc"
 uniform sampler2D field : filter_linear, repeat_disable;
-uniform sampler2D tracks : filter_linear, repeat_disable;
 uniform vec2 origin;
-uniform vec2 track_origin;
-uniform float clock;
 uniform float detail = 1.;
 varying vec2 at;
 varying float cover;
 varying float blend;
 uniform vec2 focus;
-
-vec2 footprint(vec2 p) {
-	vec2 uv = (p - track_origin) / 24.;
-	vec2 stamp = textureLod(tracks, uv, 0.).rg;
-	float strength = 1. - smoothstep(15., 90., clock - stamp.g);
-	return vec2(max(0., stamp.r), max(0., -stamp.r)) * strength;
-}
 
 vec3 layer(vec2 p) {
 	vec2 samples = textureLod(field, (p * 8. + .5) / 161., 0.).rg;

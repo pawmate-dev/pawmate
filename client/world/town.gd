@@ -13,6 +13,19 @@ const DEFAULTS = [
 const AREA = Rect2i(-20, -8, 40, 12)
 const SIZE = Vector2i(3, 4)
 const START = [Vector2i(-6, -3), Vector2i(3, -3), Vector2i(-10, -3), Vector2i(7, -3)]
+const WALK_SOUTH := 4.41
+const WALK_NORTH := 1.625
+const WALK_CURB := .14
+
+
+## The same metre-wide columns carry the stone paving and its winter cover.
+static func walkway(plan: Dictionary, sites: Array) -> Dictionary:
+	var columns := {}
+	for x in range(-41, 41):
+		var cell := Vector2i(floori(x / 2.), 1)
+		if absi(x) >= 5 and venue_at(sites, cell) < 0 and not plan.has("%d,1,f" % cell.x):
+			columns[x] = true
+	return columns
 
 
 ## The fourth row is reserved for the approach. Never cover the mailbox.

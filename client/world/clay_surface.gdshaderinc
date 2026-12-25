@@ -2,7 +2,6 @@
 render_mode specular_disabled;
 
 #include "res://world/atmosphere.gdshaderinc"
-#include "res://world/snow_color.gdshaderinc"
 
 global uniform vec4 island_walker;
 uniform int finish_slot = 0;
@@ -10,7 +9,6 @@ uniform bool plant = false;
 uniform bool autumn = false;
 uniform bool linear_paint = true;
 uniform bool meadow = false;
-uniform bool winter_paving = false;
 varying vec3 world;
 
 void vertex() {
@@ -126,14 +124,6 @@ void fragment() {
 		float pool = sin(p.x * 4. + sin(p.y * 6.)) + cos(p.y * 3. + sin(p.x * 7.));
 		float wet = island_light.z * fine * smoothstep(.2, 1.25, pool);
 		paint = mix(paint, vec3(.58, .77, .78), wet * .62) + impacts(p) * wet;
-	}
-	// Keep a thin winter coat on exposed paving beyond the powder mesh.
-	// Retain some stone color and leave vertical curb faces visible.
-	if (finish == 2 && winter_paving) {
-		vec3 up = normalize(mat3(INV_VIEW_MATRIX) * NORMAL);
-		float coat = .94 * smoothstep(.25, .9, up.y);
-		vec3 snow = snow_tint(p, up);
-		paint = mix(paint, OUTPUT_IS_SRGB ? snow : pow(snow, vec3(2.2)), coat);
 	}
 	if (finish == 7) {
 		paint += .13 * max(0., NORMAL.y);

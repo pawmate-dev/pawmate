@@ -13,16 +13,15 @@ static func build(room) -> Array:
 	var result := []
 	var pavement := Paint.new()
 	pavement.finish = Paint.Finish.PAVING
-	for x in range(-41, 41):
-		if (
-			Town.venue_at(sites, Vector2i(floori(x / 2.), 1)) >= 0
-			or absi(x) < 5
-			or room.plan.has("%d,1,f" % floori(x / 2.))
-		):
-			continue
-		var p := Vector3(x + .5, -.061, 3)
-		pavement.box(p, Vector3(.99, .062, 2.75), Color("#cabda6").lightened(.025 * (x % 3)))
-		pavement.box(p + Vector3.BACK * 1.34, Vector3(.99, .085, .14), Color("#9eaaa4"))
+	var curb_z := Town.WALK_SOUTH - Town.WALK_CURB * .5
+	var slab_south := curb_z + .035
+	for x in Town.walkway(room.plan, sites):
+		var p := Vector3(x + .5, -.061, (Town.WALK_NORTH + slab_south) * .5)
+		var slab := Vector3(.99, .062, slab_south - Town.WALK_NORTH)
+		pavement.box(p, slab, Color("#cabda6").lightened(.025 * (x % 3)))
+		pavement.box(
+			Vector3(p.x, p.y, curb_z), Vector3(.99, .085, Town.WALK_CURB), Color("#9eaaa4")
+		)
 	pavement.bake(room.building)
 	for id in sites.size():
 		var lot: Vector2i = sites[id]
