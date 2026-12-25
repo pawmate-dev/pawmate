@@ -1,12 +1,13 @@
 ## A soft-focus backdrop and a camera-independent native control surface.
-## The GPU bends composited controls together during entry and exit. Game
-## pages instead freeze one pre-blurred island frame and stop 3D rendering.
+## Every page uses the same foreground warp. Games freeze the background
+## once so the island can stop rendering while a puzzle is open.
 class_name ClayPopup
 extends Control
 
 var surface := ColorRect.new()
 var backdrop := ColorRect.new()
 var frozen: TextureRect
+var composite := CanvasGroup.new()
 var warp := ShaderMaterial.new()
 var blur := ShaderMaterial.new()
 var motion: Tween
@@ -40,11 +41,14 @@ func _init(point: Vector2, reduced: bool, game_page := false):
 		frozen.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 		backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		backdrop.color = PawmateColors.GAME_SCRIM
-		add_child(backdrop)
-		add_child(surface)
 	else:
 		build_glass()
+	add_child(backdrop)
 	backdrop.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	add_child(composite)
+	warp.shader = preload("res://ui/design/effects/unfold.gdshader")
+	warp.set_shader_parameter("origin", origin)
+	composite.add_child(surface)
 	surface.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	surface.color = Color.TRANSPARENT
 	# CanvasGroup has no Control anchors. Supply its root rectangle explicitly.
@@ -57,7 +61,7 @@ func _init(point: Vector2, reduced: bool, game_page := false):
 		set_fraction(1.0)
 
 
-## Other modals retain their translucent island backdrop and opening warp.
+## Live backdrops need a separate screen copy below the foreground group.
 func build_glass():
 	var copy := BackBufferCopy.new()
 	copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
@@ -65,13 +69,6 @@ func build_glass():
 	blur.shader = preload("res://ui/design/effects/backdrop.gdshader")
 	blur.set_shader_parameter("shade", Color(PawmateColors.INK, .17))
 	backdrop.material = blur
-	add_child(backdrop)
-	var composite := CanvasGroup.new()
-	add_child(composite)
-	warp.shader = preload("res://ui/design/effects/unfold.gdshader")
-	warp.set_shader_parameter("origin", origin)
-	composite.material = warp
-	composite.add_child(surface)
 
 
 ## Freeze the last island frame before the viewport stops drawing 3D.
@@ -173,8 +170,6 @@ func _notification(what: int):
 
 func _resize_surface():
 	surface.size = size
-	if opaque:
-		surface.pivot_offset = size * origin
 
 
 ## Reserve space around the panel on phones and limit line length on tablets.
@@ -219,23 +214,52 @@ func layout():
 	margin.add_theme_constant_override("margin_bottom", vertical + inset)
 
 
-## Transform only the foreground. Keeping the pivot at the actual press
-## leaves that point stationary during both entry and interrupted dismissal.
-## The small nonzero scale keeps Godot input transforms invertible.
-static func reveal_panel(panel: Control, progress: float):
-	var travel := 1. - pow(1. - progress, 3.)
-	panel.scale = Vector2.ONE * lerpf(.015, 1., travel)
-	panel.modulate.a = smoothstep(0., .38, progress)
+## A navigation button can reuse the existing popup without taking
+## another island snapshot. Keep the original trigger for final dismissal.
+func unfold_from(button: Button):
+	if still or closing or not is_inside_tree():
+		return
+	var center := button.get_global_rect().get_center()
+	warp.set_shader_parameter("origin", center / get_viewport_rect().size)
+	set_fraction(0.)
+	animate(1.)
 
 
-## Input hits native, unwarped controls only once the opening is complete.
+## Bypass the offscreen pass when settled. Switching the render mode keeps
+## controls mounted, preserving keyboard focus, layout and scroll positions.
+func set_compositing(active: bool):
+	if active and composite.material == warp:
+		return
+	composite.material = warp if active else null
+	if not active:
+		# Remove the automatic white sampling quad along with its shader.
+		RenderingServer.canvas_item_clear(composite.get_canvas_item())
+	var mode := (
+		RenderingServer.CANVAS_GROUP_MODE_TRANSPARENT
+		if active
+		else RenderingServer.CANVAS_GROUP_MODE_DISABLED
+	)
+	# The group has no geometry of its own. Fit its shader quad to the
+	# children, just as CanvasGroup does on initial creation.
+	RenderingServer.canvas_item_set_canvas_group_mode(
+		composite.get_canvas_item(),
+		mode,
+		composite.clear_margin,
+		true,
+		composite.fit_margin,
+		composite.use_mipmaps
+	)
+
+
+## Opening and closing share the same shader and input gate. Restoring
+## the origin at rest lets an interrupted transition reverse in place.
 func set_fraction(value: float):
 	fraction = value
-	if opaque:
-		reveal_panel(surface, value)
-		backdrop.modulate.a = smoothstep(0., .8, value)
-	else:
-		warp.set_shader_parameter("progress", value)
+	set_compositing(value < 1.)
+	if value >= 1.:
+		warp.set_shader_parameter("origin", origin)
+	warp.set_shader_parameter("progress", value)
+	if not opaque:
 		blur.set_shader_parameter("amount", value)
 	# CanvasGroup breaks Control inheritance. Disable the surface separately
 	# and keep the backdrop blocking world input only while opening.

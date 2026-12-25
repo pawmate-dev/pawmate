@@ -18,7 +18,6 @@ var difficulty := 0
 var selected_game := ""
 var close_page: Callable
 var stage := ""
-var reveal: Tween
 var summary: Label
 var selected_day := Time.get_date_string_from_system()
 
@@ -59,10 +58,6 @@ func option(key: String, action: Callable, main := false):
 
 
 func clear():
-	if reveal:
-		reveal.kill()
-		ClayPopup.reveal_panel(body, 1.)
-		reveal = null
 	column.alignment = BoxContainer.ALIGNMENT_BEGIN
 	for child in column.get_children():
 		if child == library or child == calendar_button or child == setup:
@@ -216,17 +211,14 @@ func begin_mode(mode: String):
 	play.start(selected_game, mode, difficulty)
 
 
-## Run after the button's action has swapped the page. The cached trigger
-## still holds its last rect, including the library scroll displacement.
+## Selection runs first. The cached button still holds its on-screen
+## rectangle, including the scroll offset, after the page changes.
 func expand_from(button: Button):
 	if reduced or not is_inside_tree():
 		return
-	body.pivot_offset = (
-		body.get_global_transform().affine_inverse() * button.get_global_rect().get_center()
-	)
-	ClayPopup.reveal_panel(body, 0.)
-	reveal = create_tween()
-	reveal.tween_method(func(progress): ClayPopup.reveal_panel(body, progress), 0., 1., .24)
+	var popup := get_parent().get_meta("game_popup", null) as ClayPopup
+	if popup:
+		popup.unfold_from(button)
 
 
 ## A puzzle badge and a native name share the same focusable card.

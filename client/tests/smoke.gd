@@ -110,17 +110,20 @@ func check():
 	var page_skin := app.modal_card.get_theme_stylebox("panel") as StyleBoxFlat
 	assert(page_skin and page_skin.bg_color.is_equal_approx(PawmateColors.PAPER))
 	var games = app.modal_card.get_child(0)
-	# The origin remains stationary at every scale, even on interrupted entry.
-	var popup = app.modal
-	var anchor: Vector2 = popup.origin * popup.size
-	popup.set_fraction(.28)
-	assert(popup.surface.scale.x > 0. and popup.surface.scale.x < 1.)
-	assert((popup.surface.get_transform() * anchor).is_equal_approx(anchor))
-	popup.settle()
-	assert(popup.surface.scale == Vector2.ONE)
+	check_game_unfold(app.modal)
 	await check_game_grid(app)
 	var library = games.library
-	games.select_game("pipes")
+	var tile: Button = library.get_child(3)
+	var center := tile.get_global_rect().get_center() / root.get_visible_rect().size
+	var was_still: bool = app.modal.still
+	app.modal.still = false
+	games.reduced = false
+	tile.pressed.emit()
+	assert(app.modal.warp.get_shader_parameter("origin").is_equal_approx(center))
+	assert(app.modal.composite.material == app.modal.warp)
+	assert(games.body.scale == Vector2.ONE)
+	app.modal.settle()
+	app.modal.still = was_still
 	await process_frame
 	await process_frame
 	page_skin = app.modal_card.get_theme_stylebox("panel") as StyleBoxFlat
@@ -176,6 +179,7 @@ func check():
 	app.back()
 	await process_frame
 	assert(not root.disable_3d)
+	await check_partial_dismissal()
 	app.toast_panel.hide()
 	for action in ["kiss", "hug", "holdHands"]:
 		app.interact(action)
@@ -906,17 +910,37 @@ func check_game_grid(app):
 		assert(grid.size.x == width)
 		if height in [680, 820]:
 			assert((page.body as ScrollContainer).get_v_scroll_bar().visible == (height == 680))
-	page.reduced = false
-	var button: Button = grid.get_child(1)
-	var anchor := button.get_global_rect().get_center()
-	button.pressed.emit()
-	assert(page.stage == "select" and page.reveal)
-	page.reveal.custom_step(.08)
-	assert(page.body.scale.x < 1.)
-	assert((page.body.get_global_transform() * page.body.pivot_offset).is_equal_approx(anchor))
-	page.menu()
-	assert(page.body.scale == Vector2.ONE and not page.reveal)
-	page.reduced = true
-	button.pressed.emit()
-	assert(not page.reveal and page.body.scale == Vector2.ONE)
 	page.free()
+
+
+## Game pages must use the shared foreground without restoring live blur.
+## A partial close must not re-enable pointer input or alter layout.
+func check_game_unfold(popup: ClayPopup):
+	popup.set_fraction(.28)
+	assert(popup.composite.material == popup.warp)
+	assert(popup.warp.shader == preload("res://ui/design/effects/unfold.gdshader"))
+	assert(is_equal_approx(popup.warp.get_shader_parameter("progress"), .28))
+	assert(popup.warp.get_shader_parameter("origin").is_equal_approx(popup.origin))
+	assert(popup.surface.scale == Vector2.ONE)
+	assert(popup.surface.mouse_behavior_recursive == Control.MOUSE_BEHAVIOR_DISABLED)
+	popup.settle()
+	assert(popup.composite.material == null)
+	assert(popup.surface.mouse_behavior_recursive == Control.MOUSE_BEHAVIOR_ENABLED)
+
+
+## Exercise dismissal before the entry tween has reached the resting
+## frame. The shared warp must reverse without a jump or live 3D frame.
+func check_partial_dismissal():
+	var popup := ClayPopup.new(Vector2(.75, .1), true, true)
+	root.add_child(popup)
+	assert(popup.fraction == 1. and not popup.motion and root.disable_3d)
+	popup.still = false
+	popup.set_fraction(.52)
+	popup.dismiss()
+	assert(is_equal_approx(popup.fraction, .52) and popup.closing)
+	popup.motion.custom_step(.04)
+	assert(popup.fraction < .52 and popup.fraction > 0.)
+	assert(popup.composite.material == popup.warp and root.disable_3d)
+	popup.motion.custom_step(.25)
+	await process_frame
+	assert(not root.disable_3d)
