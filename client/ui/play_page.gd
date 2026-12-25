@@ -57,20 +57,6 @@ func option(key: String, action: Callable, main := false):
 	column.add_child(ClayButton.new(locale.t(key), action, main))
 
 
-## Every game screen sits on the same panel colour over one frozen island
-## backdrop, so switching games never flashes a different background.
-func tint_page(_id: String):
-	var panel := get_parent() as ClayCard
-	if panel:
-		var skin := panel.get_theme_stylebox("panel") as StyleBoxFlat
-		panel.color = PawmateColors.PAPER
-		skin.bg_color = panel.color
-
-
-func _ready():
-	tint_page("" if stage == "idle" else play.game)
-
-
 func clear():
 	column.alignment = BoxContainer.ALIGNMENT_BEGIN
 	for child in column.get_children():
@@ -106,9 +92,8 @@ func refresh():
 		return
 	stage = play.phase
 	clear()
-	tint_page("" if stage == "idle" else play.game)
 	set_title(locale.t("games" if stage == "idle" else play.game))
-	if stage != "idle":
+	if stage in ["offer", "waiting", "done", "unavailable"]:
 		column.add_child(
 			GameStatus.new(play, locale, reading_font if locale.language_code == "zh" else null)
 		)
@@ -135,9 +120,7 @@ func refresh():
 			board_view = preload("res://ui/puzzle_board.gd").new(
 				play.board, play.game, reduced, false, locale
 			)
-			var tray := ClayCard.new(PawmateColors.CARD, 10)
-			column.add_child(tray)
-			tray.add_child(board_view)
+			column.add_child(board_view)
 			board_view.moved.connect(func(a, b): play.move(a, b))
 			if play.game == "pipes" and play.board.wrap_edges:
 				add_text(locale.t("pipeWrap")).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -170,7 +153,6 @@ func select_game(id: String):
 	stage = "select"
 	selected_game = id
 	clear()
-	tint_page(id)
 	set_title(locale.t(id))
 	if not setup:
 		setup = VBoxContainer.new()
@@ -293,7 +275,6 @@ func update_scores():
 func calendar():
 	clear()
 	stage = "calendar"
-	tint_page("")
 	set_title(locale.t("calendar"))
 	var picker = preload("res://ui/month_grid.gd").new(locale, play.history())
 	column.add_child(picker)

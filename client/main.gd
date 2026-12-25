@@ -47,6 +47,7 @@ var interactions
 var builder_panel
 var show_recovery_note := false
 
+
 ## Implements the ported Flutter behavior for this widget/helper with matching geometry and state rules.
 func _ready():
 	var locale := OS.get_locale_language()
@@ -938,7 +939,12 @@ func _modal_canvas(kind: String, builder: Callable, remember := true):
 	canvas.add_child(modal)
 	modal_kind = kind
 	modal_builder = builder
-	modal_card = ClayCard.new(PawmateColors.PAPER, 6)
+	if kind == "games":
+		# Game pages float directly over the frozen blurred island backdrop.
+		modal_card = ClayCard.new(Color.TRANSPARENT, 0)
+		modal_card.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	else:
+		modal_card = ClayCard.new(PawmateColors.PAPER, 6)
 	modal.fit_card(
 		modal_card, "guest_details" if demo and kind == "details" else kind, keyboard_inset
 	)

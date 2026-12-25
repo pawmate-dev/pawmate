@@ -18,10 +18,6 @@ func _init(play, locale: AppLocalizations, face: Font = null):
 	var details := VBoxContainer.new()
 	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(details)
-	var level := locale.t(
-		["difficultyEasy", "difficultyHard", "difficultyExtreme"][play.difficulty]
-	)
-	_line(details, locale.t(play.mode) + " · " + level, playing)
 	if play.phase == "done":
 		_line(details, locale.t(play.result), true)
 		_line(
