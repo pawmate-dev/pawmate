@@ -939,12 +939,7 @@ func _modal_canvas(kind: String, builder: Callable, remember := true):
 	canvas.add_child(modal)
 	modal_kind = kind
 	modal_builder = builder
-	if kind == "games":
-		# Game pages float directly over the frozen blurred island backdrop.
-		modal_card = ClayCard.new(Color.TRANSPARENT, 0)
-		modal_card.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
-	else:
-		modal_card = ClayCard.new(PawmateColors.PAPER, 6)
+	modal_card = ClayCard.new(PawmateColors.PAPER, 6)
 	modal.fit_card(
 		modal_card, "guest_details" if demo and kind == "details" else kind, keyboard_inset
 	)

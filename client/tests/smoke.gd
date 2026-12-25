@@ -107,14 +107,16 @@ func check():
 	assert(app.modal.frozen.texture != null and app.modal.frozen.material == null)
 	assert(app.modal.find_children("*", "BackBufferCopy", true, false).is_empty())
 	assert(app.modal.backdrop.color.is_equal_approx(PawmateColors.GAME_SCRIM))
-	assert(app.modal_card.get_theme_stylebox("panel") is StyleBoxEmpty)
+	var page_skin := app.modal_card.get_theme_stylebox("panel") as StyleBoxFlat
+	assert(page_skin and page_skin.bg_color.is_equal_approx(PawmateColors.PAPER))
 	var games = app.modal_card.get_child(0)
 	await check_game_grid(app)
 	var library = games.library
 	games.select_game("pipes")
 	await process_frame
 	await process_frame
-	assert(app.modal_card.get_theme_stylebox("panel") is StyleBoxEmpty)
+	page_skin = app.modal_card.get_theme_stylebox("panel") as StyleBoxFlat
+	assert(page_skin and page_skin.bg_color.is_equal_approx(PawmateColors.PAPER))
 	assert(app.modal.frozen.texture != null and app.modal.frozen.material == null)
 	assert(games.tutorial.cards[2].get_child_count() == 1)
 	games.tutorial.jump(2)
