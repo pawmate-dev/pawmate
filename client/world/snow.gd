@@ -3,6 +3,7 @@
 extends Node3D
 
 const Sampler = preload("res://world/snow_field.gd")
+const Paint = preload("res://world/sculpt.gd")
 const SIZE := Sampler.SIZE
 const HALF := 10
 const RES := Sampler.RES
@@ -55,6 +56,7 @@ func _ready():
 	var texture := ImageTexture.create_from_image(wind)
 	blanket.set_shader_parameter("deposits", texture)
 	powder.set_shader_parameter("deposits", texture)
+	Paint.material().set_shader_parameter("deposits", texture)
 	noise.frequency = .34
 	for item in island.get_children():
 		if item.has_meta("forest"):
@@ -89,6 +91,7 @@ func register_obstacle(p: Vector2):
 ## collision or the network pose, and thawing clears both walkers' trails.
 func set_winter(enabled: bool):
 	winter = enabled
+	Paint.material().set_shader_parameter("winter_paving", enabled)
 	if not enabled and room.player:
 		for actor in [room.player, room.partner]:
 			actor.get_node("FootShadow").position.y = .009

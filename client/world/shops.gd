@@ -12,6 +12,7 @@ static func build(room) -> Array:
 	var sites := Town.lots(room.plan)
 	var result := []
 	var pavement := Paint.new()
+	pavement.finish = Paint.Finish.PAVING
 	for x in range(-41, 41):
 		if (
 			Town.venue_at(sites, Vector2i(floori(x / 2.), 1)) >= 0
