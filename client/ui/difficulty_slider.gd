@@ -2,7 +2,7 @@
 ## with one of three localized difficulties, selected by the nearest level.
 extends HSlider
 
-const THUMB := 44
+const THUMB := 50
 const KEYBOARD_INCREMENT := .25
 const LEVELS := ["difficultyEasy", "difficultyHard", "difficultyExtreme"]
 var strings: AppLocalizations
@@ -53,54 +53,73 @@ func _gui_input(event: InputEvent):
 	accept_event()
 
 
-## Color, mouth shape, brows and horns all follow the same fractional value.
+## Use one value for the solid fill and the face. The track never needs
+## a gradient texture, and changing directions immediately reverses the morph.
 func _draw():
-	var half := THUMB * .5
-	var left := Vector2(half, size.y * .5)
-	var right := Vector2(size.x - half, left.y)
-	var track := PawmateColors.SOFT_BROWN.lerp(PawmateColors.BORDER, .4)
-	draw_line(left, right, track, 4., true)
-	draw_circle(left, 2., track, true, -1., true)
-	draw_circle(right, 2., track, true, -1., true)
-
+	var left := Vector2(THUMB * .5, size.y * .5)
+	var right := Vector2(size.x - left.x, left.y)
 	var at := left.lerp(right, value * .5)
 	var serious := minf(value, 1.)
 	var devil := maxf(0., value - 1.)
 	var tint := PawmateColors.MINT.lerp(PawmateColors.DIFFICULTY_ORANGE, serious).lerp(
 		PawmateColors.DIFFICULTY_RED, devil
 	)
-	var ink := PawmateColors.PUZZLE_INK
+
+	capsule(left, right, 10., PawmateColors.BORDER)
+	capsule(left, right, 8., PawmateColors.WELL)
+	capsule(left, at, 8., tint.darkened(.14))
+	draw_face(at, tint, serious, devil)
+
+
+## Stroke a rounded track segment with an even pigment from end to end.
+func capsule(left: Vector2, right: Vector2, radius: float, tint: Color):
+	if left != right:
+		draw_line(left, right, tint, radius * 2., true)
+	draw_circle(left, radius, tint, true, -1., true)
+	draw_circle(right, radius, tint, true, -1., true)
+
+
+## Keep the same facial features across the range. Eyes narrow and tilt,
+## the smile settles and curls back into a smirk, and the horns grow out.
+func draw_face(at: Vector2, tint: Color, serious: float, devil: float):
+	var ink := PawmateColors.INK
 	for side in [-1., 1.]:
 		if devil > 0.:
-			var horn := at + Vector2(side * 10., -10.)
-			draw_colored_polygon(
-				PackedVector2Array(
-					[
-						horn + Vector2(-side * 4., 1.) * devil,
-						horn + Vector2(side * 7., -11.) * devil,
-						horn + Vector2(side * 5., 4.) * devil,
-					]
-				),
-				tint
-			)
-	draw_circle(at, 16., tint, true, -1., true)
-	draw_arc(at, 15.5, 0., TAU, 48, Color(ink, .28), 1., true)
+			var base := at + Vector2(side * 11., -13.)
+			var tip := base + Vector2(side * 8., -9.) * devil
+			capsule(base, tip, 3.2 * devil, ink)
+			capsule(base, tip, 1.9 * devil, tint.darkened(.19))
+
+	draw_circle(at, 21., ink, true, -1., true)
+	draw_circle(at, 20., PawmateColors.PORCELAIN, true, -1., true)
+	draw_circle(at, 17.5, tint, true, -1., true)
 	for side in [-1., 1.]:
-		var eye := at + Vector2(side * 5.8, -2.)
-		draw_circle(eye, 1.7, ink, true, -1., true)
+		var eye := at + Vector2(side * 6.7, -3.)
+		draw_set_transform(
+			eye, -side * (.16 * serious + .3 * devil), Vector2(1., 1. - .3 * serious)
+		)
+		draw_circle(Vector2.ZERO, 3.65, ink, true, -1., true)
+		draw_circle(Vector2(-.9, -1.), 1.2, PawmateColors.PORCELAIN, true, -1., true)
+		draw_set_transform(Vector2.ZERO)
+		if serious < 1.:
+			var blush := Color(PawmateColors.TERRACOTTA, .55 * (1. - serious))
+			draw_circle(at + Vector2(side * 10., 3.4), 2., blush, true, -1., true)
 		if serious > 0.:
-			var brow := eye - Vector2(0., 4.5)
+			var brow := eye - Vector2(0., 4.9)
 			draw_line(
 				brow + Vector2(side * 2.7, -devil) * serious,
-				brow + Vector2(-side * 2.7, 1.5 + devil) * serious,
+				brow + Vector2(-side * 2.7, 1.4 + devil) * serious,
 				ink,
-				1.6 * serious,
+				1.8 * serious,
 				true
 			)
+
 	var mouth := PackedVector2Array()
+	var curve := lerpf(4.4 * (1. - serious), 2.8, devil)
 	for i in 13:
 		var t := i / 12.
-		var curve := lerpf(3.8 * (1. - serious), 2.6, devil)
-		var tilt := (t - .5) * -3.4 * devil
-		mouth.append(at + Vector2(lerpf(-5.6, 5.6, t), 5. + sin(t * PI) * curve + tilt))
-	draw_polyline(mouth, ink, 1.8, true)
+		var tilt := (t - .5) * -4.4 * devil
+		mouth.append(at + Vector2(lerpf(-5.8, 5.8, t), 5.5 + sin(t * PI) * curve + tilt))
+	draw_polyline(mouth, ink, 2.4, true)
+	for end in [mouth[0], mouth[-1]]:
+		draw_circle(end, 1.2, ink, true, -1., true)
