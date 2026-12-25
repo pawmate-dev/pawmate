@@ -403,8 +403,13 @@ func draw_mambo():
 		if not fixed:
 			fill = fill.lightened(.29)
 		var rect := cell_rect(i).grow(-step * .046)
+		var tile := rect.grow(-step * .06)
 		if not Art.mark(self, "tango_tile", at, step * .78, fill):
-			draw_style_box(style(fill, step * .12), rect.grow(-step * .06))
+			draw_style_box(style(fill, step * .12), tile)
+		if value == 0:
+			var outline := Color(Palette.PUZZLE_INK, .30)
+			if not Art.mark(self, "tango_tile_frame", at, step * .78, outline):
+				draw_style_box(style(Color.TRANSPARENT, step * .12, 2, outline), tile)
 		if value == 1:
 			if not Art.mark(self, "tango_square", at, step * .42 * scale, Palette.PUZZLE_INK):
 				draw_style_box(style(fill, step * .10, 2), rect.grow(-step * .25))
