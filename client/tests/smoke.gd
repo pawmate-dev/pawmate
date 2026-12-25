@@ -480,6 +480,9 @@ func check():
 	app.open_details_modal()
 	await capture("details")
 	app.open_settings_modal()
+	assert(app.modal.surface.theme == app.screen.theme)
+	var settings_label = app.modal_card.find_children("*", "Label", true, false).filter(func(label): return label.text == app.l10n.t("chooseLanguage"))[0]
+	assert(settings_label.get_theme_font("font") == PawmateTheme.font(400))
 	await capture("settings")
 	var options: Control = app.modal_card.get_child(0).body
 	await check_scroll(app, options.find_children("*", "Button", true, false)[0])
@@ -488,6 +491,9 @@ func check():
 	app.close_modal()
 	app.close_modal()
 	app.show_language_dialog()
+	assert(app.dialog.surface.theme == app.screen.theme)
+	var language_label = app.dialog.find_children("*", "Label", true, false).filter(func(label): return label.text == app.l10n.t("chooseLanguage"))[0]
+	assert(language_label.get_theme_font("font") == PawmateTheme.font(400))
 	await capture("language")
 	app.close_dialog()
 	app.login()

@@ -162,6 +162,10 @@ func _release_world():
 ## Suspend only the viewport this opaque popup covers. Hidden retiring
 ## popups must release it immediately, including rapid close and reopen.
 func _notification(what: int):
+	# CanvasGroup breaks Control theme inheritance, so push the popup theme
+	# onto the surface that hosts every page and nested dialog.
+	if what == NOTIFICATION_THEME_CHANGED and is_instance_valid(surface):
+		surface.theme = theme
 	if not opaque or not is_node_ready():
 		return
 	if what == NOTIFICATION_VISIBILITY_CHANGED:

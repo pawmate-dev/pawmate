@@ -58,6 +58,7 @@ func _ready():
 	canvas.add_child(screen)
 	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	screen.theme = PawmateTheme.build_theme()
+	page_root.theme = screen.theme
 	page_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	page_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	canvas.add_child(page_root)
@@ -91,6 +92,7 @@ func _build_toast():
 	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.z_index = 50
+	layer.theme = screen.theme
 	canvas.add_child(layer)
 	var bottom := VBoxContainer.new()
 	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -1245,6 +1247,7 @@ func show_image_preview(name: String, bytes: PackedByteArray):
 	if is_instance_valid(image_preview):
 		return
 	image_preview = ChatImagePreviewPage.new(self, name, bytes)
+	image_preview.theme = screen.theme
 	canvas.add_child(image_preview)
 	image_preview.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	image_preview.z_index = 45
