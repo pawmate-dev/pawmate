@@ -265,6 +265,7 @@ func check():
 	atom_press.position = atoms_board.center(atom_edge.y)
 	atoms_board._gui_input(atom_press)
 	assert(app.play.board.bonds.get(atom_edge, 0) == 1)
+	assert(is_equal_approx(atoms_board.bond_growth_from.get(atom_edge, -1.), 1.))
 	# Dragging the same pair previews the second bond while the first slides out.
 	atom_press.pressed = true
 	atom_press.position = atoms_board.center(atom_edge.x)

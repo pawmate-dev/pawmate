@@ -242,26 +242,32 @@ func draw_atoms():
 			continue
 		var amount: int = puzzle.bonds[key]
 		var previous: int = bond_previous.get(key, amount)
-		var progress := fraction(bond_growth.get(key, -1.))
-		if progress <= 0.:
+		var changed := previous != amount
+		var t := fraction(bond_growth.get(key, -1.))
+		if t <= 0.:
 			continue
+		var started: float = bond_growth_from.get(key, 0.)
+		var progress := lerpf(started, 1., t) if changed else 1.
+		var alpha := lerpf(.62, 1., t) if changed else 1.
 		var a := center(key.x)
 		var b := center(key.y)
 		var side := (b - a).normalized().orthogonal() * step * .146
 		if amount == 1:
-			draw_line(a, a.lerp(b, progress), ink, width, true)
+			draw_line(a, a.lerp(b, progress), Color(ink, alpha), width, true)
 		else:
-			var shift := progress if previous != amount else 1.
+			var shift := progress if changed else 1.
 			# The first bond slides to one side while the second extends out on
 			# the opposite side, keeping the pair symmetric around the centre.
 			draw_line(a - side * shift, b - side * shift, ink, width, true)
-			draw_line(a + side * shift, a.lerp(b, progress) + side * shift, ink, width, true)
+			draw_line(
+				a + side * shift, a.lerp(b, progress) + side * shift, Color(ink, alpha), width, true
+			)
 	if not preview.is_empty():
 		var a := center(preview.start)
 		var b := center(preview.target)
 		var side := (b - a).normalized().orthogonal() * step * .146
 		var grow := smoothstep(0., 1., float(preview.grow))
-		var reach := maxf(.04, float(preview.grow) * .94)
+		var reach := maxf(.04, float(preview.grow))
 		var old: int = preview.amount
 		if old == 0:
 			draw_line(a, a.lerp(b, reach), Color(ink, .62), width, true)

@@ -76,6 +76,7 @@ func _gui_input(event):
 				drag_cell = start
 				snap_touch(start)
 		elif pressed:
+			var release_preview: Dictionary = atom_preview() if game == "atoms" else {}
 			pressed = false
 			if game == "snap":
 				drag_cell = -1
@@ -92,6 +93,13 @@ func _gui_input(event):
 							and puzzle.clues.has(start)
 							and puzzle.clues.has(end)
 						):
+							var key: Vector2i = puzzle.edge(start, end)
+							if (
+								not release_preview.is_empty()
+								and release_preview.get("key", Vector2i(-1, -1)) == key
+							):
+								pending_bond_key = key
+								pending_bond_from = clampf(float(release_preview.grow), 0., 1.)
 							moved.emit(start, end)
 						elif end == start:
 							keyboard_pick(start)
@@ -330,8 +338,13 @@ func refresh():
 			if before != puzzle.bonds[key]:
 				bond_growth[key] = timer
 				bond_previous[key] = before
+				bond_growth_from[key] = (
+					clampf(pending_bond_from, 0., 1.) if key == pending_bond_key else 0.
+				)
 			elif not bond_previous.has(key):
 				bond_previous[key] = puzzle.bonds[key]
+		pending_bond_key = Vector2i(-1, -1)
+		pending_bond_from = 0.
 		old_bonds = puzzle.bonds.duplicate()
 	for button in buttons:
 		var i: int = button.get_meta("cell")
