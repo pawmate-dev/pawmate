@@ -59,6 +59,7 @@ func _ready():
 	canvas.add_child(screen)
 	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	screen.theme = PawmateTheme.build_theme()
+	page_root.theme = screen.theme
 	page_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	page_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	canvas.add_child(page_root)
@@ -93,6 +94,7 @@ func _build_toast():
 	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.z_index = 50
+	layer.theme = screen.theme
 	canvas.add_child(layer)
 	var bottom := VBoxContainer.new()
 	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -191,7 +193,10 @@ func back():
 	elif is_instance_valid(dialog):
 		close_dialog()
 	elif is_instance_valid(modal):
-		close_modal()
+		if modal_kind == "games":
+			modal_card.get_child(0).go_back()
+		else:
+			close_modal()
 	elif mode == "room" and room and room.editing:
 		builder_panel.finish(false)
 	elif is_instance_valid(interactions) and interactions.target:
@@ -226,7 +231,7 @@ func mailbox_only():
 	bubble.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	bubble.position.y -= get_viewport().get_visible_rect().size.x * .36
 	if not demo and not state.data.has("me"):
-		state.data.me = [.55, 2.85] if state.data.role == "inviter" else [1.7, 2.85]
+		state.data.me = [.55, -1.15] if state.data.role == "inviter" else [1.7, -1.15]
 
 
 ## Handles Android keyboard insets, snackbar expiry and periodic room ticks/partner interpolation.
@@ -337,7 +342,7 @@ func open_recovery(initial_server := ""):
 func show_language_dialog():
 	if is_instance_valid(dialog):
 		return
-	dialog = ClayPopup.new(trigger, reduced_motion)
+	dialog = ClayPopup.new(trigger, reduced_motion, false, is_instance_valid(modal))
 	dialog.theme = screen.theme
 	dialog.z_index = 40
 	canvas.add_child(dialog)
@@ -416,11 +421,15 @@ func apply_locale(code: String):
 		var builder := modal_builder
 		var kind := modal_kind
 		var previous_stack := modal_stack.duplicate()
+		if is_instance_valid(modal):
+			trigger = modal.origin
+			modal.still = true
 		var snapshot := snapshot_view() if room.player else {}
 		home(snapshot)
 		if builder.is_valid():
 			modal_stack.assign(previous_stack)
 			_open_modal_page(builder, kind, false)
+			modal.settle()
 
 
 ## Temporary guest state survives locale changes without entering the vault.
@@ -737,7 +746,7 @@ func home(snapshot: Dictionary = {}):
 func show_world(data: Dictionary, snapshot: Dictionary):
 	if demo:
 		room.focus = Vector3(0, .85, 4.2)
-		room.zoom = 1.48
+		room.zoom = 1.17
 	if snapshot.has("focus"):
 		room.zoom = snapshot.zoom
 		room.focus = snapshot.focus
@@ -783,8 +792,10 @@ func show_world(data: Dictionary, snapshot: Dictionary):
 	clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	clock.add_theme_font_override("font", PawmateTheme.font(700))
 	clock.add_theme_font_size_override("font_size", 15)
-	clock.add_theme_color_override("font_color", PawmateColors.INK)
-	clock.add_theme_stylebox_override("normal", PawmateColors.surface(PawmateColors.PAPER, 12, 2))
+	clock.add_theme_color_override("font_color", PawmateColors.ISLAND_INK)
+	clock.add_theme_stylebox_override(
+		"normal", PawmateColors.surface(PawmateColors.ISLAND_PAPER, 10, 1)
+	)
 	clock.custom_minimum_size.y = 25
 	clock.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	identity.add_child(clock)
@@ -842,9 +853,23 @@ func show_world(data: Dictionary, snapshot: Dictionary):
 		notify(l10n.t("build_conflict"))
 	var settings_icon := ClayIcon.new("life", true, 40.0)
 	top.add_child(ClayIconButton.new(l10n.t("settings"), settings_icon, open_settings_modal))
+	# Keep icon silhouettes readable on both dark trees and bright snow.
+	for button in top.get_children():
+		if button is ClayIconButton:
+			button.flat = false
+			button.custom_minimum_size = Vector2(48, 48)
+			for style in ["normal", "hover", "pressed"]:
+				var fill := (
+					PawmateColors.ISLAND_PAPER if style == "normal" else PawmateColors.ISLAND_ACCENT
+				)
+				button.add_theme_stylebox_override(
+					style, PawmateColors.surface(fill, 15, 1 if style == "pressed" else 2)
+				)
 	interactions = preload("res://world/interactions.gd").new()
 	room.add_child(interactions)
 	var actions := {"mailbox": login, "build_open": builder_panel.open}
+	for id in room.Plan.Town.IDS.size():
+		actions[room.Plan.Town.IDS[id]] = open_shop.bind(id)
 	actions.periodCalendar = open_period_calendar
 	for key in interactions.STANDING:
 		actions[key] = open_games if key == "games" else interact.bind(key)
@@ -856,6 +881,11 @@ func show_world(data: Dictionary, snapshot: Dictionary):
 	stick.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	stick.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	refresh()
+
+
+## The entrance interaction has already checked range and visibility.
+func open_shop(id: int):
+	_open_modal_page(func(): return preload("res://ui/shop_page.gd").new(self, id), "town")
 
 
 ## Period dates use their own paired calendar, separate from countdowns and chat.
@@ -924,35 +954,38 @@ func _gap_horizontal(parent: Node):
 
 
 ## Preserve the trigger when returning from nested mailbox or settings pages.
-func _modal_canvas(kind: String, builder: Callable, remember := true):
-	if remember and is_instance_valid(modal) and modal_builder.is_valid() and kind != modal_kind:
-		modal_stack.append({"builder": modal_builder, "kind": modal_kind, "origin": modal.origin})
+func _modal_canvas(kind: String, builder: Callable, remember := true, backwards := false):
 	if is_instance_valid(modal):
-		canvas.remove_child(modal)
-		modal.queue_free()
+		if remember and modal_builder.is_valid() and kind != modal_kind:
+			modal_stack.append({"builder": modal_builder, "kind": modal_kind})
+		modal.settle()
 		chat = null
-	room.active = false
-	room.release()
-	if interactions:
-		interactions.dismiss()
-	if is_instance_valid(retiring):
-		retiring.hide()
-		retiring.queue_free()
-	modal = ClayPopup.new(trigger, reduced_motion)
-	modal.theme = screen.theme
-	modal.z_index = 20
-	canvas.add_child(modal)
+	else:
+		room.active = false
+		room.release()
+		if interactions:
+			interactions.dismiss()
+		if is_instance_valid(retiring):
+			retiring.hide()
+			retiring.queue_free()
+		modal = ClayPopup.new(trigger, reduced_motion, kind == "games")
+		modal.theme = screen.theme
+		modal.z_index = 20
+		canvas.add_child(modal)
 	modal_kind = kind
 	modal_builder = builder
 	modal_card = ClayCard.new(PawmateColors.PAPER, 6)
 	modal.fit_card(
-		modal_card, "guest_details" if demo and kind == "details" else kind, keyboard_inset
+		modal_card,
+		"guest_details" if demo and kind == "details" else kind,
+		keyboard_inset,
+		backwards
 	)
 
 
 ## Mount a localized page inside the compact modal.
-func _open_modal_page(builder: Callable, kind: String, remember := true):
-	_modal_canvas(kind, builder, remember)
+func _open_modal_page(builder: Callable, kind: String, remember := true, backwards := false):
+	_modal_canvas(kind, builder, remember, backwards)
 	var page_node: ClayScaffold = builder.call()
 	modal_card.add_child(page_node)
 	page_node.label_back(l10n.t("back"))
@@ -968,17 +1001,7 @@ func close_modal():
 		close_dialog()
 	if not modal_stack.is_empty():
 		var entry: Dictionary = modal_stack.pop_back()
-		var child := modal
-		trigger = entry.origin
-		modal = null
-		chat = null
-		_open_modal_page(entry.builder, entry.kind, false)
-		# Restore the parent at rest, behind the collapsing child.
-		modal.settle()
-		if is_instance_valid(child):
-			child.z_index = modal.z_index + 1
-			child.dismiss()
-			retiring = child
+		_open_modal_page(entry.builder, entry.kind, false, true)
 		return
 	if is_instance_valid(retiring):
 		retiring.hide()
@@ -1031,9 +1054,14 @@ func conversation():
 	bar.custom_minimum_size.y = 48
 	bar.add_theme_constant_override("separation", 0)
 	column.add_child(bar)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar.add_child(spacer)
+	var heading := Label.new()
+	heading.text = l10n.t("chat")
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_font_override("font", PawmateTheme.font(700))
+	heading.add_theme_font_size_override("font_size", 20)
+	heading.add_theme_color_override("font_color", PawmateColors.INK)
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.add_child(heading)
 	var close := ClayIconButton.new(l10n.t("back"), ClayIcon.new("close", true, 28), close_modal)
 	bar.add_child(close)
 	chat = ChatPage.new(self, state)
@@ -1174,7 +1202,7 @@ func pick_save_file(filename: String, handler: Callable):
 func show_attachment_sheet(on_file: Callable, on_photo: Callable):
 	if is_instance_valid(dialog):
 		close_dialog()
-	dialog = ClayPopup.new(trigger, reduced_motion)
+	dialog = ClayPopup.new(trigger, reduced_motion, false, is_instance_valid(modal))
 	dialog.theme = screen.theme
 	dialog.z_index = 45
 	canvas.add_child(dialog)
@@ -1245,6 +1273,7 @@ func show_image_preview(name: String, bytes: PackedByteArray):
 	if is_instance_valid(image_preview):
 		return
 	image_preview = ChatImagePreviewPage.new(self, name, bytes)
+	image_preview.theme = screen.theme
 	canvas.add_child(image_preview)
 	image_preview.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	image_preview.z_index = 45

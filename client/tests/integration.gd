@@ -189,6 +189,9 @@ func check():
 	edited.erase("0,3,f")
 	edited.erase("1,3,f")
 	edited.erase("0,10,f")
+	edited["town"] = "4123"
+	edited["town:0:3"] = "table1"
+	edited["groceries"] = "101100"
 	alice.stage_plan(edited, 0)
 	await alice.room_tick()
 	assert(alice.data.revision == 1)
@@ -320,7 +323,7 @@ func verify_games(alice, bob):
 	b.gesture.connect(func(id): poses.append(id))
 	assert(a.pose("hug"))
 	for mode in ["coop", "race"]:
-		a.start("kings", mode)
+		a.start("kings", mode, 2 if mode == "race" else 1)
 		var end := Time.get_ticks_msec() + 4000
 		while b.phase != "offer" and Time.get_ticks_msec() < end:
 			await process_frame
@@ -329,8 +332,9 @@ func verify_games(alice, bob):
 		while a.phase != "playing" and Time.get_ticks_msec() < end:
 			await process_frame
 		assert(a.board.solution == b.board.solution)
-		for y in b.board.N:
-			var i: int = b.board.solution[y] + y * b.board.N
+		assert(a.difficulty == b.difficulty and a.board.width == b.board.width)
+		for y in b.board.width:
+			var i: int = b.board.solution[y] + y * b.board.width
 			var actor = b if mode == "race" or y % 2 else a
 			actor.move(i, i)
 		while b.phase != "done" and Time.get_ticks_msec() < end:

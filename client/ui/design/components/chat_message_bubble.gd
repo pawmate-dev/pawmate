@@ -24,8 +24,8 @@ class BubbleSurface:
 
 	## A short flattened corner joins consecutive bubbles by the same author.
 	func _init(own: bool, group_end: bool):
-		var fill := PawmateColors.ROSE_PAPER if own else PawmateColors.MINT_PAPER
-		var edges := PawmateColors.surface(fill, 18, 3)
+		var fill := PawmateColors.MINT_PAPER if own else PawmateColors.CARD
+		var edges := PawmateColors.surface(fill, 15, 1)
 		if own:
 			edges.corner_radius_bottom_right = 12 if group_end else 5
 		else:

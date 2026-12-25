@@ -7,7 +7,7 @@ var state
 var strings: AppLocalizations
 var month: int
 var column := VBoxContainer.new()
-var heading := Label.new()
+var month_heading := Label.new()
 var grid := GridContainer.new()
 var summary := Label.new()
 var storage := Label.new()
@@ -38,11 +38,11 @@ func _init(app):
 	previous = arrow("‹", "periodPrevious", -1)
 	next = arrow("›", "periodNext", 1)
 	nav.add_child(previous)
-	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	heading.add_theme_font_size_override("font_size", 20)
-	heading.add_theme_color_override("font_color", PawmateColors.INK)
-	nav.add_child(heading)
+	month_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	month_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	month_heading.add_theme_font_size_override("font_size", 20)
+	month_heading.add_theme_color_override("font_color", PawmateColors.INK)
+	nav.add_child(month_heading)
 	nav.add_child(next)
 	column.add_child(hint)
 	grid.columns = 7
@@ -81,7 +81,7 @@ func show_month(step: int):
 	month += step
 	previous.set_enabled(month > 12)
 	next.set_enabled(month < 119999)
-	heading.text = "%04d-%02d" % [floori(month / 12.0), month % 12 + 1]
+	month_heading.text = "%04d-%02d" % [floori(month / 12.0), month % 12 + 1]
 	cells.clear()
 	for child in grid.get_children():
 		grid.remove_child(child)
@@ -93,12 +93,12 @@ func show_month(step: int):
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(label)
-	var first := Time.get_unix_time_from_datetime_string(heading.text + "-01")
+	var first := Time.get_unix_time_from_datetime_string(month_heading.text + "-01")
 	for blank in (Time.get_date_dict_from_unix_time(first).weekday + 6) % 7:
 		grid.add_child(Control.new())
 	for index in 31:
 		var date := Time.get_date_string_from_unix_time(first + index * 86400)
-		if not date.begins_with(heading.text + "-"):
+		if not date.begins_with(month_heading.text + "-"):
 			break
 		var button := ClayButton.new("", Callable(), false)
 		button.custom_minimum_size = Vector2(44, 44)
@@ -120,11 +120,11 @@ func expand_periods():
 	ranges.clear()
 	var starts := marked_dates.keys()
 	starts.sort()
-	var first := Time.get_unix_time_from_datetime_string(heading.text + "-01")
+	var first := Time.get_unix_time_from_datetime_string(month_heading.text + "-01")
 	for start in starts:
 		var stamp := Time.get_unix_time_from_datetime_string(start)
 		var finish := stamp + (PERIOD_DAYS - 1) * 86400
-		if finish < first or start > heading.text + "-31":
+		if finish < first or start > month_heading.text + "-31":
 			continue
 		var last := Time.get_date_string_from_unix_time(finish)
 		ranges.append(start.substr(5) + " – " + last.substr(5))

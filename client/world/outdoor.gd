@@ -2,7 +2,7 @@
 extends RefCounted
 const Paint = preload("res://world/sculpt.gd")
 const TOOLS = ["road", "dock", "fence0", "fence1"]
-const WOOD = Color("#ac6444")
+const WOOD = Color("#9c664d")
 
 
 ## Expand sparse v1 overrides once. Preserve indoor extensions over the old path.
@@ -11,10 +11,18 @@ static func migrate(old: Dictionary) -> Dictionary:
 		return old
 	var plan := old.duplicate()
 	plan["grid"] = "2"
+	# The old house sat on z = 2, so the path started behind its door. The
+	# house now fronts the street at z = 0, so the approach begins there.
 	for i in 5:
 		var id := "0,%d,f" % (2 + i)
 		if not plan.erase("road" + str(i)) and not plan.has(id):
 			plan[id] = "road"
+	# The front door now opens at z = 0. Fill the two cells between it and
+	# the old road start so the sandstone path reaches the doorstep.
+	for z in 2:
+		var apron := "0,%d,f" % z
+		if not plan.has(apron):
+			plan[apron] = "road"
 	for i in 6:
 		if not plan.erase("fence" + str(i)):
 			plan["%d,3,f" % ((-2 - i % 3) if i < 3 else 1 + i % 3)] = "fence0"
@@ -66,8 +74,20 @@ static func grid(ink, origin: Vector3, terrain):
 
 
 static func draw(root, ink, p: Vector3, kind: String):
+	ink.finish = Paint.Finish.PAVING if kind == "road" else Paint.Finish.TIMBER
 	if kind == "road":
-		ink.box(p - Vector3.UP * .08, Vector3(2, .075, 2), Color("#ce9360"))
+		ink.box(p - Vector3.UP * .08, Vector3(2, .075, 2), Color("#dbac79"))
+		# Flush sandstone pieces leave the walkable surface unchanged.
+		for j in 4:
+			var slab := p + Vector3(.11 * sin(p.z * 3 + j), -.044, (j - 1.5) * .48)
+			var tint := Color("#e8c592").lightened(.042 * (j % 3))
+			ink.oval(slab, Vector3(.67 + .08 * cos(j + p.z), .019, .248), tint, 9)
+			ink.oval(
+				slab + Vector3(.79 * (-1 if j % 2 else 1), 0, .08),
+				Vector3(.087, .014, .059),
+				tint,
+				6
+			)
 	elif kind == "dock":
 		for j in 6:
 			ink.box(
@@ -75,7 +95,24 @@ static func draw(root, ink, p: Vector3, kind: String):
 				Vector3(2, .18, .324),
 				WOOD.lightened(.14 + .04 * (j % 2))
 			)
+			for side in [-1, 1]:
+				var nail := p + Vector3(.83 * side, .004, (j - 2.5) / 3.)
+				ink.box(nail, Vector3(.047, .012, .047), Color("#536365"))
+				ink.box(
+					nail + Vector3(-side * .29, 0, .074 * side),
+					Vector3(.34 + .16 * sin(j * 3.4), .006, .013),
+					WOOD
+				)
 		for s in [-1, 1]:
+			var post := p + Vector3(.89 * s, 0, 0)
+			ink.box(post, Vector3(.19, .62, .19), WOOD)
+			ink.box(post + Vector3.UP * .31, Vector3(.21, .034, .21), Color("#deb58c"))
+			for ring in 3:
+				ink.box(
+					post + Vector3.UP * (.14 + .04 * ring),
+					Vector3(.213, .028, .213),
+					Color("#f0d2a2")
+				)
 			ink.box(p + Vector3(.89 * s, -.7, 0), Vector3(.17, 1.3, .17), WOOD)
 	else:
 		var axis := Vector3.RIGHT if kind == "fence0" else Vector3.BACK
@@ -84,3 +121,5 @@ static func draw(root, ink, p: Vector3, kind: String):
 		for y in [.24, .6]:
 			ink.box(p + Vector3.UP * y, axis * 1.88 + Vector3.ONE * .12, WOOD.lightened(.18))
 		Paint.block(root, p + Vector3.UP * .4, axis * 1.84 + Vector3(.16, .9, .16))
+
+	ink.finish = Paint.Finish.PLAIN

@@ -10,7 +10,13 @@ var _label: Label
 
 
 ## Builds the 52px-tall clay button with optional 20px Material icon and 8px gap before the label.
-func _init(text := "", action: Callable = Callable(), is_primary := true, icon_name := ""):
+func _init(
+	text := "",
+	action: Callable = Callable(),
+	is_primary := true,
+	icon_name := "",
+	custom_content := false
+):
 	label_text = text
 	primary = is_primary
 	icon_symbol = icon_name
@@ -22,6 +28,11 @@ func _init(text := "", action: Callable = Callable(), is_primary := true, icon_n
 	accessibility_name = label_text
 	if action.is_valid():
 		pressed.connect(action)
+	# Custom cards provide their own visible title and icon. Building an
+	# additional hidden label also shapes its text on every theme change.
+	if custom_content:
+		_apply_style()
+		return
 	var center := CenterContainer.new()
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center)
@@ -63,7 +74,8 @@ func _apply_style(accent := PawmateColors.ROSE, foreground := _foreground()):
 	add_theme_stylebox_override("pressed", PawmateColors.surface(fill.darkened(.045), 21, 1))
 	add_theme_stylebox_override("disabled", PawmateColors.surface(PawmateColors.MINT_PAPER, 21, 1))
 	add_theme_stylebox_override("focus", PawmateColors.focus_ring(21))
-	_label.add_theme_color_override("font_color", foreground)
+	if _label:
+		_label.add_theme_color_override("font_color", foreground)
 
 
 ## Updates the localized label, accessibility name and tooltip together.

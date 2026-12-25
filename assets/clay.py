@@ -102,8 +102,8 @@ def companion(name, bob):
     """Soft layered hair, wire spectacles and a beret or zip jacket."""
     skin = "ffdab9"
     hair = "49302c" if bob else "432f30"
-    cloth = "fff4e6" if bob else "b59370"
-    boots = "6685a2" if bob else "6e574b"
+    cloth = "fff4e6" if bob else "658786"
+    boots = "416683" if bob else "6e574b"
     body = Clay()
     f = body.form
     f((0, 0.59, 0), (0.264, 0.306, 0.205), cloth, 0.76, taper=-0.15, n=24)
@@ -133,7 +133,12 @@ def companion(name, bob):
                     cream,
                     rot=(0, 0, s * 0.44),
                 )
+    for i in range(7):
+        f((0.021 * i - 0.063, 0.53, 0.221), (0.006, 0.005, 0.005), cream, n=6)
+    for side in (-1, 1):
+        f((side * 0.103, 0.474, 0.216), (0.009, 0.049, 0.008), cream, 0.33, n=8)
     root = body.emit(name)
+    eyes = Clay()
     head = Clay()
     f = head.form
     f((0, 0.068, 0.065), (0.401, 0.377, 0.355), skin, 0.87, n=32)
@@ -142,9 +147,9 @@ def companion(name, bob):
     for s in (-1, 1):
         f((s * 0.396, 0.065, 0.06), (0.074, 0.095, 0.064), skin)
         x = s * 0.163
-        f((x, 0.048, 0.408), (0.072, 0.093, 0.029), "492429")
-        f((x, 0.012, 0.43), (0.05, 0.045, 0.014), "91484a")
-        f((x - 0.023, 0.087, 0.437), (0.021, 0.024, 0.009), cream)
+        eyes.form((x, 0, 0.408), (0.072, 0.093, 0.029), "492429")
+        eyes.form((x, -0.036, 0.43), (0.05, 0.045, 0.014), "91484a")
+        eyes.form((x - 0.023, 0.039, 0.437), (0.021, 0.024, 0.009), cream)
         for j in range(3):
             f(
                 (s * (0.206 + j * 0.025), -0.065, 0.36 - j * 0.014),
@@ -210,7 +215,16 @@ def companion(name, bob):
                 hair,
                 rot=(0, 0, -0.85 + i * 0.43),
             )
-    head.emit("Head", (0, 1, 0), root)
+    # A separate pivot closes the eyes behind stationary frames.
+    for i in range(7):
+        x = (i - 3) * 0.063
+        f(
+            (x, 0.574 - 0.52 * x * x, 0.237),
+            (0.039, 0.014, 0.021),
+            "755449" if not bob else "ca9065",
+            rot=(0, 0, -x),
+        )
+    eyes.emit("Eyes", (0, 0.048, 0), head.emit("Head", (0, 1, 0), root))
     for s, side in [(-1, "L"), (1, "R")]:
         arm = Clay()
         arm.form((s * 0.026, -0.076, 0), (0.101, 0.139, 0.116), cloth, 0.82, rot=(0, 0, 0.26 * s))
@@ -226,61 +240,125 @@ def companion(name, bob):
 
 
 def canopy(tree, tint, profile, lobes, lean):
-    """Sculpt one continuous crown. Low-frequency variation fades at the poles."""
-    base = len(tree.points)
-    tree.form((0, 3, 0), (1, 1, 1), tint, n=40)
+    """Leaf fans grow out from successive branch tips. Keep shade under each fan."""
     width, height, taper = profile
-    for i in range(base, len(tree.points)):
-        x, neg_z, up = tree.points[i]
-        z, y = -neg_z, up - 3
-        a = math.atan2(z, x)
-        belt = max(0.0, 1 - y * y)
-        wave = math.sin(lobes * a + y * 1.8) + 0.52 * math.cos(3 * a - y)
-        radius = width * (1 - taper * y) * (1 + 0.083 * belt * wave)
-        lift = 0.13 * belt * math.sin(3 * a + 0.6)
-        tree.points[i] = xyz(
-            (x * radius + lean * (y + 0.6), 3 + height * y + lift, z * radius * 0.91)
+    pine = lobes == 6
+    for i in range(16 if pine else 13):
+        t = i / (15 if pine else 12)
+        angle = i * 2.39996 + lobes
+        x, z = math.cos(angle), math.sin(angle)
+        spread = width * (1 - taper * t) * (1 - t**3)
+        r = spread * (0.61 + 0.09 * math.sin(5 * angle))
+        y = 3 + (t * 1.34 - 0.62) * height
+        cx, cz = x * r + lean * (t + 0.1), z * r
+        scale = (0.38 if pine else 0.46) * width + 0.17 * spread
+        base = len(tree.points)
+        tree.form(
+            (cx, y, cz),
+            (scale, scale * (0.48 if pine else 0.69), 0.81 * scale),
+            tint,
+            rot=(0, -angle, -0.18 if pine else 0.16),
+            n=10,
         )
-        # A pale upper wash and cooler underside keep the clay readable in shade.
-        gain = 0.99 + y * 0.16 + 0.03 * wave * belt
-        tree.colors[i] = tuple(min(1.0, c * gain) for c in tree.colors[i][:3]) + (1,)
+        for k in range(base, len(tree.points)):
+            px, nz, up = tree.points[k]
+            a = math.atan2(-nz - cz, px - cx)
+            # Smooth undulations around the perimeter, no speckled pigment.
+            ripple = 1 + 0.105 * math.sin(4 * a + i) + 0.052 * math.sin(7 * a)
+            tree.points[k] = xyz((cx + (px - cx) * ripple, up, cz + (-nz - cz) * ripple))
+            gain = 0.7 + t * 0.39 + 0.28 * (up - y) / scale
+            tree.colors[k] = tuple(c * gain for c in tree.colors[k][:3]) + (1,)
+        if i < 9:
+            tree.form(
+                (cx * 0.5, y - 0.37, cz * 0.5),
+                (0.052, math.hypot(r, 0.74) * 0.56, 0.052),
+                "675344",
+                rot=(0, -angle, -math.atan2(r, 0.74)),
+                taper=-0.5,
+                n=6,
+            )
+
+
+def bough(tree, path, tint, sides=10):
+    """Sweep circular rings along the centreline with a shared seam normal."""
+    base = len(tree.points)
+    points = [Vector(p[:3]) for p in path]
+    axis = Vector((1, 0, 0))
+    for k, (p, row) in enumerate(zip(points, path)):
+        tangent = (points[min(k + 1, len(path) - 1)] - points[max(k - 1, 0)]).normalized()
+        across = tangent.cross(axis).normalized()
+        axis = across.cross(tangent).normalized()
+        for i in range(sides):
+            a = math.tau * i / sides
+            tree.points.append(xyz(p + row[3] * (axis * math.cos(a) + across * math.sin(a))))
+            tree.colors.append(linear(tint))
+            if k:
+                j = base + (k - 1) * sides
+                u, v = j + i, j + (i + 1) % sides
+                tree.faces.append((u, v, v + sides, u + sides))
+    tree.faces.append(tuple(reversed(range(base, base + sides))))
+    tree.faces.append(tuple(range(len(tree.points) - sides, len(tree.points))))
+
+
+def trunk(tree, lean):
+    """Flared foot and curved forks rooted inside the bole, also used in winter."""
+    bough(
+        tree,
+        [
+            (0, -0.3, 0, 0.29),
+            (0, 0.04, 0, 0.245),
+            (0, 0.24, 0, 0.19),
+            (lean * 0.25, 1, 0, 0.158),
+            (lean * 0.55, 1.68, 0, 0.13),
+            (lean, 2.27, 0.03, 0.085),
+            (lean * 0.87, 2.95, 0.04, 0.035),
+        ],
+        "695346",
+        14,
+    )
+    for i in range(5):
+        a = 2.4 * i
+        x, z = math.cos(a), math.sin(a)
+        y = 1.26 + 0.153 * i
+        root = lean * (0.38 + 0.09 * i)
+        bough(
+            tree,
+            [
+                (root, y, 0, 0.086),
+                (root + 0.22 * x, y + 0.23, 0.22 * z, 0.074),
+                (root + 0.58 * x, y + 0.54, 0.55 * z, 0.055),
+                (root + 0.8 * x, y + 0.98, 0.74 * z, 0.028),
+            ],
+            "695346",
+            8,
+        )
 
 
 def grove():
     profiles = [
-        ("oak", "80a575", (1.73, 1.42, 0.08), 5, 0.23),
-        ("maple", "91ae6c", (1.53, 1.59, 0.21), 4, -0.24),
-        ("pine", "599486", (1.31, 1.94, 0.42), 6, 0.12),
+        ("oak", "54886a", (1.57, 1.09, 0.07), 5, 0.30),
+        ("maple", "82a358", (1.38, 1.17, 0.16), 4, -0.32),
+        ("pine", "377664", (1.14, 1.62, 0.54), 6, 0.18),
     ]
     for name, crown, profile, lobes, lean in profiles:
         tree = Clay()
-        f = tree.form
-        f((0, 1.09, 0), (0.365, 1.46, 0.36), "99634c", 0.69, rot=(0, 0, -0.07), taper=-0.25, n=24)
-        for s in (-1, 1):
-            f((s * 0.356, 1.64, 0), (0.145, 0.77, 0.151), "99634c", 0.85, rot=(0, 0, -0.64 * s))
+        trunk(tree, lean)
         canopy(tree, crown, profile, lobes, lean)
-        for i in range(5):
-            a = i * math.tau / 5
-            f(
-                (0.36 * math.cos(a), 0.15, 0.36 * math.sin(a)),
-                (0.115, 0.31, 0.084),
-                "8bb365" if i % 2 else "68975e",
-                rot=(0.78 * math.sin(a), 0, -0.78 * math.cos(a)),
-            )
         tree.emit(name)
         export(name)
     tree = Clay()
-    tree.form((0, 1.1, 0), (0.34, 1.48, 0.33), "99634c", 0.8, taper=-0.45)
-    for s in (-1, 1):
-        tree.form(
-            (s * 0.52, 1.88, 0), (0.15, 0.96, 0.14), "99634c", rot=(0, 0, -s * 0.7), taper=-0.55
-        )
-        tree.form((s * 0.69, 2.56, 0), (0.092, 0.52, 0.089), "99634c", rot=(0, 0, s * 0.19))
-        tree.form((0, 2, s * 0.45), (0.12, 0.8, 0.13), "99634c", rot=(s * 0.69, 0, 0))
+    trunk(tree, 0.14)
     tree.emit("bare")
     export("bare")
     stone = Clay()
     stone.form((0, 0.105, 0), (0.61, 0.454, 0.55), "89919e", 0.72, rot=(0.12, 0.19, -0.14), n=20)
+    for i, (x, z, y) in enumerate(stone.points):
+        stone.points[i] = (
+            x * (1 + 0.18 * math.cos(z * 9 + y * 5)),
+            z,
+            min(0.39 + 0.15 * x, y + 0.041 * math.sin(x * 13 + z * 4)),
+        )
+        stone.colors[i] = linear("acb7aa" if y > 0.31 else "637f82" if y > 0.06 else "455e66")
     stone.emit("stone")
     export("stone")
     for name, petals in [
@@ -291,18 +369,24 @@ def grove():
     ]:
         flower = Clay()
         f = flower.form
-        f((0, 0.126, 0), (0.019, 0.245, 0.019), "476732", 0.7, n=8)
-        for s in [-1, 1]:
-            f((0.083 * s, 0.098, 0), (0.119, 0.044, 0.061), leaf, rot=(0, 0, 0.45 * s), n=10)
-        for i in range(5):
-            a = math.tau * i / 5
-            f(
-                (0.113 * math.cos(a), 0.386 + 0.08 * math.sin(a), -0.08 * math.sin(a)),
-                (0.104, 0.082, 0.092),
-                petals,
-                n=10,
+        for stem in range(3):
+            x, z, h = (
+                0.126 * math.cos(stem * 2.3),
+                0.115 * math.sin(stem * 2.3),
+                0.23 + stem * 0.087,
             )
-        f((0, 0.438, 0.056), (0.099, 0.086, 0.09), "ffbe21" if name != "marigold" else cream, n=12)
+            f((x, h * 0.45, z), (0.009, h * 0.62, 0.009), "537654", 0.62, n=6)
+            f((x + 0.05, h * 0.38, z), (0.102, 0.017, 0.031), leaf, rot=(0, 0, 0.58), n=6)
+            for i in range(7):
+                a = math.tau * i / 7
+                f(
+                    (x + 0.055 * math.cos(a), h + 0.017, z + 0.055 * math.sin(a)),
+                    (0.056, 0.016, 0.029),
+                    petals,
+                    rot=(0, -a, 0.28),
+                    n=6,
+                )
+            f((x, h + 0.022, z), (0.036, 0.022, 0.036), "edaa44", n=8)
         flower.emit(name)
         export(name)
 
@@ -310,11 +394,11 @@ def grove():
 def furniture():
     sofa = Clay()
     f = sofa.form
-    f((0, 0.344, 0), (0.843, 0.167, 0.444), "bc5648", 0.37, n=24)
-    f((0, 0.765, -0.345), (0.854, 0.394, 0.164), rose, 0.46, n=24)
+    f((0, 0.344, 0), (0.843, 0.167, 0.444), "835f48", 0.17, n=24)
+    f((0, 0.765, -0.345), (0.854, 0.394, 0.164), "619994", 0.23, n=24)
     for s in [-1, 1]:
-        f((s * 0.77, 0.584, 0), (0.122, 0.262, 0.49), rose, 0.48)
-        f((s * 0.326, 0.519, 0.089), (0.338, 0.128, 0.346), "f08766", 0.42)
+        f((s * 0.77, 0.584, 0), (0.122, 0.262, 0.49), "52847d", 0.25)
+        f((s * 0.326, 0.519, 0.089), (0.338, 0.128, 0.346), "8fb6a1", 0.26)
         f(
             (s * 0.486, 0.791, 0.001),
             (0.195, 0.198, 0.086),
@@ -324,6 +408,9 @@ def furniture():
         )
         for z in [-0.31, 0.31]:
             f((s * 0.682, 0.128, z), (0.07, 0.141, 0.07), toast, 0.65)
+    for side in [-1, 1]:
+        f((side * 0.326, 0.52, 0.089), (0.344, 0.017, 0.35), "e6d4aa", 0.22)
+        f((side * 0.77, 0.842, 0), (0.126, 0.027, 0.47), "ac815b", 0.2)
     sofa.emit("sofa")
     export("sofa")
     bed = Clay()
@@ -331,14 +418,17 @@ def furniture():
     f((0, 0.251, 0), (0.731, 0.21, 0.89), toast, 0.32, n=24)
     f((0, 0.581, -0.81), (0.736, 0.488, 0.095), toast, 0.38)
     f((0, 0.51, 0), (0.713, 0.174, 0.85), cream, 0.4)
-    f((0, 0.634, 0.246), (0.735, 0.174, 0.614), gold, 0.4, n=24)
-    f((0, 0.725, -0.266), (0.732, 0.117, 0.114), "ffe497", 0.53)
-    f((0, 0.762, -0.564), (0.495, 0.137, 0.197), "fff7de", 0.55)
+    f((0, 0.634, 0.246), (0.735, 0.174, 0.614), "789ca9", 0.27, n=24)
+    f((0, 0.725, -0.266), (0.732, 0.117, 0.114), "ceddd8", 0.35)
+    for side in [-1, 1]:
+        f((side * 0.333, 0.762, -0.564), (0.303, 0.138, 0.193), "fff7de", 0.46)
+    for i in range(4):
+        f((0, 0.808, 0.48 + i * 0.056), (0.701, 0.006, 0.013), cream, 0.24)
     bed.emit("bed")
     export("bed")
     table = Clay()
     f = table.form
-    f((0, 0.714, 0), (0.724, 0.085, 0.551), "d78f50", 0.4, n=24)
+    f((0, 0.714, 0), (0.724, 0.085, 0.551), "c79a6f", 0.16, n=24)
     for s in [-1, 1]:
         for t in [-1, 1]:
             f(
@@ -349,21 +439,42 @@ def furniture():
                 rot=(0, 0, s * 0.11),
             )
     f((0.24, 0.843, 0.05), (0.235, 0.048, 0.161), jade, 0.32, rot=(0, 0.18, 0))
-    f((-0.26, 0.91, 0.07), (0.109, 0.115, 0.103), cream, 0.54)
-    f((-0.26, 1.022, 0.07), (0.084, 0.009, 0.081), cocoa)
+    f((0.24, 0.841, 0.05), (0.229, 0.033, 0.165), "f8efce", 0.18, rot=(0, 0.18, 0))
+    f((0.24, 0.892, 0.05), (0.233, 0.008, 0.168), jade, 0.18, rot=(0, 0.18, 0))
+    for i in range(7):
+        f(
+            (0.23 * math.sin(i), 0.799, -0.42 + i * 0.139),
+            (0.34, 0.0025, 0.004),
+            "ac7950",
+            0.26,
+            n=10,
+        )
+    for side, glaze in [(-1, cream), (1, "da7357")]:
+        x, z = -0.28 + side * 0.067, side * 0.183
+        f((x, 0.904, z), (0.099, 0.103, 0.099), glaze, 0.58, taper=0.10)
+        f((x, 1.005, z), (0.092, 0.007, 0.092), cocoa)
+        for i in range(10):
+            a = math.pi * (i / 9 - 0.5)
+            f(
+                (x - 0.087 - 0.071 * math.cos(a), 0.917 + 0.061 * math.sin(a), z),
+                (0.019, 0.019, 0.017),
+                glaze,
+                n=8,
+            )
     table.emit("table")
     export("table")
     pot = Clay()
     f = pot.form
     f((0, 0.28, 0), (0.348, 0.287, 0.348), "d27850", 0.75, taper=0.18)
     f((0, 0.49, 0), (0.373, 0.078, 0.373), "ffaf6a", 0.64)
-    for i in range(7):
-        a = i * math.tau / 7
+    f((0, 0.553, 0), (0.33, 0.022, 0.33), "513e33")
+    for i in range(11):
+        a = i * math.tau / 11
         f(
             (0.207 * math.cos(a), 0.86 + 0.15 * math.sin(4 * a), 0.207 * math.sin(a)),
-            (0.15, 0.411, 0.145),
+            (0.089, 0.411, 0.036),
             [jade, leaf, "9dbd53"][i % 3],
-            rot=(0.53 * math.sin(a), 0, -0.53 * math.cos(a)),
+            rot=(0.66 * math.sin(a), a, -0.64 * math.cos(a)),
         )
     pot.emit("pot")
     export("pot")
@@ -408,19 +519,62 @@ def landscape():
             + 6 * cos(6 * a - 0.6)
             + 3 * sin(9 * a)
         )
+        # Keep every old parcel, extending only into the ocean. The protected
+        # landing faces south, with a pair of spurs to either side of the bay.
+        headland = (0.5 + 0.5 * cos(11 * a + 0.8 * sin(6 * a))) ** 2
+        headland *= 0.67 + 0.33 * sin(23 * a + sin(5 * a))
+        coast += (29 * headland + 5 * (1 + sin(33 * a))) * ease(0.05, 0.25, 1 - sin(a))
+        coast += 23 * exp(-(((a - 1.375) / 0.064) ** 2)) + 16 * exp(-(((a - 1.76) / 0.054) ** 2))
+        if abs(a - tau / 4) < 0.078:
+            coast = 376 + (coast - 376) * ease(0.061, 0.078, abs(a - tau / 4))
         data.extend(struct.pack("<ff", lake, coast))
         for j in range(97):
             u = j / 96
             r = lake + (coast - lake) * u
-            x, z = r * cos(a) / 8, r * sin(a) / 8
-            ridge = 0.54 + 0.067 * sin(0.28 * x) + 0.042 * cos(0.58 * x)
-            peak = 85 + 26 * cos(0.535 * x) + 11 * sin(0.9 * x) + 6 * cos(1.25 * x)
-            hills = max(0, 4 * cos(0.34 * z) + 5 * sin(0.23 * x + 0.2 * z))
+            x, z = r * cos(a), r * sin(a)
+            inland = coast - r
+            # Oblique mountain blocks, not concentric rings. Distances and
+            # Gaussian half widths are metres in the original survey grid.
+            xx = x + 6 * sin(z / 35) + 3 * sin(x / 18 + z / 21)
+            zz = z + 7 * sin(x / 39) + 3 * cos(z / 23 - x / 27)
+
+            def spur(cx, cz, length, width, bearing, xx=xx, zz=zz):
+                dx, dz = xx - cx, zz - cz
+                along = dx * cos(bearing) + dz * sin(bearing)
+                across = dz * cos(bearing) - dx * sin(bearing)
+                return exp(-((along / length) ** 2) - (across / width) ** 2)
+
+            massif = (
+                107 * spur(-117, -197, 151, 83, -0.48)
+                + 73 * spur(136, -163, 121, 63, 0.72)
+                + 57 * spur(231, 21, 144, 79, 1.36)
+                + 68 * spur(-208, 42, 135, 69, 1.15)
+                + 38 * spur(-96, 213, 125, 63, -0.74)
+                + 32 * spur(135, 247, 121, 62, 0.87)
+            )
+            draw = abs(xx + 34 * sin(zz / 84) + 0.46 * zz - 137)
+            fold = 1 - 0.35 * exp(-((draw / 24) ** 2))
+            knoll = (
+                5
+                + 2.2 * sin(xx / 31 + zz / 47)
+                + 1.6 * cos(zz / 22 - xx / 38)
+                + 0.67 * sin(xx / 11) * cos(zz / 14)
+            )
+            # A coastal terrace carries the town west and east of the landing.
+            apron = ease(22, 81, math.hypot(max(0, abs(x) - 26), z - 361))
+            exposure = ease(0.06, 0.54, headland) * (1 - ease(0.82, 0.99, sin(a)))
+            cliff = exposure * (9 + 6 * cos(7 * a) + 2 * sin(29 * a))
+            # A low marine bench lies under each sharp bluff. Bays taper
+            # gradually, and both valley floors and lake margins drain down.
+            toe = cliff * (0.22 + 0.78 * ease(0, 7, inland)) * exp(-((inland / 47) ** 2))
             height = (
-                ease(0.02, 0.2, u)
-                * (1 - ease(0.83, 0.99, u))
-                * ease(3, 20, -z)
-                * (hills + peak * exp(-(((u - ridge) * 5) ** 2)))
+                apron
+                * ease(0, 50, r - lake)
+                * (
+                    (massif * fold + knoll) * ease(-2, 74, inland)
+                    + toe
+                    + 0.19 * sin(xx / 4.6) * cos(zz / 6.8) * ease(3, 20, inland)
+                )
             )
             data.extend(struct.pack("<f", height))
     (OUT / "world.pwi").write_bytes(data)

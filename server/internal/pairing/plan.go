@@ -29,6 +29,24 @@ func (p Plan) Valid() bool {
 			continue
 		}
 		indoor++
+		if id == "groceries" {
+			if len(kind) != 6 || strings.Trim(kind, "01") != "" {
+				return false
+			}
+			continue
+		}
+		if id == "town" {
+			if !validLots(p.Cells, kind) {
+				return false
+			}
+			continue
+		}
+		if shopItem.MatchString(id) {
+			if !furnishing.MatchString(kind) {
+				return false
+			}
+			continue
+		}
 		if !cellPattern.MatchString(id) {
 			return false
 		}

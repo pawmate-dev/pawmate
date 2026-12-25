@@ -5,6 +5,7 @@
 # references are rejected so a custom room can never read local files
 # or trigger network requests.
 extends RefCounted
+const PAINT_SHADER = preload("res://world/clay.gdshader")
 
 const API = preload("res://core/api.gd")
 
@@ -63,7 +64,7 @@ static func decode(bytes: PackedByteArray, expected: String) -> Node3D:
 ## disabled. glTF vertex colors are already linear. Respect textured props.
 static func apply_pigment(scene: Node3D):
 	var clay := ShaderMaterial.new()
-	clay.shader = preload("res://world/clay.gdshader")
+	clay.shader = PAINT_SHADER
 	for obj in scene.find_children("*", "MeshInstance3D", true, false):
 		if not obj.mesh:
 			continue
@@ -170,6 +171,18 @@ static func assemble(index: Dictionary, read: Callable) -> Node3D:
 		if not part:
 			kit.free()
 			return null
+		# The slot is validated by catalog(). Only the bundled paint shader
+		# takes a finish tag. Preserve imported textures and legacy materials.
+		var finish: int = (
+			{"table": 1, "bed": 2, "sofa": 2, "pot": 3, "Inviter": 4, "Invitee": 4, "stone": 5}
+			. get(id, 0)
+		)
+		if finish:
+			for mesh in part.find_children("*", "MeshInstance3D", true, false):
+				if mesh.mesh and mesh.mesh.get_surface_count():
+					var mat = mesh.get_active_material(0)
+					if mat is ShaderMaterial and mat.shader == PAINT_SHADER:
+						mat.set_shader_parameter("finish_slot", finish)
 		part.name = id
 		kit.add_child(part)
 	return kit

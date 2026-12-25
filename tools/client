@@ -10,6 +10,14 @@ case "$target" in
     ;;
 esac
 mkdir -p build
+# Keep the optional offline puzzle archive independent of the world pack.
+levels=.temp/demo-games/out/levels/owned_levels_raw.jsonl.gz
+if [[ -f .temp/base.apk && (.temp/base.apk -nt build/demo-fonts/Newsreader_24pt-Medium.ttf || assets/demo_fonts.py -nt build/demo-fonts/Newsreader_24pt-Medium.ttf) ]] && python3 -c "import UnityPy" 2>/dev/null; then
+  python3 assets/demo_fonts.py
+fi
+if [[ -f "$levels" && (! -f client/demo_games.paw || build/demo-fonts/Newsreader_24pt-Medium.ttf -nt client/demo_games.paw || client/ui/zh.json -nt client/demo_games.paw || "$levels" -nt client/demo_games.paw || assets/puzzle_checks.py -nt client/demo_games.paw || assets/demo_games.py -nt client/demo_games.paw || .temp/demo-games/out/sprites -nt client/demo_games.paw) ]]; then
+  python3 assets/demo_games.py
+fi
 # Render UI miniatures for every export, independently of the debug-only world pack.
 render_clay() {
   local runner=(blender)
@@ -23,28 +31,57 @@ if [[ "$target" == assets || ! -f "$marker" || assets/icons.py -nt "$marker" || 
   render_clay assets/icons.py
 fi
 case "$target" in
-  assets | android | demo | run | test | integration)
+  assets | android | desktop-debug | demo | review | run | test | integration)
     if [[ "$target" == assets || ! -f build/clay.zip || assets/clay.py -nt build/clay.zip ]]; then
       render_clay assets/clay.py
     fi
     if [[ "$target" == assets ]]; then exit 0; fi
     ;;
 esac
-if [[ "$target" == android* || "$target" == desktop ]]; then
+if [[ "$target" == android* || "$target" == desktop* ]]; then
   export XDG_DATA_HOME="$PWD/build/godot-data"
   export XDG_CONFIG_HOME="$PWD/build/godot-config"
   mkdir -p "$XDG_CONFIG_HOME/godot" "$XDG_DATA_HOME/godot"
   if [[ -z ${PAWMATE_TEMPLATES:-} ]]; then
-    templates=$(nix build --no-link --print-out-paths .#templates)
+    if [[ "$target" == desktop* && "${2:-Linux}" == Linux && -f /etc/NIXOS && $(uname -m) == x86_64 ]]; then
+      # Keep the loader and dlopen libraries alive across Nix garbage collection.
+      templates=$(nix build --out-link build/nixos-desktop-templates --print-out-paths .#desktop-templates)
+    else
+      templates=$(nix build --no-link --print-out-paths .#templates)
+    fi
     PAWMATE_TEMPLATES="$templates/share/godot/export_templates"
   fi
   ln -sfn "$PAWMATE_TEMPLATES" "$XDG_DATA_HOME/godot/export_templates"
 fi
 tools/realtime "$target"
 godot --headless --path client --import
+# Export presets share the debug archive filter. Never overwrite a staged
+# archive or allow a leftover preview world into a release export.
+case "$target" in
+  android | android-release | desktop | desktop-debug)
+    if [[ -e client/debug_clay.paw || -L client/debug_clay.paw ]]; then
+      echo "Unexpected client/debug_clay.paw. Check for another export or a stale archive." >&2
+      exit 1
+    fi
+    if [[ "$target" == android || "$target" == desktop-debug ]]; then
+      ln build/clay.zip client/debug_clay.paw
+      trap 'rm -f client/debug_clay.paw' EXIT
+    fi
+    ;;
+esac
 case "$target" in
   run) exec godot --path client ;;
   demo) exec godot --path client -- --demo ;;
+  review)
+    XDG_DATA_HOME="$(mktemp -d)"
+    export XDG_DATA_HOME
+    export XDG_CONFIG_HOME="$XDG_DATA_HOME/config"
+    export PAWMATE_SHOTS="$PWD/build/screenshots/archipelago"
+    mkdir -p "$PAWMATE_SHOTS"
+    timeout 180 godot --path client --resolution 540x1168 --fixed-fps 30 --script tests/art_preview.gd -- --demo 2>&1 | tee build/art-review.log
+    ! grep -q 'ERROR:' build/art-review.log || exit 1
+    python3 tools/art_review.py
+    ;;
   integration)
     unset DBUS_SESSION_BUS_ADDRESS
     PAWMATE_TEST_GODOT=1 go -C server test ./internal/httpapi -count=1 -run TestGodotClient -v
@@ -54,8 +91,10 @@ case "$target" in
     XDG_CONFIG_HOME="$(mktemp -d)"
     export XDG_DATA_HOME XDG_CONFIG_HOME
     unset DBUS_SESSION_BUS_ADDRESS
-    timeout 45 godot --headless --path client --script tests/smoke.gd 2>&1 | tee build/smoke.log
-    ! grep -q 'ERROR:' build/smoke.log || exit 1
+    for suite in island_clock town puzzle_catalog smoke; do
+      timeout 60 godot --headless --path client --script "tests/$suite.gd" 2>&1 | tee "build/$suite.log"
+      ! grep -q 'ERROR:' "build/$suite.log" || exit 1
+    done
     ;;
   android | android-release)
     : "${ANDROID_HOME:?Set ANDROID_HOME}" "${JAVA_HOME:?Set JAVA_HOME}"
@@ -74,21 +113,15 @@ export/android/debug_keystore_user = "androiddebugkey"
 export/android/debug_keystore_pass = "android"
 SETTINGS
     mode=debug
-    if [[ "$target" == android ]]; then
-      cp build/clay.zip client/debug_clay.paw
-      trap 'rm -f client/debug_clay.paw' EXIT
-    fi
     if [[ "$target" == android-release ]]; then
-      [[ ! -e client/debug_clay.paw ]] || {
-        echo "Refusing to bundle a debug world" >&2; exit 1
-      }
       mode=release
       : "${GODOT_ANDROID_KEYSTORE_RELEASE_PATH:?Provide release signing credentials}"
     fi
     godot --headless --path client "--export-$mode" Android "$PWD/build/pawmate-$mode.apk"
     ;;
+  desktop-debug) godot --headless --path client --export-debug Linux "$PWD/build/pawmate-debug.x86_64" ;;
   desktop) godot --headless --path client --export-release "${2:-Linux}" "$PWD/build/${3:-pawmate.x86_64}" ;;
   *)
-    echo "Usage: tools/client [run|demo|assets|test|integration|android|android-release|desktop|format|lint]" >&2; exit 2
+    echo "Usage: tools/client [run|demo|review|assets|test|integration|android|android-release|desktop|desktop-debug|format|lint]" >&2; exit 2
     ;;
 esac

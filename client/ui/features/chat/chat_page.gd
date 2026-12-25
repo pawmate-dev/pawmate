@@ -154,6 +154,13 @@ func render():
 	var pending: Array = session.data.get("outbox", [])
 	for item in pending:
 		messages.append(item)
+	if messages.is_empty() and not session.data.get("older", false):
+		var empty := Label.new()
+		empty.text = l10n.t("firstMessage")
+		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty.add_theme_color_override("font_color", PawmateColors.SOFT_BROWN)
+		history.add_child(empty)
 	for index in messages.size():
 		var message: Dictionary = messages[index]
 		var is_pending := message.has("client_id") and not message.has("id")

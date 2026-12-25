@@ -2,6 +2,7 @@
 ## and vertical edges are canonical even when two rooms share the same wall.
 extends RefCounted
 
+const Town = preload("res://world/town.gd")
 const Outdoor = preload("res://world/outdoor.gd")
 const BUILD_RADIUS := 12.0
 const ITEMS = ["sofa", "bed", "table", "pot"]
@@ -46,28 +47,31 @@ static func key(x: int, z: int, side := "f") -> String:
 ## Starting footprint and openings for an unedited couple.
 static func initial() -> Dictionary:
 	var plan := Outdoor.migrate({})
+	# Align the front wall with the shop fronts at z = 0 so the shared
+	# walkway runs in front of every door instead of through this house.
 	for x in range(-2, 2):
-		for z in range(-2, 2):
+		for z in range(-4, 0):
 			plan[key(x, z)] = "floor"
-		plan[key(x, -2, "h")] = "window" if x in [-1, 1] else "wall"
-		plan[key(x, 2, "h")] = "door" if x == 0 else "wall"
-		plan[key(-2, x, "v")] = "wall"
-		plan[key(2, x, "v")] = "window" if x == 0 else "wall"
-		plan[key(0, x, "v")] = "door" if x == 0 else "wall"
-	plan["-1,2,h"] = "window"
-	plan["-2,-2,f"] = "bed0"
-	plan["-1,-2,f"] = "pot0"
-	plan["0,-2,f"] = "sofa0"
-	plan["1,-1,f"] = "table0"
-	plan["-2,-2,h"] = "art"
-	plan["-2,1,f"] = "pot0"
+		plan[key(x, -4, "h")] = "window" if x in [-1, 1] else "wall"
+		plan[key(x, 0, "h")] = "door" if x == 0 else "wall"
+	for z in range(-4, 0):
+		plan[key(-2, z, "v")] = "wall"
+		plan[key(2, z, "v")] = "window" if z == -2 else "wall"
+		plan[key(0, z, "v")] = "door" if z == -2 else "wall"
+	plan["-1,0,h"] = "window"
+	plan["-2,-4,f"] = "bed0"
+	plan["-1,-4,f"] = "pot0"
+	plan["0,-4,f"] = "sofa0"
+	plan["1,-3,f"] = "table0"
+	plan["-2,-4,h"] = "art"
+	plan["-2,-1,f"] = "pot0"
 	return plan
 
 
 ## Check both network and local plans before constructing geometry. Wall
 ## decorations face an occupied floor cell and never float after demolition.
 static func valid(plan: Dictionary) -> bool:
-	if plan.size() > 1025:
+	if plan.size() > 1025 or not Town.valid(plan):
 		return false
 	var floors := 0
 	var indoor := 0
@@ -77,6 +81,12 @@ static func valid(plan: Dictionary) -> bool:
 		if id == "grid" and plan[id] == "2":
 			continue
 		indoor += 1
+		if id == "groceries":
+			if plan[id].length() != 6 or not plan[id].replace("1", "").replace("0", "").is_empty():
+				return false
+			continue
+		if id == "town" or (id.begins_with("town:") and Town.valid_item(id, plan[id])):
+			continue
 		var parts: PackedStringArray = id.split(",")
 		if parts.size() != 3:
 			return false
@@ -125,6 +135,22 @@ static func blocked(plan: Dictionary, id: String) -> bool:
 static func edit(
 	plan: Dictionary, target: Vector3i, point: Vector3, tool: String, turn: int
 ) -> Dictionary:
+	var sites := Town.lots(plan)
+	var cell := Vector2i(target.x, target.z)
+	var shop := Town.venue_at(sites, cell)
+	if target.y != 0:
+		var other := cell - (Vector2i.RIGHT if target.y == 1 else Vector2i.DOWN)
+		if shop >= 0 or Town.venue_at(sites, other) >= 0:
+			return plan
+	elif shop >= 0:
+		var local := cell - Vector2i(sites[shop])
+		var key_name := Town.item_key(shop, local.y * 3 + local.x)
+		var item := "floor" if tool == "erase" else tool + str(turn % 4)
+		if not Town.valid_item(key_name, item):
+			return plan
+		var revised := plan.duplicate()
+		revised[key_name] = item
+		return revised if valid(revised) else plan
 	var id := target_key(target)
 	var next := plan.duplicate()
 	if tool == "erase":

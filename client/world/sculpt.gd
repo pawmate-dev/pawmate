@@ -4,6 +4,20 @@ extends RefCounted
 
 var surface := SurfaceTool.new()
 var count := 0
+## UV2 stores a surface class without splitting a batch into draw calls.
+enum Finish { PLAIN, TIMBER, PAVING, LINEN, METAL, LAMP, SHORE, GRASS, DRIP }
+var finish := Finish.PLAIN
+static var paint: ShaderMaterial
+
+
+## SurfaceTool colours already contain display RGB. Only imported glTF
+## colours need the shader's linear-to-display conversion.
+static func material() -> ShaderMaterial:
+	if not paint:
+		paint = ShaderMaterial.new()
+		paint.shader = preload("res://world/clay.gdshader")
+		paint.set_shader_parameter("linear_paint", false)
+	return paint
 
 
 func _init():
@@ -13,6 +27,7 @@ func _init():
 ## Godot front faces wind clockwise. Supply explicit normals for crisp facets.
 func tri(a: Vector3, b: Vector3, c: Vector3, color: Color):
 	var normal := (c - a).cross(b - a).normalized()
+	surface.set_uv2(Vector2(finish, 0))
 	surface.set_color(color)
 	surface.set_normal(normal)
 	surface.add_vertex(a)
@@ -74,12 +89,7 @@ static func block(root: Node3D, p: Vector3, size: Vector3):
 func bake(root: Node3D) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	if count:
-		var mat := StandardMaterial3D.new()
-		mat.vertex_color_use_as_albedo = true
-		mat.vertex_color_is_srgb = true
-		mat.roughness = 1
-		mat.metallic_specular = 0
-		surface.set_material(mat)
+		surface.set_material(material())
 		node.mesh = surface.commit()
 	root.add_child(node)
 	return node

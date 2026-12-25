@@ -2,7 +2,7 @@
 
 These guidelines define the visual language and implementation constraints for
 the Pawmate Godot client. Pawmate is a private two-person digital home. Its
-interface should feel like part of the shared clay island, warm, personal, and
+interface should feel like part of the shared island, warm, personal, and
 slightly imperfect while remaining predictable, readable, accessible, and easy
 to operate.
 
@@ -12,32 +12,29 @@ server in `server/`.
 
 ## Visual language
 
-Pawmate Clay UI uses warm cream surfaces, cocoa lettering, peach primary
-actions and soft mint secondary accents. Match the miniature island with
-rounded matte shapes, shallow contact shadows and a small lower rim.
-Use recessed wells for inputs and distinct focus rings for navigation.
-Keep text and controls native so they remain legible and accessible.
+Use the approved Japanese coastal animation direction in
+`docs/art/art-direction.md` and the native component rules in
+`docs/art/ui-design-system.md`. Keep the legacy Clay class and package names
+compatible. Use porcelain surfaces, linen backgrounds, deep green ink and
+sea-glass actions. Give fields recessed wells and keyboard focus a visible
+ring. Keep text, controls and status feedback native.
 
 ## Island art direction
 
-The island is a hand-sculpted clay diorama viewed through a portrait
-orthographic camera. Pair the dimensional world with the rounded clay
-controls described above. Keep silhouettes readable at walking distance
-and at the widest island view.
+Use a portrait orthographic camera. Keep silhouettes readable at walking
+distance and at the widest island view. Check `docs/art/environment.md` and
+`docs/art/materials.md` before changing the terrain or surface conventions.
 
-- Use smooth normals, rounded edges, matte surfaces and soft warm bounce
-  light. Reserve crisp seams for construction details such as floorboards,
-  roof tiles and window frames. Avoid glossy plastic and visible triangle
-  facets on characters and plants.
-- Keep daylight colors light and slightly desaturated for phone displays.
-  Use meadow grass `#b0bd72`, sage `#80a575`, teal pine `#599486`, honey
-  maple `#ebbb58`, ochre paths `#ce9360` and terracotta tiles `#cb7059`.
-  Keep darker accents for hair, eyes and small details. Preserve the clay
-  UI palette independently of world lighting.
+- Separate sun and shade with controlled bands and cool, soft contact shadows.
+  Use blue-grey roof tiles, pale siding and restrained timber detail. Keep
+  plaster matte and reserve fine highlights for glass, metal and water.
+- Place sheltered beaches and hard rocky capes at different heights. Sample
+  walkable ground from the rendered relief. Preserve the starting landing,
+  footprint and shared tide datum. Check low and high water.
 - Give each companion a large rounded head, simple expressive eyes, short
   limbs and one recognizable accessory. Animate the head, shoulders and
   hips from actual travel. Use a soft contact shadow anchored to the feet.
-- Sculpt each tree crown as a single flowing, asymmetric surface. Vary
+- Build the crown from tapered boughs and layered leaf fans. Vary
   silhouette, proportions and orientation with a stable per-tree seed.
   Keep variation separate from terrain placement and physics. Both devices
   must see the same grove even after a model replacement. Keep seasonal
@@ -62,31 +59,15 @@ Use the shared theme and spacing helpers across screens.
 
 ### Color tokens
 
-```gdscript
-const PAPER := Color("#fff5de")
-const INK := Color("#513d34")
-const SOFT_BROWN := Color("#70574a")
-const ROSE := Color("#f5aa91")
-const LAVENDER := Color("#779d90")
-const MINT := Color("#a9c99b")
-const SUN := Color("#f6d58b")
-const SKY := Color("#94d2cd")
-const ERROR := Color("#a13932")
-const CARD := Color("#fffcf2")
-```
-
-- Use `PAPER` as the primary application surface and `INK` instead of pure
-  black for primary text and line work.
-- Use one or two accent colors per screen. Feature colors are semantic accents,
-  not replacement themes.
-- Use low-saturation semantic colors for success, warning, and error states.
-- Maintain WCAG AA contrast for body text, controls, and error messages.
-- Never use an accent color as the only indication of state.
+Follow `docs/art/design-tokens.md`. Use PAPER and CARD for reading surfaces,
+INK for text, PRIMARY for actions and ERROR with a label for failures. Keep
+the UI palette independent of the world lighting. Maintain WCAG AA contrast
+and never use an accent color as the only indication of state.
 
 ### Geometry and elevation tokens
 
-- Use the shared raised or inset surface with a 2px keyboard focus ring.
-  Give pressed buttons a shallower rim and keep shadows short and soft.
+- Use flat paper surfaces, a thin outline and a 2px keyboard focus ring.
+  Use ink icons and a fill change on press. Avoid raised rims and sculpted buttons.
 - Use a consistent spacing scale (for example 4, 8, 12, 16, 24, 32 logical
   pixels) and preserve a minimum 44x44 logical-pixel touch target.
 
@@ -96,13 +77,13 @@ const CARD := Color("#fffcf2")
 client/
   main.gd            root controller, navigation, modals, lifecycle
   core/              API transport, session/outbox state, encrypted vault
-  ui/                design-system helpers, clay components, chat
+  ui/                design-system helpers, native components, chat
   world/             3D room, characters, joystick, custom GLB loading
   tests/             headless smoke and loopback integration drivers
 tools/
   client             development/export/format/test command wrapper
 assets/
-  icons.py           Blender source for clay UI miniatures
+  icons.py           Blender source for UI miniatures
   clay.py            Blender source for replaceable island models
 ```
 
@@ -116,7 +97,7 @@ assets/
 - Components must expose accessible labels/tooltips, keyboard/focus behavior,
   and minimum touch targets.
 - The house is true 3D rendered with an orthographic camera. Interactions open
-  native clay modals over the paused room; keep the bottom navigation bar
+  native modals over the paused room; keep the bottom navigation bar
   removed and keep top-right quick actions.
 
 ## World interactions and artwork
@@ -126,7 +107,7 @@ assets/
 - Register object actions in `client/world/interactions.gd`. Activate single
   actions directly. For multiple actions, place a vertical native menu over
   the camera-facing anchor, follow zoom and recheck distance on selection.
-- Generate miniatures with `tools/client assets`. Keep source scripts under
+- Draw native UI symbols in `client/ui/design/icons/clay_icon.gd`. Generate world assets with `tools/client assets`. Keep source scripts under
   `assets/` and generated PNG, GLB and preview archives out of Git.
 - Keep all artwork deterministic across redraws. Give icon buttons accessible
   names, localized tooltips and at least a 44px target.
@@ -171,7 +152,7 @@ information architecture:
 
 ```text
 header: title + optional small illustration or couple status
-content: primary clay surface
+content: primary reading surface
 navigation: stable, labeled, easy to reach
 decoration: restrained stickers, tape, doodles, or notes
 ```
@@ -230,7 +211,7 @@ backups are sensitive in different ways:
 For a visual Godot change, reviewers should check:
 
 - [ ] The screen uses shared Pawmate components and design tokens.
-- [ ] Clay geometry is stable across rebuilds and fixed-seed redraws.
+- [ ] Island geometry is stable across rebuilds and fixed-seed redraws.
 - [ ] Decorative elements do not reduce readability or touch targets.
 - [ ] Loading, empty, error, and success states are designed.
 - [ ] Text remains readable with larger accessibility sizes and the Android
@@ -238,5 +219,16 @@ For a visual Godot change, reviewers should check:
 - [ ] Icons and controls have semantic labels.
 - [ ] `tools/client format`, `tools/client lint`, `tools/client test` and
       `tools/client integration` pass.
+- [ ] Run `tools/client review` for the world and UI gallery in a graphical session.
 - [ ] Before/after screenshots or a short recording are included for meaningful
       visual changes.
+
+## Git commits
+
+- Commit each complete, independently reviewable change as soon as it is
+  verified. Keep commits small and exclude unrelated worktree changes.
+- Before committing, check that the subject follows `type(scope): description`.
+  Always include a lowercase scope naming the affected module. Use a concise
+  English imperative starting with a lowercase verb and no trailing period.
+- Choose the type by purpose, for example `feat(games): import puzzle boards`,
+  `fix(forest): preserve tree height` or `test(sync): verify shared rounds`.

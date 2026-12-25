@@ -25,6 +25,7 @@ var tools := HBoxContainer.new()
 var items := VBoxContainer.new()
 var actions := HBoxContainer.new()
 var buttons := {}
+var mover
 var conflict := VBoxContainer.new()
 
 
@@ -134,6 +135,20 @@ func open(initial_tool := "floor"):
 		hint.text = locale.t("build_conflict")
 
 
+## Reuse the edit snapshot and conflict handling for a whole-building move.
+func move_shop(id: int):
+	open()
+	if conflict.visible:
+		return
+	tools.hide()
+	actions.get_child(1).hide()
+	actions.get_child(2).hide()
+	mover = preload("res://ui/shop_drag.gd").new()
+	add_child(mover)
+	move_child(mover, 0)
+	mover.begin(self, id)
+
+
 func resolve(local: bool):
 	session.resolve_plan(local)
 	finish(false)
@@ -179,7 +194,7 @@ func rotate_item():
 
 ## Reject invalid operations without consuming an undo slot.
 func place(point: Vector3):
-	if conflict.visible:
+	if mover or conflict.visible:
 		return
 	var target := Plan.selection(room.plan, point, tool)
 	var reason := Plan.restriction(target, room.player.position)
@@ -219,6 +234,16 @@ func undo():
 ## so the next poll reports the conflict instead of silently overwriting it.
 func finish(commit: bool):
 	var value: Dictionary = room.plan if commit else original
+	if mover:
+		if commit and not mover.allowed:
+			return
+		if commit:
+			value = mover.candidate
+		mover.queue_free()
+		mover = null
+		actions.get_child(1).show()
+		actions.get_child(2).show()
+		actions.get_child(3).disabled = false
 	if not demo:
 		if commit and value != original:
 			session.stage_plan(value, revision)

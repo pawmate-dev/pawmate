@@ -34,6 +34,7 @@ migrate_working_dir/
 
 # Local Blender asset-generation scripts (not distributed with the client)
 /tools/**/*.py
+!/tools/art_review.py
 *.blend
 *.blend1
 
@@ -48,3 +49,6 @@ migrate_working_dir/
 /client/native/libpawmate.*.h
 __pycache__/
 .ruff_cache/
+
+.temp/
+/client/demo_games.paw
