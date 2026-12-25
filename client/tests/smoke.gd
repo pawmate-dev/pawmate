@@ -1102,16 +1102,7 @@ func check_world_preview(room, options):
 						assert(child.material_override.get_shader_parameter("winter"))
 			assert(wintry["pine"] > 0 and wintry["bare"] > 0)
 			assert(wintry["oak"] > 0 and wintry["maple"] > 0)
-			assert(node.shadows.visible and node.shadows.emitting)
-			assert(node.shadows.use_fixed_seed and node.shadows.seed == node.drops.seed)
-			assert(node.shadows.amount == node.drops.amount)
-			assert(node.shadows.speed_scale == node.drops.speed_scale)
-			assert(
-				(
-					node.drops.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-					and node.shadows.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				)
-			)
+			assert(node.drops.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 			sky.item_selected.emit(5)
 			assert(node.forecast == "sunshower" and node.rainfall > 0. and node.cover < .3)
 			sky.item_selected.emit(1)

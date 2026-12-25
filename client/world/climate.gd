@@ -2,7 +2,6 @@
 ## seed across devices without changing the terrain or placement RNG.
 extends Node3D
 var drops := CPUParticles3D.new()
-var shadows := CPUParticles3D.new()
 var flash := DirectionalLight3D.new()
 var forecast := ""
 ## Debug choices never reach the hourly forecast seed or peer state.
@@ -54,24 +53,8 @@ func _ready():
 	drops.direction = Vector3.DOWN
 	drops.spread = 6
 	drops.position.y = 9
+	# Falling snowflakes stay shadowless; do not add dark dots beneath flakes.
 	drops.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	drops.use_fixed_seed = true
-	drops.seed = 202601
-	# Matching fixed-seed emitter flattened onto the ground gives every flake
-	# a soft contact shadow even on mobile's lower shadow-map resolution.
-	shadows.use_fixed_seed = true
-	shadows.seed = drops.seed
-	shadows.position = Vector3(0, .16, 0)
-	shadows.scale = Vector3(1., .001, 1.)
-	shadows.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	shadows.visibility_aabb = AABB(Vector3(-16, -1, -20), Vector3(32, 3, 40))
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(.20, .20)
-	var shadow_material := ShaderMaterial.new()
-	shadow_material.shader = preload("res://world/snow_shadow.gdshader")
-	plane.material = shadow_material
-	shadows.mesh = plane
-	add_child(shadows)
 	refresh(Time.get_datetime_dict_from_system())
 
 
@@ -136,25 +119,8 @@ func refresh(date: Dictionary):
 	drops.initial_velocity_min = 2. if snow else 11.
 	drops.initial_velocity_max = drops.initial_velocity_min * 1.2
 	drops.gravity = Vector3(.28, 0, 0)
-	# Keep the flattened shadow emitter on the exact same trajectories.
-	shadows.amount = drops.amount
-	shadows.lifetime = drops.lifetime
-	shadows.lifetime_randomness = drops.lifetime_randomness
-	shadows.preprocess = drops.preprocess
-	shadows.emission_shape = drops.emission_shape
-	shadows.emission_box_extents = drops.emission_box_extents
-	shadows.direction = drops.direction
-	shadows.spread = drops.spread
-	shadows.gravity = drops.gravity
-	shadows.initial_velocity_min = drops.initial_velocity_min
-	shadows.initial_velocity_max = drops.initial_velocity_max
-	shadows.speed_scale = drops.speed_scale
-	shadows.emitting = snow and drops.emitting
-	shadows.visible = snow
 	if drops.emitting:
 		drops.restart()
-		if snow:
-			shadows.restart()
 	lightning = 9.
 
 
@@ -180,8 +146,6 @@ func _process(delta):
 		)
 		publish(room, delta)
 		drops.speed_scale = 0. if reduced_motion else 1.
-		shadows.speed_scale = drops.speed_scale
-		shadows.visible = drops.visible and forecast == "snow"
 	lightning -= delta
 	flash.light_energy = move_toward(flash.light_energy, 0, delta * 1.5)
 	if forecast == "storm" and not reduced_motion and lightning <= 0:
