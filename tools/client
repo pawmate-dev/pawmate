@@ -43,7 +43,12 @@ if [[ "$target" == android* || "$target" == desktop ]]; then
   export XDG_CONFIG_HOME="$PWD/build/godot-config"
   mkdir -p "$XDG_CONFIG_HOME/godot" "$XDG_DATA_HOME/godot"
   if [[ -z ${PAWMATE_TEMPLATES:-} ]]; then
-    templates=$(nix build --no-link --print-out-paths .#templates)
+    if [[ "$target" == desktop && "${2:-Linux}" == Linux && -f /etc/NIXOS && $(uname -m) == x86_64 ]]; then
+      # Keep the loader and dlopen libraries alive across Nix garbage collection.
+      templates=$(nix build --out-link build/nixos-desktop-templates --print-out-paths .#desktop-templates)
+    else
+      templates=$(nix build --no-link --print-out-paths .#templates)
+    fi
     PAWMATE_TEMPLATES="$templates/share/godot/export_templates"
   fi
   ln -sfn "$PAWMATE_TEMPLATES" "$XDG_DATA_HOME/godot/export_templates"
