@@ -75,6 +75,15 @@ func verify_periods(alice, bob):
 	bob.active = true
 
 
+## Retry until a background poll releases the busy guard and state arrives.
+func sync_until(session, condition: Callable, timeout := 5000):
+	var deadline := Time.get_ticks_msec() + timeout
+	while not condition.call() and Time.get_ticks_msec() < deadline:
+		await session.sync()
+		await process_frame
+	assert(condition.call())
+
+
 ## One queued operation is acknowledged in each request.
 func poll_periods(session):
 	session.active = true
@@ -203,11 +212,11 @@ func check():
 	alice.online = false
 	alice.enqueue({"text": "你好"})
 	assert(alice.vault.read().outbox.size() == 1)
-	await alice.sync()
+	await sync_until(alice, func(): return alice.data.outbox.is_empty())
 	while alice.sending:
 		await process_frame
 	assert(alice.data.outbox.is_empty())
-	await bob.sync()
+	await sync_until(bob, func(): return bob.data.history.size() >= 1)
 	assert(bob.data.history.size() == 1 and bob.data.unread == 1)
 	var read = await bob.api.request("chat/read", {"message_id": int(bob.data.history[0].id)})
 	assert(read.read_id == 1)
@@ -218,7 +227,7 @@ func check():
 	while alice.sending:
 		await process_frame
 	assert(alice.data.outbox.is_empty())
-	await bob.sync()
+	await sync_until(bob, func(): return bob.data.history.size() >= 3)
 	assert(bob.data.history.size() == 3 and bob.data.history[2].text == "after photo")
 	var photo: Dictionary = bob.data.history[1]
 	var view := ChatAttachmentView.new(
