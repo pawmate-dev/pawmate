@@ -47,7 +47,6 @@ var interactions
 var builder_panel
 var show_recovery_note := false
 
-
 ## Implements the ported Flutter behavior for this widget/helper with matching geometry and state rules.
 func _ready():
 	var locale := OS.get_locale_language()
