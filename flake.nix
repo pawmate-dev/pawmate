@@ -74,6 +74,7 @@
                 godot_4_7
                 go_1_26
                 stdenv.cc
+                clang-tools
                 gdtoolkit_4
                 shfmt
                 shellcheck

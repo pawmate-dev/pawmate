@@ -35,10 +35,10 @@ desktop-debug:
     tools/client desktop-debug
 
 # Format all maintained source languages in place.
-format: format-shell format-gdscript format-go format-python
+format: format-shell format-gdscript format-shader format-go format-python
 
 # Check source formatting and static analysis without rewriting files.
-lint: lint-shell lint-gdscript lint-go lint-python
+lint: lint-shell lint-gdscript lint-shader lint-go lint-python
 
 # Run all linters, syntax checks, server tests and Godot tests.
 check: lint check-shell check-python check-go check-gdscript
@@ -59,6 +59,12 @@ format-gdscript:
 
 lint-gdscript:
     tools/client lint
+
+format-shader:
+    find client -type f \( -name '*.gdshader' -o -name '*.gdshaderinc' \) -print0 | xargs -0 clang-format -i
+
+lint-shader:
+    find client -type f \( -name '*.gdshader' -o -name '*.gdshaderinc' \) -print0 | xargs -0 clang-format --dry-run --Werror
 
 check-gdscript: lint-gdscript test integration
 
