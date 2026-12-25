@@ -29,9 +29,7 @@ func scatter(id: String, at: Vector3, stretch := Vector3.ONE, turn := 0.0, layer
 
 ## Partition by 128 m squares. At walking zoom, offscreen groves can
 ## be culled as a unit instead of transforming every tree on the island.
-func batch(
-	root: Node3D, node: Node3D, local: Transform3D, placements: Array, slot: String, evergreen: bool
-):
+func batch(root: Node3D, node: Node3D, local: Transform3D, placements: Array, slot: String):
 	local = local * node.transform
 	if node is MeshInstance3D and node.mesh:
 		var chunks := {}
@@ -54,10 +52,10 @@ func batch(
 			tree_proxy(slot) if tree_slot and slot != "bare" and pigment is ShaderMaterial else null
 		)
 		for group in chunks.values():
-			plant_chunk(root, node.mesh, group, slot, pigment, distant, evergreen)
+			plant_chunk(root, node.mesh, group, slot, pigment, distant)
 	for child in node.get_children():
 		if child is Node3D:
-			batch(root, child, local, placements, slot, evergreen)
+			batch(root, child, local, placements, slot)
 
 
 ## A proxy uses the same local pivot and linear colour contract as a GLB.
@@ -81,13 +79,7 @@ static func tree_proxy(slot: String) -> Mesh:
 ## Seasonal state stays on the batch. All chunks of a species share both
 ## meshes and one shader instance, including the autumn colour switch.
 static func plant_chunk(
-	root: Node3D,
-	mesh: Mesh,
-	group: Array,
-	slot: String,
-	pigment: Material,
-	distant: Mesh,
-	evergreen: bool
+	root: Node3D, mesh: Mesh, group: Array, slot: String, pigment: Material, distant: Mesh
 ):
 	var node := MultiMeshInstance3D.new()
 	var multi := MultiMesh.new()
@@ -100,7 +92,9 @@ static func plant_chunk(
 	if slot in ["marigold", "daisy", "poppy", "aster"]:
 		node.set_meta("summer", true)
 	if slot in ["bare", "oak", "maple", "pine"]:
-		node.set_meta("foliage", "pine" if evergreen else slot)
+		# Evergreen is a scatter layer name used by the reserve forest for
+		# every species; seasonal shedding must follow the actual tree slot.
+		node.set_meta("foliage", slot)
 	if pigment is ShaderMaterial:
 		node.material_override = pigment
 	if distant:
@@ -243,14 +237,7 @@ func build(root: Node3D, pack: Node3D = null):
 	ink.bake(root)
 	for key in instances:
 		var source = templates.find_child(key.get_slice(":", 0), true, false)
-		batch(
-			root,
-			source,
-			Transform3D.IDENTITY,
-			instances[key],
-			source.name,
-			key.ends_with(":evergreen")
-		)
+		batch(root, source, Transform3D.IDENTITY, instances[key], source.name)
 	root.add_child(preload("res://world/snow.gd").new())
 	root.add_child(preload("res://world/climate.gd").new())
 	if is_equal_approx(templates.get_meta("terrain").coast[128], 376.):

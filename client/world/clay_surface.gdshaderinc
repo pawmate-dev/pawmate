@@ -7,6 +7,7 @@ global uniform vec4 island_walker;
 uniform int finish_slot = 0;
 uniform bool plant = false;
 uniform bool autumn = false;
+uniform bool winter = false;
 uniform bool linear_paint = true;
 uniform bool meadow = false;
 varying vec3 world;
@@ -34,6 +35,10 @@ void vertex() {
 	}
 	if (autumn && COLOR.g > COLOR.r) {
 		COLOR.rgb = vec3(.84, .49, .105);
+	}
+	if (winter && COLOR.g > COLOR.r) {
+		// Snow-dusted evergreens lose their summer green without losing volume.
+		COLOR.rgb = mix(COLOR.rgb, vec3(.78, .84, .88), .72);
 	}
 	if (OUTPUT_IS_SRGB && linear_paint) {
 		COLOR.rgb = mix(12.92 * COLOR.rgb, 1.055 * pow(COLOR.rgb, vec3(1. / 2.4)) - .055,

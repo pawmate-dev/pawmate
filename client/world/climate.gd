@@ -77,10 +77,11 @@ func refresh(date: Dictionary):
 					child.material_override.set_shader_parameter(
 						"autumn", season == 3 and type != "pine"
 					)
+					child.material_override.set_shader_parameter("winter", season == 0)
 					if child.has_meta("canopy_fade"):
-						child.get_meta("canopy_fade").set_shader_parameter(
-							"autumn", season == 3 and type != "pine"
-						)
+						var fade = child.get_meta("canopy_fade")
+						fade.set_shader_parameter("autumn", season == 3 and type != "pine")
+						fade.set_shader_parameter("winter", season == 0)
 		get_parent().get_node("Snow").set_winter(season == 0)
 	forecast = preview_weather if override else predict(date)
 	rainfall = {"rain": .73, "storm": 1., "sunshower": .41}.get(forecast, 0.)

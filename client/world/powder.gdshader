@@ -53,3 +53,9 @@ void fragment() {
 	ALBEDO = OUTPUT_IS_SRGB ? tint : pow(tint, vec3(2.2));
 	ROUGHNESS = .98;
 }
+
+void light() {
+	// Snow must still receive the same directional cast shadows as clay.
+	float facing = clamp(dot(NORMAL, LIGHT), 0., 1.);
+	DIFFUSE_LIGHT += ALBEDO * LIGHT_COLOR * ATTENUATION * facing / PI;
+}

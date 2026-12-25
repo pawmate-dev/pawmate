@@ -1088,6 +1088,20 @@ func check_world_preview(room, options):
 				sky.item_selected.emit(index)
 				assert(node.forecast == ["", "clear", "rain", "storm", "snow"][index])
 			assert(node.season == 0)
+			var wintry := {"oak": 0, "maple": 0, "pine": 0, "bare": 0}
+			for child in room.layout.get_children():
+				if child.has_meta("foliage"):
+					var kind: String = child.get_meta("foliage")
+					wintry[kind] += 1
+					if kind in ["oak", "maple"]:
+						assert(not child.visible)
+					elif kind == "bare":
+						assert(child.visible)
+					elif kind == "pine":
+						assert(child.visible)
+						assert(child.material_override.get_shader_parameter("winter"))
+			assert(wintry["pine"] > 0 and wintry["bare"] > 0)
+			assert(wintry["oak"] > 0 and wintry["maple"] > 0)
 			sky.item_selected.emit(5)
 			assert(node.forecast == "sunshower" and node.rainfall > 0. and node.cover < .3)
 			sky.item_selected.emit(1)
