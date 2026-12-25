@@ -269,8 +269,12 @@ func check():
 	assert(atoms_board.pressed and atoms_board.end == atom_edge.y)
 	var atom_drag: Dictionary = atoms_board.atom_preview()
 	assert(atom_drag.key == atom_edge and atom_drag.grow > .9)
+	var atom_beyond: Vector2 = (
+		atoms_board.center(atom_edge.y)
+		+ (atoms_board.center(atom_edge.y) - atoms_board.center(atom_edge.x)) * 1.
+	)
 	atom_press.pressed = false
-	atom_press.position = atoms_board.center(atom_edge.y)
+	atom_press.position = atom_beyond
 	atoms_board._gui_input(atom_press)
 	assert(app.play.board.bonds.get(atom_edge, 0) == 1)
 	assert(is_equal_approx(atoms_board.bond_growth_from.get(atom_edge, -1.), 1.))

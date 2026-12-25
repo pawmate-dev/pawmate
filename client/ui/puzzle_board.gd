@@ -80,6 +80,7 @@ func _gui_input(event):
 				drag_cell = start
 				snap_touch(start)
 		elif pressed:
+			drag_point = event.position
 			var release_preview: Dictionary = atom_preview() if game == "atoms" else {}
 			pressed = false
 			if game == "snap":
@@ -91,20 +92,34 @@ func _gui_input(event):
 						if end == start:
 							keyboard_pick(start)
 					elif game == "atoms":
+						# Releasing past the target atom along the drag ray still
+						# connects it; only stopping before it does nothing.
+						var target := -1
+						var key := Vector2i(-1, -1)
 						if (
+							not release_preview.is_empty()
+							and (
+								end == release_preview.target or float(release_preview.grow) >= .999
+							)
+						):
+							target = release_preview.target
+							key = release_preview.key
+						elif (
 							end >= 0
 							and end != start
 							and puzzle.clues.has(start)
 							and puzzle.clues.has(end)
 						):
-							var key: Vector2i = puzzle.edge(start, end)
+							target = end
+							key = puzzle.edge(start, end)
+						if target >= 0:
 							if (
 								not release_preview.is_empty()
 								and release_preview.get("key", Vector2i(-1, -1)) == key
 							):
 								pending_bond_key = key
 								pending_bond_from = clampf(float(release_preview.grow), 0., 1.)
-							moved.emit(start, end)
+							moved.emit(start, target)
 						elif end == start:
 							keyboard_pick(start)
 					elif end >= 0 and start != end and puzzle.paired_tap:
