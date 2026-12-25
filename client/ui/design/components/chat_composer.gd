@@ -1,6 +1,6 @@
 ## Port of Flutter `ChatComposer` / `_ComposePaperPainter`.
 class_name ChatComposer
-	
+
 extends VBoxContainer
 
 signal text_changed(value: String)
