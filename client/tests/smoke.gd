@@ -245,6 +245,25 @@ func check():
 	arrows_board.reduced = true
 	assert(is_zero_approx(arrows_board.blocked_travel(stamp - .1)))
 	games.menu()
+	# Swiping from one atom to a visible partner creates the bond on release.
+	app.play.start("atoms", "solo")
+	await process_frame
+	var atoms_board = games.board_view
+	var atom_edge = atoms_board.puzzle.solution.keys()[0]
+	var atom_press := InputEventMouseButton.new()
+	atom_press.button_index = MOUSE_BUTTON_LEFT
+	atom_press.pressed = true
+	atom_press.position = atoms_board.center(atom_edge.x)
+	atoms_board._gui_input(atom_press)
+	var atom_slide := InputEventMouseMotion.new()
+	atom_slide.position = atoms_board.center(atom_edge.y)
+	atoms_board._gui_input(atom_slide)
+	assert(atoms_board.pressed and atoms_board.end == atom_edge.y)
+	atom_press.pressed = false
+	atom_press.position = atoms_board.center(atom_edge.y)
+	atoms_board._gui_input(atom_press)
+	assert(app.play.board.bonds.has(atom_edge))
+	games.menu()
 	# Winning every game pauses the board behind a blurred English "Win" and
 	# confetti, regardless of the active locale, then opens the result page.
 	app.play.start("kings", "solo")

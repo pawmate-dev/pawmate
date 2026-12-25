@@ -216,6 +216,19 @@ func draw_atoms():
 			draw_line(
 				a + offset, a.lerp(b, progress) + offset, Palette.PUZZLE_INK, step * .074, true
 			)
+	# Swiping between two atoms previews the straight bond before release.
+	if pressed and start >= 0 and end >= 0 and start != end:
+		if puzzle.clues.has(start) and puzzle.clues.has(end):
+			for d in 4:
+				if puzzle.next_atom(start, d) == end:
+					draw_line(
+						center(start),
+						center(end),
+						Color(Palette.PUZZLE_BLUE, .68),
+						step * .085,
+						true
+					)
+					break
 	for i in puzzle.clues:
 		var at := center(i)
 		var full: bool = puzzle.values[i] == puzzle.clues[i]

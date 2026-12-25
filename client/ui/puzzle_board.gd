@@ -84,6 +84,16 @@ func _gui_input(event):
 					if game == "arrows":
 						if end == start:
 							keyboard_pick(start)
+					elif game == "atoms":
+						if (
+							end >= 0
+							and end != start
+							and puzzle.clues.has(start)
+							and puzzle.clues.has(end)
+						):
+							moved.emit(start, end)
+						elif end == start:
+							keyboard_pick(start)
 					elif end >= 0 and start != end and puzzle.paired_tap:
 						selected = -1
 						moved.emit(start, end)
