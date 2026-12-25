@@ -18,10 +18,12 @@ static func paint(view, step: float):
 				continue
 			travel = t * (path.size() + maxi(puzzle.width, puzzle.height))
 		elif view.blocked_at.has(tip):
-			var t: float = clampf((view.timer - view.blocked_at[tip]) / .36, 0., 1.)
-			if t < 1.:
-				if not view.reduced:
-					travel = sin(PI * t) * .29
+			var stamp: float = view.blocked_at[tip]
+			if view.timer < stamp + view.BLOCKED_DURATION:
+				# The arrowhead extends .32 cells past the sampled head; stop it at
+				# the near edge of the blocking cell or wall before returning.
+				var reach: float = maxf(0., float(puzzle.blocked_distance(tip)) - .82)
+				travel = reach * view.blocked_travel(stamp)
 				tint = C.PUZZLE_RED
 		var axis: Vector2 = (view.center(tip) - view.center(path[-2])).normalized()
 		var tail: Vector2 = sample(view, path, axis, step, travel)

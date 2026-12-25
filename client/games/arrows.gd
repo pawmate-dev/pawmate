@@ -68,6 +68,21 @@ func ray_clear(i: int, d: int) -> bool:
 	return true
 
 
+## Cells from the arrow tip to the first blocker or wall along its heading.
+## A value of 1 means contact begins at the current cell edge; larger values
+## leave clear cells for the arrowhead to travel before impact.
+func blocked_distance(tip: int) -> int:
+	if tip < 0 or tip >= cell_count or not values[tip]:
+		return 0
+	var d: int = values[tip] - 1
+	var j := neighbor(tip, d)
+	var steps := 1
+	while j >= 0 and not values[j]:
+		steps += 1
+		j = neighbor(j, d)
+	return steps
+
+
 func can_clear(i: int) -> bool:
 	return (
 		i >= 0 and i < cell_count and values[i] != 0 and ray_clear(heads.get(i, i), values[i] - 1)

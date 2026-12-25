@@ -266,20 +266,24 @@ func draw_arrows():
 		if puzzle.values[i]:
 			var direction: int = puzzle.values[i] - 1
 			var at := center(i)
-			if blocked_at.has(i) and timer < blocked_at[i] + .36:
-				var t := clampf((timer - blocked_at[i]) / .36, 0., 1.)
-				at -= DIRECTIONS[direction] * sin(t * PI * 2.) * step * .10 * (1. - t)
-				if t < .4:
+			if blocked_at.has(i) and timer < blocked_at[i] + BLOCKED_DURATION:
+				var stamp: float = blocked_at[i]
+				# The straight glyph's point extends .38 cells; stop it at the near
+				# edge of the blocking cell or wall, hold, then return to the cell.
+				var reach: float = maxf(0., float(puzzle.blocked_distance(i)) - .88)
+				var travel := reach * blocked_travel(stamp)
+				at += DIRECTIONS[direction] * step * travel
+				var impact: float = clampf(
+					1. - absf((timer - stamp) / BLOCKED_DURATION - .40) * 6., 0., 1.
+				)
+				if impact > 0.:
+					var hit: Vector2 = center(i) + DIRECTIONS[direction] * step * (reach + .38)
 					draw_circle(
-						at,
-						step * .36,
-						Color(Palette.PUZZLE_RED, .28 * (1. - t / .4)),
-						true,
-						-1.,
-						true
+						hit, step * .32, Color(Palette.PUZZLE_RED, .30 * impact), true, -1., true
 					)
+				var fade: float = clampf((timer - stamp) / BLOCKED_DURATION, 0., 1.)
 				draw_arrow_at(
-					at, direction, step, Palette.PUZZLE_RED.lerp(Palette.PUZZLE_BLUE, 1. - t)
+					at, direction, step, Palette.PUZZLE_RED.lerp(Palette.PUZZLE_BLUE, fade * fade)
 				)
 			else:
 				draw_arrow_at(at, direction, step, Palette.PUZZLE_BLUE)

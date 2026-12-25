@@ -196,6 +196,32 @@ func check():
 	app.play.start("pipes", "solo")
 	await capture("puzzle")
 	games.menu()
+	app.play.start("arrows", "solo")
+	await process_frame
+	var arrows_board = games.board_view
+	var arrows_puzzle = arrows_board.puzzle
+	arrows_board.reduced = false
+	var blocked_tip := -1
+	for tip in arrows_puzzle.paths:
+		if not arrows_puzzle.can_clear(tip):
+			blocked_tip = tip
+			break
+	assert(blocked_tip >= 0)
+	assert(arrows_puzzle.blocked_distance(blocked_tip) >= 1)
+	var stamp: float = arrows_board.timer
+	arrows_board.block_arrow(blocked_tip)
+	assert(arrows_board.arrow_animating())
+	arrows_board.timer = stamp + .1
+	var mid: float = arrows_board.blocked_travel(stamp)
+	assert(mid > 0. and mid < 1.)
+	arrows_board.timer = stamp + arrows_board.BLOCKED_DURATION * arrows_board.BLOCKED_HOLD - .01
+	assert(arrows_board.blocked_travel(stamp) > .99)
+	arrows_board.timer = stamp + arrows_board.BLOCKED_DURATION
+	assert(is_zero_approx(arrows_board.blocked_travel(stamp)))
+	assert(not arrows_board.arrow_animating())
+	arrows_board.reduced = true
+	assert(is_zero_approx(arrows_board.blocked_travel(stamp - .1)))
+	games.menu()
 	games.calendar()
 	var picker = games.find_child("MonthPicker", true, false)
 	assert(picker.find_children("*", "ScrollContainer", true, false).is_empty())

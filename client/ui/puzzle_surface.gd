@@ -11,6 +11,10 @@ const SNAP_PATH := Color("#c4aad3")
 const SNAP_PATH_END := Color("#b7a8e8")
 const PREVIEW_HEIGHT := 224.
 const PREVIEW_INSET := 10.
+## Blocked arrow timeline: advance to impact, hold, then return to the cell.
+const BLOCKED_DURATION := .44
+const BLOCKED_HIT := .36
+const BLOCKED_HOLD := .44
 var puzzle
 var game: String
 var reduced: bool
@@ -132,12 +136,27 @@ func latest_change() -> float:
 	return latest
 
 
+## Normalized travel for a blocked arrow: ease into the blocker, hold at
+## impact, then ease back to zero so the arrow returns to its original cell.
+## Reduced motion keeps the arrow in place and only shows the red feedback.
+func blocked_travel(stamp: float) -> float:
+	if reduced:
+		return 0.
+	var t := clampf((timer - stamp) / BLOCKED_DURATION, 0., 1.)
+	if t < BLOCKED_HIT:
+		var u := t / BLOCKED_HIT
+		return 1. - (1. - u) * (1. - u)
+	if t < BLOCKED_HOLD:
+		return 1.
+	return 1. - smoothstep(0., 1., (t - BLOCKED_HOLD) / (1. - BLOCKED_HOLD))
+
+
 func arrow_animating() -> bool:
 	for stamp in arrow_cleared_at.values():
 		if timer < stamp + .34:
 			return true
 	for stamp in blocked_at.values():
-		if timer < stamp + .36:
+		if timer < stamp + BLOCKED_DURATION:
 			return true
 	return false
 
