@@ -7,6 +7,16 @@ const Town = preload("res://world/town.gd")
 func _initialize():
 	var before := Plan.initial()
 	assert(Town.lots(before) == Town.START)
+	# The front door at z = 0 reaches the road and the street runs in front
+	# of the aligned house instead of breaking across the old footprint.
+	assert(before["0,0,h"] == "door")
+	assert(before["0,0,f"] == "road" and before["0,1,f"] == "road")
+	for z in range(0, 7):
+		assert(before.get("0,%d,f" % z) == "road")
+	var columns := Town.walkway(before, Town.lots(before))
+	assert(columns.size() == 80)
+	for x in range(-41, 41):
+		assert(columns.has(x) == (x not in [0, 1]))
 	var moved := Town.move(before, 0, Vector2i(-20, -3))
 	assert(moved.town == "-20,-3;3,-3;-10,-3;7,-3" and not before.has("town"))
 	moved["groceries"] = "011100"

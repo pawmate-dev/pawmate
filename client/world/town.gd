@@ -19,11 +19,13 @@ const WALK_CURB := .14
 
 
 ## The same metre-wide columns carry the stone paving and its winter cover.
+## The house now aligns with the shop fronts at z = 0, so its frontage joins
+## the shared street; only plan cells actually occupying the paving row cut it.
 static func walkway(plan: Dictionary, sites: Array) -> Dictionary:
 	var columns := {}
 	for x in range(-41, 41):
 		var cell := Vector2i(floori(x / 2.), 1)
-		if absi(x) >= 5 and venue_at(sites, cell) < 0 and not plan.has("%d,1,f" % cell.x):
+		if venue_at(sites, cell) < 0 and not plan.has("%d,1,f" % cell.x):
 			columns[x] = true
 	return columns
 

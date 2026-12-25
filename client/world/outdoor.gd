@@ -11,10 +11,18 @@ static func migrate(old: Dictionary) -> Dictionary:
 		return old
 	var plan := old.duplicate()
 	plan["grid"] = "2"
+	# The old house sat on z = 2, so the path started behind its door. The
+	# house now fronts the street at z = 0, so the approach begins there.
 	for i in 5:
 		var id := "0,%d,f" % (2 + i)
 		if not plan.erase("road" + str(i)) and not plan.has(id):
 			plan[id] = "road"
+	# The front door now opens at z = 0. Fill the two cells between it and
+	# the old road start so the sandstone path reaches the doorstep.
+	for z in 2:
+		var apron := "0,%d,f" % z
+		if not plan.has(apron):
+			plan[apron] = "road"
 	for i in 6:
 		if not plan.erase("fence" + str(i)):
 			plan["%d,3,f" % ((-2 - i % 3) if i < 3 else 1 + i % 3)] = "fence0"
