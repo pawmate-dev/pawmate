@@ -178,22 +178,33 @@ func select_game(id: String):
 func build_options():
 	var slider := preload("res://ui/difficulty_slider.gd").new(locale, difficulty, reduced)
 	slider.value_changed.connect(func(level): difficulty = int(level))
-	var rail := HBoxContainer.new()
-	rail.add_theme_constant_override("separation", 0)
+	var rail := CenterContainer.new()
 	setup.add_child(rail)
-	slider.size_flags_stretch_ratio = .7
-	for child in [Control.new(), slider, Control.new()]:
-		if child != slider:
-			child.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			child.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			child.size_flags_stretch_ratio = .15
-		rail.add_child(child)
+	rail.add_child(slider)
 	var modes := HBoxContainer.new()
 	modes.add_theme_constant_override("separation", 8)
 	setup.add_child(modes)
 	var symbols := {"solo": "person_outlined", "coop": "people_outlined", "race": "flag_outlined"}
 	for mode in play.MODES:
 		modes.add_child(mode_button(mode, symbols[mode]))
+
+	# Use only the space between the tutorial and mode buttons. On desktop
+	# a width-only scale would push Play below the bottom of the viewport.
+	var fit := func():
+		if not is_instance_valid(tutorial) or not setup.visible:
+			return
+		var room := (
+			body.size.y
+			- tutorial.get_combined_minimum_size().y
+			- modes.get_combined_minimum_size().y
+			- 34.
+		)
+		slider.custom_minimum_size.x = floorf(
+			clampf(room * slider.WIDTH / slider.HEIGHT, 170., maxf(170., rail.size.x * .7))
+		)
+	rail.resized.connect(fit)
+	body.resized.connect(fit)
+	setup.minimum_size_changed.connect(fit)
 
 
 func begin_mode(mode: String):
