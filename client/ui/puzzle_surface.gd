@@ -9,6 +9,8 @@ const DIRECTIONS = [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]
 const ARROW_GLYPHS = ["↑", "→", "↓", "←"]
 const SNAP_PATH := Color("#c4aad3")
 const SNAP_PATH_END := Color("#b7a8e8")
+const PREVIEW_HEIGHT := 224.
+const PREVIEW_INSET := 10.
 var puzzle
 var game: String
 var reduced: bool
@@ -56,7 +58,9 @@ func board_height() -> float:
 func tile() -> float:
 	var columns := maxi(1, int(puzzle.width))
 	var rows := maxi(1, int(puzzle.height))
-	return minf(size.x / columns, board_height() / rows) * arrow_zoom
+	# The painted frame extends eight pixels beyond the board cells.
+	var inset := PREVIEW_INSET * 2. if example else 0.
+	return maxf(0., minf((size.x - inset) / columns, (board_height() - inset) / rows)) * arrow_zoom
 
 
 func center(i: int) -> Vector2:
@@ -102,7 +106,9 @@ func swatch_rect(index: int) -> Rect2:
 
 func reflow():
 	var minimum: float = (
-		180 if example else clampf(size.x * puzzle.height / float(puzzle.width), 280., 418.)
+		PREVIEW_HEIGHT
+		if example
+		else clampf(size.x * puzzle.height / float(puzzle.width), 280., 418.)
 	)
 	if game == "mosaic":
 		custom_minimum_size.y = minimum + palette_height()

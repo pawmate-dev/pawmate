@@ -148,7 +148,7 @@ func refresh_budget():
 		)
 
 
-## The setup contains examples, a three-detent slider and mode shortcuts.
+## Reuse the setup controls while swapping the game-specific examples.
 func select_game(id: String):
 	stage = "select"
 	selected_game = id
@@ -161,7 +161,7 @@ func select_game(id: String):
 		build_options()
 	setup.show()
 	if tutorial and str(tutorial.name) == id:
-		tutorial.jump(0)
+		tutorial.jump(0, false)
 		return
 	if tutorial:
 		setup.remove_child(tutorial)
@@ -174,8 +174,7 @@ func select_game(id: String):
 	setup.move_child(tutorial, 0)
 
 
-## Difficulty is shared by the library. The same mode buttons dispatch
-## against the current selection without reloading their miniature textures.
+## The slider travels continuously. Only launching the round needs a tier.
 func build_options():
 	var slider := preload("res://ui/difficulty_slider.gd").new(locale, difficulty)
 	var level := Label.new()
@@ -184,14 +183,27 @@ func build_options():
 	level.text = slider.accessibility_name
 	level.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	setup.add_child(level)
-	slider.value_changed.connect(func(_value): level.text = slider.accessibility_name)
-	setup.add_child(slider)
-	slider.value_changed.connect(func(value): difficulty = int(value))
+	slider.value_changed.connect(
+		func(value):
+			level.text = slider.accessibility_name
+			difficulty = roundi(value)
+	)
+	var rail := HBoxContainer.new()
+	rail.add_theme_constant_override("separation", 0)
+	setup.add_child(rail)
+	slider.size_flags_stretch_ratio = .7
+	for child in [Control.new(), slider, Control.new()]:
+		if child != slider:
+			child.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			child.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			child.size_flags_stretch_ratio = .15
+		rail.add_child(child)
 	var modes := HBoxContainer.new()
 	modes.add_theme_constant_override("separation", 8)
 	setup.add_child(modes)
+	var symbols := {"solo": "person_outlined", "coop": "people_outlined", "race": "flag_outlined"}
 	for mode in play.MODES:
-		modes.add_child(icon_card(locale.t(mode), mode, begin_mode.bind(mode), 64, 108))
+		modes.add_child(mode_button(mode, symbols[mode]))
 
 
 func begin_mode(mode: String):
@@ -243,27 +255,27 @@ func layout_tile(button: Button, symbol: ClayIcon, label: Label):
 	label.position = Vector2(0, 249.1 * unit - label.size.y / 2)
 
 
-## Mode buttons retain the native layout and clay icons.
-func icon_card(
-	name_text: String, id: String, action: Callable, icon_size: int, height: int
-) -> Button:
-	var button := ClayButton.new(name_text, action, false, "", true)
-	button.tooltip_text = name_text
-	button.custom_minimum_size = Vector2(0, height)
+## Stack plain Material glyphs and visible labels in the shared flat button.
+func mode_button(mode: String, symbol: String) -> Button:
+	var title_text := locale.t(mode)
 	var stack := VBoxContainer.new()
-	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	button.add_child(stack)
-	stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	stack.alignment = BoxContainer.ALIGNMENT_CENTER
-	var symbol := ClayIcon.new(id, true, icon_size)
-	stack.add_child(symbol)
+	stack.add_theme_constant_override("separation", 4)
+	stack.add_child(MaterialIcon.create(symbol, 28.))
 	var label := Label.new()
 	label.add_theme_font_override("font", reading_font)
-	label.text = name_text
+	label.add_theme_color_override("font_color", PawmateColors.INK)
+	label.text = title_text
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.add_theme_color_override("font_color", PawmateColors.INK)
 	stack.add_child(label)
+	var button := ClayIconButton.new(title_text, stack, begin_mode.bind(mode))
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var fit := func():
+		button.custom_minimum_size = (stack.get_combined_minimum_size() + Vector2(0, 8)).max(
+			Vector2(44, 64)
+		)
+	stack.minimum_size_changed.connect(fit)
+	fit.call()
 	return button
 
 

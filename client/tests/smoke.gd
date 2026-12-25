@@ -119,9 +119,18 @@ func check():
 	assert(page_skin and page_skin.bg_color.is_equal_approx(PawmateColors.PAPER))
 	assert(app.modal.frozen.texture != null and app.modal.frozen.material == null)
 	assert(games.tutorial.cards[2].get_child_count() == 1)
+	var example = games.tutorial.cards[0].get_child(0)
+	assert(Rect2(Vector2.ZERO, example.size).encloses(example.board_rect().grow(8.)))
 	games.tutorial.jump(2)
+	games.tutorial.transition.custom_step(.1)
+	assert(games.tutorial.offset > 0. and games.tutorial.offset < 2.)
+	games.tutorial.transition.custom_step(.3)
+	assert(is_equal_approx(games.tutorial.offset, 2.))
 	await process_frame
 	assert(games.tutorial.cards[2].get_child_count() == 2)
+	var slider: HSlider = games.setup.find_children("*", "HSlider", true, false)[0]
+	slider.value = .72
+	assert(is_equal_approx(slider.value, .72) and games.difficulty == 1)
 	assert(games.title == app.l10n.t("pipes"))
 	app.play.start("pipes", "solo")
 	assert(games.board_view.puzzle.cell_count == 25)

@@ -306,7 +306,7 @@
   "playStreak": "连续游玩  %d 天",
   "difficultyEasy": "简单",
   "difficultyHard": "难",
-  "difficultyExtreme": "极为困难",
+  "difficultyExtreme": "极难",
   "arrowHint": "提示可移除的箭头",
   "movesLeft": "剩余 {count} 步",
   "mosaicRetry": "步数已用完，轻触棋盘重新开始",

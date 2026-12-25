@@ -35,6 +35,9 @@ const CODEPOINTS := {
 	"delete": 0xe1b9,
 	"done": 0xe1f6,
 	"person": 0xe491,
+	"person_outlined": 0xf27b,
+	"people_outlined": 0xf26c,
+	"flag_outlined": 0xf07b,
 	"lock": 0xe3ae,
 	"devices_outlined": 0xefbb,
 }

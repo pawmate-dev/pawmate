@@ -16,7 +16,6 @@ func _init(model, id: String, reduce_motion: bool, preview := false, strings = n
 	previous = puzzle.values.duplicate()
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mouse_filter = Control.MOUSE_FILTER_IGNORE if example else Control.MOUSE_FILTER_STOP
-	custom_minimum_size.y = 180 if example and game != "mosaic" else 280
 	if game == "mosaic" and not example:
 		selected_color = clampi(selected_color, 0, maxi(0, puzzle.palette_size - 1))
 	if game == "mosaic":
