@@ -68,6 +68,7 @@ func _gui_input(event):
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
+			drag_point = event.position
 			start = cell_at(event.position)
 			end = start
 			pressed = start >= 0
@@ -104,6 +105,7 @@ func _gui_input(event):
 		accept_event()
 		queue_redraw()
 	elif event is InputEventMouseMotion and pressed:
+		drag_point = event.position
 		if game == "snap":
 			snap_drag_to(event.position)
 		else:
@@ -324,8 +326,12 @@ func refresh():
 		water_end = 0. if arrival.is_empty() else float(arrival.values().max()) + .30
 	if game == "atoms":
 		for key in puzzle.bonds:
-			if old_bonds.get(key, 0) != puzzle.bonds[key]:
+			var before: int = old_bonds.get(key, 0)
+			if before != puzzle.bonds[key]:
 				bond_growth[key] = timer
+				bond_previous[key] = before
+			elif not bond_previous.has(key):
+				bond_previous[key] = puzzle.bonds[key]
 		old_bonds = puzzle.bonds.duplicate()
 	for button in buttons:
 		var i: int = button.get_meta("cell")

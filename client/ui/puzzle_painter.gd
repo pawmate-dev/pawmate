@@ -198,37 +198,80 @@ func draw_channel(points: PackedVector2Array, step: float, fill: float):
 		)
 
 
+## Candidate bond during an atom drag: points from the pressed atom toward the
+## nearest atom in the pointer's dominant direction and reports finger reach.
+func atom_preview() -> Dictionary:
+	if not pressed or start < 0 or not puzzle.clues.has(start):
+		return {}
+	var origin := center(start)
+	var delta := drag_point - origin
+	if delta.length() < tile() * .10:
+		return {}
+	var d := 0
+	if absf(delta.x) >= absf(delta.y):
+		d = 1 if delta.x > 0. else 3
+	else:
+		d = 2 if delta.y > 0. else 0
+	var target: int = puzzle.next_atom(start, d)
+	if target < 0:
+		return {}
+	var span := center(target) - origin
+	var grow := clampf(delta.dot(span) / maxf(1., span.length_squared()), 0., 1.)
+	if grow <= .02:
+		return {}
+	var key: Vector2i = puzzle.edge(start, target)
+	return {
+		"key": key,
+		"start": start,
+		"target": target,
+		"grow": grow,
+		"amount": puzzle.bonds.get(key, 0),
+	}
+
+
 func draw_atoms():
 	var step := tile()
 	draw_board_bg()
 	draw_grid(Palette.PUZZLE_GRID, step * .035)
+	var ink := Palette.PUZZLE_INK
+	var width := step * .074
+	var preview := atom_preview()
+	var preview_key: Vector2i = preview.get("key", Vector2i(-1, -1))
 	for key in puzzle.bonds:
-		var a := center(key.x)
-		var b := center(key.y)
-		var side := (b - a).normalized().orthogonal() * step * .146
+		if key == preview_key:
+			continue
+		var amount: int = puzzle.bonds[key]
+		var previous: int = bond_previous.get(key, amount)
 		var progress := fraction(bond_growth.get(key, -1.))
 		if progress <= 0.:
 			continue
-		for index in puzzle.bonds[key]:
-			var offset := (
-				Vector2.ZERO if puzzle.bonds[key] == 1 else side * (-1 if index == 0 else 1)
-			)
-			draw_line(
-				a + offset, a.lerp(b, progress) + offset, Palette.PUZZLE_INK, step * .074, true
-			)
-	# Swiping between two atoms previews the straight bond before release.
-	if pressed and start >= 0 and end >= 0 and start != end:
-		if puzzle.clues.has(start) and puzzle.clues.has(end):
-			for d in 4:
-				if puzzle.next_atom(start, d) == end:
-					draw_line(
-						center(start),
-						center(end),
-						Color(Palette.PUZZLE_BLUE, .68),
-						step * .085,
-						true
-					)
-					break
+		var a := center(key.x)
+		var b := center(key.y)
+		var side := (b - a).normalized().orthogonal() * step * .146
+		if amount == 1:
+			draw_line(a, a.lerp(b, progress), ink, width, true)
+		else:
+			var shift := progress if previous != amount else 1.
+			# The first bond slides to one side while the second extends out on
+			# the opposite side, keeping the pair symmetric around the centre.
+			draw_line(a - side * shift, b - side * shift, ink, width, true)
+			draw_line(a + side * shift, a.lerp(b, progress) + side * shift, ink, width, true)
+	if not preview.is_empty():
+		var a := center(preview.start)
+		var b := center(preview.target)
+		var side := (b - a).normalized().orthogonal() * step * .146
+		var grow := smoothstep(0., 1., float(preview.grow))
+		var reach := maxf(.04, float(preview.grow) * .94)
+		var old: int = preview.amount
+		if old == 0:
+			draw_line(a, a.lerp(b, reach), Color(ink, .62), width, true)
+		elif old == 1:
+			draw_line(a - side * grow, b - side * grow, ink, width, true)
+			draw_line(a + side * grow, a.lerp(b, reach) + side * grow, Color(ink, .62), width, true)
+		else:
+			var color := Color(ink, lerpf(1., .35, grow))
+			draw_line(a - side, b - side, color, width, true)
+			draw_line(a + side, b + side, color, width, true)
 	for i in puzzle.clues:
 		var at := center(i)
 		var full: bool = puzzle.values[i] == puzzle.clues[i]

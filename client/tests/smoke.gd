@@ -259,10 +259,24 @@ func check():
 	atom_slide.position = atoms_board.center(atom_edge.y)
 	atoms_board._gui_input(atom_slide)
 	assert(atoms_board.pressed and atoms_board.end == atom_edge.y)
+	var atom_drag: Dictionary = atoms_board.atom_preview()
+	assert(atom_drag.key == atom_edge and atom_drag.grow > .9)
 	atom_press.pressed = false
 	atom_press.position = atoms_board.center(atom_edge.y)
 	atoms_board._gui_input(atom_press)
-	assert(app.play.board.bonds.has(atom_edge))
+	assert(app.play.board.bonds.get(atom_edge, 0) == 1)
+	# Dragging the same pair previews the second bond while the first slides out.
+	atom_press.pressed = true
+	atom_press.position = atoms_board.center(atom_edge.x)
+	atoms_board._gui_input(atom_press)
+	atom_slide.position = atoms_board.center(atom_edge.y)
+	atoms_board._gui_input(atom_slide)
+	assert(atoms_board.atom_preview().amount == 1)
+	atom_press.pressed = false
+	atom_press.position = atoms_board.center(atom_edge.y)
+	atoms_board._gui_input(atom_press)
+	assert(app.play.board.bonds.get(atom_edge, 0) == 2)
+	assert(atoms_board.bond_previous.get(atom_edge, 0) == 1)
 	games.menu()
 	# Winning every game pauses the board behind a blurred English "Win" and
 	# confetti, regardless of the active locale, then opens the result page.
