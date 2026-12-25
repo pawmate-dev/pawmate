@@ -14,6 +14,10 @@ func _init(model, id: String, reduce_motion: bool, preview := false, strings = n
 	reduced = reduce_motion
 	locale = strings if strings != null else AppLocalizations.load_locale("en")
 	previous = puzzle.values.duplicate()
+	if game == "atoms":
+		# Preview boards arrive with bonds already placed; they are settled
+		# starting state, not fresh construction animations.
+		old_bonds = puzzle.bonds.duplicate()
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mouse_filter = Control.MOUSE_FILTER_IGNORE if example else Control.MOUSE_FILTER_STOP
 	if game == "mosaic" and not example:
@@ -417,5 +421,5 @@ func _process(delta):
 			queue_redraw()
 	if reduced or not is_visible_in_tree():
 		return
-	if timer < water_end or timer < latest_change() + .68 or arrow_animating():
+	if timer < water_end or timer < latest_change() + .68 or arrow_animating() or bond_animating():
 		queue_redraw()

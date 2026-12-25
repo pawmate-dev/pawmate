@@ -278,6 +278,24 @@ func check():
 	atoms_board._gui_input(atom_press)
 	assert(app.play.board.bonds.get(atom_edge, 0) == 2)
 	assert(atoms_board.bond_previous.get(atom_edge, 0) == 1)
+	# Tutorial previews with pre-placed bonds render them settled, not as a
+	# zero-progress construction that could stay invisible without redraws.
+	var example_model = preload("res://games/atoms.gd").new(
+		71, 0, preload("res://games/catalog.gd").level("atoms", 0, 1)
+	)
+	var example_edge: Vector2i = example_model.solution.keys()[0]
+	var example_amount: int = example_model.solution[example_edge]
+	for n in example_amount:
+		example_model.play(example_edge.x, example_edge.y)
+	var example_board = preload("res://ui/puzzle_board.gd").new(
+		example_model, "atoms", false, true, app.l10n
+	)
+	root.add_child(example_board)
+	await process_frame
+	assert(example_board.bond_growth.is_empty())
+	assert(example_board.bond_previous.get(example_edge, 0) == example_amount)
+	assert(not example_board.bond_animating())
+	example_board.queue_free()
 	games.menu()
 	# Winning every game pauses the board behind a blurred English "Win" and
 	# confetti, regardless of the active locale, then opens the result page.

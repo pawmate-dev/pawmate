@@ -156,6 +156,13 @@ func blocked_travel(stamp: float) -> float:
 	return 1. - smoothstep(0., 1., (t - BLOCKED_HOLD) / (1. - BLOCKED_HOLD))
 
 
+func bond_animating() -> bool:
+	for stamp in bond_growth.values():
+		if timer < stamp + .24:
+			return true
+	return false
+
+
 func arrow_animating() -> bool:
 	for stamp in arrow_cleared_at.values():
 		if timer < stamp + .34:
