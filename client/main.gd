@@ -338,7 +338,7 @@ func open_recovery(initial_server := ""):
 func show_language_dialog():
 	if is_instance_valid(dialog):
 		return
-	dialog = ClayPopup.new(trigger, reduced_motion)
+	dialog = ClayPopup.new(trigger, reduced_motion, false, is_instance_valid(modal))
 	dialog.theme = screen.theme
 	dialog.z_index = 40
 	canvas.add_child(dialog)
@@ -417,11 +417,15 @@ func apply_locale(code: String):
 		var builder := modal_builder
 		var kind := modal_kind
 		var previous_stack := modal_stack.duplicate()
+		if is_instance_valid(modal):
+			trigger = modal.origin
+			modal.still = true
 		var snapshot := snapshot_view() if room.player else {}
 		home(snapshot)
 		if builder.is_valid():
 			modal_stack.assign(previous_stack)
 			_open_modal_page(builder, kind, false)
+			modal.settle()
 
 
 ## Temporary guest state survives locale changes without entering the vault.
@@ -922,35 +926,38 @@ func _gap_horizontal(parent: Node):
 
 
 ## Preserve the trigger when returning from nested mailbox or settings pages.
-func _modal_canvas(kind: String, builder: Callable, remember := true):
-	if remember and is_instance_valid(modal) and modal_builder.is_valid() and kind != modal_kind:
-		modal_stack.append({"builder": modal_builder, "kind": modal_kind, "origin": modal.origin})
+func _modal_canvas(kind: String, builder: Callable, remember := true, backwards := false):
 	if is_instance_valid(modal):
-		canvas.remove_child(modal)
-		modal.queue_free()
+		if remember and modal_builder.is_valid() and kind != modal_kind:
+			modal_stack.append({"builder": modal_builder, "kind": modal_kind})
+		modal.settle()
 		chat = null
-	room.active = false
-	room.release()
-	if interactions:
-		interactions.dismiss()
-	if is_instance_valid(retiring):
-		retiring.hide()
-		retiring.queue_free()
-	modal = ClayPopup.new(trigger, reduced_motion, kind == "games")
-	modal.theme = screen.theme
-	modal.z_index = 20
-	canvas.add_child(modal)
+	else:
+		room.active = false
+		room.release()
+		if interactions:
+			interactions.dismiss()
+		if is_instance_valid(retiring):
+			retiring.hide()
+			retiring.queue_free()
+		modal = ClayPopup.new(trigger, reduced_motion, kind == "games")
+		modal.theme = screen.theme
+		modal.z_index = 20
+		canvas.add_child(modal)
 	modal_kind = kind
 	modal_builder = builder
 	modal_card = ClayCard.new(PawmateColors.PAPER, 6)
 	modal.fit_card(
-		modal_card, "guest_details" if demo and kind == "details" else kind, keyboard_inset
+		modal_card,
+		"guest_details" if demo and kind == "details" else kind,
+		keyboard_inset,
+		backwards
 	)
 
 
 ## Mount a localized page inside the compact modal.
-func _open_modal_page(builder: Callable, kind: String, remember := true):
-	_modal_canvas(kind, builder, remember)
+func _open_modal_page(builder: Callable, kind: String, remember := true, backwards := false):
+	_modal_canvas(kind, builder, remember, backwards)
 	var page_node: ClayScaffold = builder.call()
 	modal_card.add_child(page_node)
 	page_node.label_back(l10n.t("back"))
@@ -966,17 +973,7 @@ func close_modal():
 		close_dialog()
 	if not modal_stack.is_empty():
 		var entry: Dictionary = modal_stack.pop_back()
-		var child := modal
-		trigger = entry.origin
-		modal = null
-		chat = null
-		_open_modal_page(entry.builder, entry.kind, false)
-		# Restore the parent at rest, behind the collapsing child.
-		modal.settle()
-		if is_instance_valid(child):
-			child.z_index = modal.z_index + 1
-			child.dismiss()
-			retiring = child
+		_open_modal_page(entry.builder, entry.kind, false, true)
 		return
 	if is_instance_valid(retiring):
 		retiring.hide()
@@ -1177,7 +1174,7 @@ func pick_save_file(filename: String, handler: Callable):
 func show_attachment_sheet(on_file: Callable, on_photo: Callable):
 	if is_instance_valid(dialog):
 		close_dialog()
-	dialog = ClayPopup.new(trigger, reduced_motion)
+	dialog = ClayPopup.new(trigger, reduced_motion, false, is_instance_valid(modal))
 	dialog.theme = screen.theme
 	dialog.z_index = 45
 	canvas.add_child(dialog)

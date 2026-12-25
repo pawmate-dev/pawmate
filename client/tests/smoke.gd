@@ -80,13 +80,24 @@ func check():
 		app.modal_card.find_children("*", "ClayActionCard", true, false)[0] as ClayActionCard
 	)
 	await check_scroll(app, invite.find_children("*", "ClayIcon", true, false)[0])
+	var shell: ClayPopup = app.modal
+	shell.still = false
 	click_button(invite.hit)
+	assert(app.modal == shell and shell.composite.material == null)
+	shell.pages.motion.custom_step(.1)
+	assert(shell.margin.position.x > 0 and shell.pages.previous.position.x < 0)
+	shell.pages.motion.custom_step(.3)
 	assert(app.modal_kind == "inviter")
 	var form = app.modal_card.get_child(0)
 	form.editor.nickname_field.text = "小花"
 	await capture("form")
 	await check_scroll(app, form.editor.nickname_field.edit)
 	app.back()
+	assert(app.modal == shell and shell.fraction == 1.)
+	shell.pages.motion.custom_step(.1)
+	assert(shell.margin.position.x < 0 and shell.pages.previous.position.x > 0)
+	shell.pages.motion.custom_step(.3)
+	shell.still = true
 	assert(app.modal_kind == "mailbox")
 	app.back()
 	assert(room == app.room and room.active)

@@ -1,5 +1,5 @@
 ## A soft-focus backdrop and a camera-independent native control surface.
-## Every page uses the same foreground warp. Games freeze the background
+## Only island entry warps the foreground. Games freeze the background
 ## once so the island can stop rendering while a puzzle is open.
 class_name ClayPopup
 extends Control
@@ -14,6 +14,8 @@ var motion: Tween
 var fraction := 1.0
 var origin: Vector2
 var still: bool
+var pages := preload("res://ui/design/layouts/page_slide.gd").new()
+var nested_dialog: bool
 var margin: MarginContainer
 var kind: String
 var inset := 0
@@ -25,7 +27,8 @@ var captured_frame: Texture2D
 
 
 ## Remember a normalized trigger position through resizes and keyboard changes.
-func _init(point: Vector2, reduced: bool, game_page := false):
+func _init(point: Vector2, reduced: bool, game_page := false, overlay := false):
+	nested_dialog = overlay
 	origin = point
 	still = reduced or DisplayServer.get_name() == "headless"
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -49,6 +52,8 @@ func _init(point: Vector2, reduced: bool, game_page := false):
 	warp.shader = preload("res://ui/design/effects/unfold.gdshader")
 	warp.set_shader_parameter("origin", origin)
 	composite.add_child(surface)
+	surface.add_child(pages)
+	pages.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	surface.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	surface.color = Color.TRANSPARENT
 	# CanvasGroup has no Control anchors. Supply its root rectangle explicitly.
@@ -170,17 +175,19 @@ func _notification(what: int):
 
 func _resize_surface():
 	surface.size = size
+	if nested_dialog:
+		surface.position.x = size.x * (1. - fraction)
 
 
 ## Reserve space around the panel on phones and limit line length on tablets.
-func fit_card(card: Control, page: String, keyboard: int):
+func fit_card(card: Control, page: String, keyboard: int, backwards := false):
 	kind = page
 	margin = MarginContainer.new()
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	surface.add_child(margin)
-	margin.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	pages.show_page(margin, backwards, still)
 	margin.add_child(card)
-	resized.connect(layout)
+	if not resized.is_connected(layout):
+		resized.connect(layout)
 	update_keyboard(keyboard)
 
 
@@ -242,7 +249,10 @@ func set_compositing(active: bool):
 ## the origin at rest lets an interrupted transition reverse in place.
 func set_fraction(value: float):
 	fraction = value
-	set_compositing(value < 1.)
+	if nested_dialog:
+		surface.position.x = size.x * (1. - value)
+	else:
+		set_compositing(value < 1.)
 	if value >= 1.:
 		warp.set_shader_parameter("origin", origin)
 	warp.set_shader_parameter("progress", value)
@@ -266,9 +276,11 @@ func animate(goal: float):
 	if motion:
 		motion.kill()
 	motion = create_tween()
-	motion.tween_method(
-		set_fraction, fraction, goal, (.29 if goal > 0 else .23) * absf(goal - fraction)
-	)
+	var duration := .29 if goal > 0 else .23
+	if nested_dialog:
+		duration = .26
+		motion.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	motion.tween_method(set_fraction, fraction, goal, duration * absf(goal - fraction))
 	if goal == 0:
 		motion.tween_callback(queue_free)
 
