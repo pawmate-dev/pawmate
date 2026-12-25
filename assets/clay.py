@@ -302,17 +302,36 @@ def bough(tree, path, tint, sides=10):
 
 def trunk(tree, lean):
     """Flared foot and curved forks rooted inside the bole, also used in winter."""
-    bough(tree, [(0, -.3, 0, .29), (0, .04, 0, .245), (0, .24, 0, .19),
-                 (lean * .25, 1, 0, .158), (lean * .55, 1.68, 0, .13),
-                 (lean, 2.27, .03, .085), (lean * .87, 2.95, .04, .035)], "695346", 14)
+    bough(
+        tree,
+        [
+            (0, -0.3, 0, 0.29),
+            (0, 0.04, 0, 0.245),
+            (0, 0.24, 0, 0.19),
+            (lean * 0.25, 1, 0, 0.158),
+            (lean * 0.55, 1.68, 0, 0.13),
+            (lean, 2.27, 0.03, 0.085),
+            (lean * 0.87, 2.95, 0.04, 0.035),
+        ],
+        "695346",
+        14,
+    )
     for i in range(5):
         a = 2.4 * i
         x, z = math.cos(a), math.sin(a)
-        y = 1.26 + .153 * i
-        root = lean * (.38 + .09 * i)
-        bough(tree, [(root, y, 0, .086), (root + .22*x, y+.23, .22*z, .074),
-                     (root + .58*x, y+.54, .55*z, .055),
-                     (root + .8*x, y+.98, .74*z, .028)], "695346", 8)
+        y = 1.26 + 0.153 * i
+        root = lean * (0.38 + 0.09 * i)
+        bough(
+            tree,
+            [
+                (root, y, 0, 0.086),
+                (root + 0.22 * x, y + 0.23, 0.22 * z, 0.074),
+                (root + 0.58 * x, y + 0.54, 0.55 * z, 0.055),
+                (root + 0.8 * x, y + 0.98, 0.74 * z, 0.028),
+            ],
+            "695346",
+            8,
+        )
 
 
 def grove():

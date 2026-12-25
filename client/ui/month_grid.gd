@@ -28,12 +28,21 @@ func show_month(offset: int):
 	cursor.day = 1
 	var header := HBoxContainer.new()
 	add_child(header)
-	header.add_child(ClayButton.new("‹", show_month.bind(-1), false))
+	var previous := ClayButton.new("‹", show_month.bind(-1), false)
+	previous.custom_minimum_size = Vector2(44, 44)
+	previous.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	header.add_child(previous)
 	var title := Label.new()
 	title.text = "%04d-%02d" % [cursor.year, month]
 	title.add_theme_color_override("font_color", PawmateColors.INK)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	header.add_child(title)
-	header.add_child(ClayButton.new("›", show_month.bind(1), false))
+	var next := ClayButton.new("›", show_month.bind(1), false)
+	next.custom_minimum_size = Vector2(44, 44)
+	next.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	header.add_child(next)
 	header.get_child(0).accessibility_name = strings.t("prevMonth")
 	header.get_child(2).accessibility_name = strings.t("nextMonth")
 	var scroll := ScrollContainer.new()
@@ -41,7 +50,8 @@ func show_month(offset: int):
 	add_child(scroll)
 	var grid := GridContainer.new()
 	grid.columns = 7
-	grid.add_theme_constant_override("h_separation", 0)
+	grid.add_theme_constant_override("h_separation", 2)
+	grid.add_theme_constant_override("v_separation", 3)
 	scroll.add_child(grid)
 	ClayScaffold.allow_scroll(grid, scroll)
 	for day in strings.t("weekdays").split(" "):
@@ -57,9 +67,26 @@ func show_month(offset: int):
 		var day := Time.get_date_string_from_unix_time(first + i * 86400)
 		if not day.begins_with(title.text):
 			break
-		var button := ClayButton.new(
-			str(i + 1) + ("•" if marked.has(day) else ""), selected.emit.bind(day), marked.has(day)
-		)
+		var button := ClayButton.new(str(i + 1), selected.emit.bind(day), marked.has(day))
 		button.accessibility_name = day
 		button.custom_minimum_size = Vector2(44, 44)
+		for state in ["normal", "hover", "pressed"]:
+			var style := PawmateColors.surface(
+				PawmateColors.MINT if marked.has(day) else PawmateColors.WELL,
+				7,
+				1,
+				not marked.has(day)
+			)
+			if day == Time.get_date_string_from_system():
+				style.border_color = PawmateColors.FOCUS
+				style.set_border_width_all(2)
+			button.add_theme_stylebox_override(state, style)
 		grid.add_child(button)
+	for i in range(grid.get_child_count() - 7, 42):
+		var empty := Panel.new()
+		empty.custom_minimum_size = Vector2(44, 44)
+		empty.add_theme_stylebox_override(
+			"panel", PawmateColors.surface(Color(PawmateColors.WELL, .45), 7, 0)
+		)
+		empty.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		grid.add_child(empty)

@@ -21,7 +21,7 @@ scene.render.resolution_percentage = 100
 scene.render.film_transparent = True
 scene.view_settings.view_transform = "Standard"
 scene.world = bpy.data.worlds.new("Milk")
-scene.world.color = (0.52, 0.46, 0.42)
+scene.world.color = (0.47, 0.56, 0.59)
 mat = clay.material.node_tree
 pigment = mat.nodes.new("ShaderNodeVertexColor")
 pigment.layer_name = "Pigment"
@@ -31,7 +31,7 @@ scene.camera = bpy.context.object
 scene.camera.data.type = "ORTHO"
 scene.camera.data.ortho_scale = 2.36
 scene.camera.rotation_euler = (-scene.camera.location).to_track_quat("-Z", "Y").to_euler()
-for loc, power, width in [((-3, -4, 5), 480, 4), ((4, -2, 2), 145, 4), ((0, 3, 4), 310, 3)]:
+for loc, power, width in [((-3, -4, 5), 410, 1.7), ((4, -2, 2), 145, 4), ((0, 3, 4), 310, 3)]:
     bpy.ops.object.light_add(type="AREA", location=loc)
     light = bpy.context.object
     light.rotation_euler = (-light.location).to_track_quat("-Z", "Y").to_euler()
@@ -40,11 +40,11 @@ for loc, power, width in [((-3, -4, 5), 480, 4), ((4, -2, 2), 145, 4), ((0, 3, 4
     light.data.size = width
 
 milk, peach, mint, cocoa, gold, berry, sky = (
-    "fff0cc",
-    "ff9163",
-    "66baa1",
-    "793f32",
-    "ffc253",
+    "f6f1e7",
+    "d98367",
+    "7fbcb1",
+    "455e5c",
+    "efbd70",
     "e25351",
     "81c4dc",
 )
@@ -105,6 +105,13 @@ for key in [
     "save",
     "send",
     "game",
+    "shikaku",
+    "kings",
+    "pipes",
+    "atoms",
+    "solo",
+    "coop",
+    "race",
     "mail",
     "land",
     "house",
@@ -275,6 +282,59 @@ for key in [
                 0.77,
                 rot=(0, 0, a),
             )
+    elif key in ("solo", "coop", "race"):
+        if key == "race":
+            for x, y, color in [(-0.38, -0.16, peach), (0.38, 0.16, mint)]:
+                bar((x, -0.73), (x, 0.75), 0.09, cocoa)
+                f((x + 0.18, y + 0.35, 0.14), (0.3, 0.27, 0.12), color, 0.28)
+            bar((-0.82, -0.76), (0.83, -0.76), 0.10, gold)
+        else:
+            centers = [0] if key == "solo" else [-0.42, 0.42]
+            for i, x in enumerate(centers):
+                color = mint if i == 0 else peach
+                f((x, -0.32, 0), (0.36, 0.44, 0.25), color, 0.45)
+                f((x, 0.31, 0.05), (0.35, 0.35, 0.3), milk)
+                for side in [-1, 1]:
+                    f((x + side * 0.115, 0.3, 0.32), (0.042, 0.058, 0.03), cocoa)
+            if key == "coop":
+                f((0, -0.26, 0.25), (0.2, 0.13, 0.12), gold)
+    elif key in ("shikaku", "kings", "pipes", "atoms"):
+        f((0, 0, 0), (0.91, 0.91, 0.17), milk, 0.32)
+        if key == "shikaku":
+            f((-0.41, 0.34, 0.19), (0.36, 0.48, 0.12), peach, 0.22)
+            f((0.37, 0.34, 0.19), (0.36, 0.48, 0.12), mint, 0.22)
+            f((0, -0.45, 0.19), (0.76, 0.28, 0.12), sky, 0.22)
+        elif key == "kings":
+            for x, y, color in [
+                (-0.4, 0.4, sky),
+                (0.4, 0.4, peach),
+                (-0.4, -0.4, gold),
+                (0.4, -0.4, mint),
+            ]:
+                f((x, y, 0.19), (0.36, 0.36, 0.1), color, 0.24)
+            f((0.35, 0.32, 0.36), (0.25, 0.12, 0.08), cocoa, 0.5)
+            for x in [0.17, 0.35, 0.53]:
+                bar((x, 0.34), (x, 0.59 if x == 0.35 else 0.51), 0.075, cocoa, 0.37)
+        elif key == "pipes":
+            for a, b in [
+                ((-0.65, 0.38), (0.26, 0.38)),
+                ((0.26, 0.38), (0.26, -0.51)),
+                ((0.26, -0.51), (0.72, -0.51)),
+            ]:
+                bar(a, b, 0.17, cocoa, 0.27)
+                bar(a, b, 0.115, sky, 0.39)
+            f((-0.65, 0.38, 0.4), (0.23, 0.23, 0.11), mint)
+        else:
+            for a, b in [
+                ((-0.48, 0.48), (0.48, 0.48)),
+                ((0.48, 0.48), (0.48, -0.48)),
+                ((-0.48, -0.48), (0.48, -0.48)),
+            ]:
+                bar(a, b, 0.067, cocoa, 0.24)
+            bar((-0.48, 0.34), (0.48, 0.34), 0.06, cocoa, 0.24)
+            for x in [-0.48, 0.48]:
+                for y in [-0.48, 0.48]:
+                    f((x, y, 0.32), (0.244, 0.244, 0.14), sky if x == y else peach)
     elif key == "game":
         f((0, 0, 0), (0.79, 0.79, 0.44), peach, 0.46, n=32)
         for x, y in [(0, 0), (0.4, 0.4), (-0.4, -0.4), (-0.4, 0.4), (0.4, -0.4)]:
