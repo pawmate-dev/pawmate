@@ -139,10 +139,14 @@ func _init(owner_app, server_url_value := ""):
 	_gap(server_body, PawmateSpace.SMALL)
 	var status_label := Label.new()
 	status_label.text = _connection_label()
+	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	status_label.add_theme_font_size_override("font_size", 14)
 	status_label.add_theme_color_override("font_color", PawmateColors.INK)
 	server_body.add_child(status_label)
-	var retry := PawmateTextButton.new(l10n.t("revalidateConnection"), func(): app.state.sync())
+	var retry := PawmateTextButton.new(
+		l10n.t("revalidateConnection"), func(): app.state.sync(), "", PawmateColors.INK, true
+	)
 
 	server_body.add_child(retry)
 	_gap(column, PawmateSpace.LARGE)
@@ -162,7 +166,13 @@ func _init(owner_app, server_url_value := ""):
 	recovery_help.add_theme_constant_override("line_spacing", 2)
 	access_body.add_child(recovery_help)
 	access_body.add_child(
-		PawmateTextButton.new(l10n.t("restoreAccess"), func(): app.open_recovery_from_modal())
+		PawmateTextButton.new(
+			l10n.t("restoreAccess"),
+			func(): app.open_recovery_from_modal(),
+			"",
+			PawmateColors.INK,
+			true
+		)
 	)
 	access_body.add_child(ClayButton.new(l10n.t("openMailbox"), app.login))
 	var body := ClayScaffold.scroll_body(column, [24, 24, 24, 24])
@@ -189,6 +199,8 @@ func _connection_label() -> String:
 static func _card_title(text: String) -> Label:
 	var label := Label.new()
 	label.text = text
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.add_theme_font_size_override("font_size", 22)
 	label.add_theme_color_override("font_color", PawmateColors.INK)
 	return label

@@ -340,6 +340,7 @@ func check():
 	var options: Control = app.modal_card.get_child(0).body
 	await check_scroll(app, options.find_children("*", "Button", true, false)[0])
 	check_world_preview(app.room, options)
+	await check_settings_width(app)
 	app.close_modal()
 	app.close_modal()
 	app.show_language_dialog()
@@ -878,6 +879,26 @@ func check_snow(room):
 	room.partner.position = other
 	room.zoom = zoom
 	snow.set_winter(previous)
+
+
+## English settings copy wraps inside a 360px phone's modal budget.
+func check_settings_width(app):
+	var previous_locale = app.l10n
+	var previous_demo: bool = app.demo
+	var previous_online: bool = app.state.online
+	app.l10n = AppLocalizations.load_locale("en")
+	app.demo = false
+	app.state.online = false
+	var page = preload("res://ui/features/pairing/settings_page.gd").new(
+		app, "https://home.example.test"
+	)
+	root.add_child(page)
+	await process_frame
+	assert(page.get_combined_minimum_size().x <= 360 * .88 - 12)
+	page.free()
+	app.l10n = previous_locale
+	app.demo = previous_demo
+	app.state.online = previous_online
 
 
 ## Drive both debug controls through their native signals, including a
