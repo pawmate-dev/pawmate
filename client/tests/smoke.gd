@@ -121,6 +121,10 @@ func check():
 	var page_skin := app.modal_card.get_theme_stylebox("panel") as StyleBoxFlat
 	assert(page_skin and page_skin.bg_color.is_equal_approx(PawmateColors.PAPER))
 	var games = app.modal_card.get_child(0)
+	assert(games.actions.size() == 1 and games.actions[0] == games.calendar_action)
+	assert(games.calendar_action.visible)
+	assert(games.calendar_action.accessibility_name == app.l10n.t("calendar"))
+	assert(games.calendar_action.get_parent().get_parent() == games.get_child(0))
 	check_game_unfold(app.modal)
 	await check_game_grid(app)
 	var library = games.library
@@ -162,11 +166,14 @@ func check():
 		assert(slider.value == roundf(stop) and games.difficulty == roundi(stop))
 	slider.value = 1
 	assert(games.title == app.l10n.t("pipes"))
+	assert(not games.calendar_action.visible)
 	app.play.start("pipes", "solo")
 	assert(games.board_view.puzzle.cell_count == 25)
 	assert(games.board_view.get_parent() == games.column)
+	assert(not games.calendar_action.visible)
 	games.menu()
 	assert(games.library == library and library.visible)
+	assert(games.calendar_action.visible)
 	app.play.start("shikaku", "solo")
 	await process_frame
 	var board = games.board_view

@@ -5,7 +5,7 @@ const Catalog = preload("res://games/catalog.gd")
 const GameStatus = preload("res://ui/design/components/game_status.gd")
 var play
 var library: GridContainer
-var calendar_button: Button
+var calendar_action: Button
 var setup: VBoxContainer
 var tutorial: Control
 var reading_font: Font
@@ -29,7 +29,10 @@ func _init(app):
 	reduced = app.reduced_motion
 	locale = app.l10n
 	close_page = app.close_modal
-	super(locale.t("games"), pages, [], go_back)
+	calendar_action = ClayIconButton.new(
+		locale.t("calendar"), MaterialIcon.create("calendar_month_outlined", 24.0), calendar
+	)
+	super(locale.t("games"), pages, [calendar_action], go_back)
 	reading_font = PawmateTheme.font(400)
 	if locale.language_code == "zh":
 		reading_font = Catalog.face("NotoSansSC-Medium", reading_font)
@@ -100,6 +103,7 @@ func refresh():
 		return
 	change_page(play.phase, play.phase == "idle")
 	set_title(locale.t("games" if stage == "idle" else play.game))
+	calendar_action.visible = stage in ["idle", "done"]
 	if stage in ["offer", "waiting", "done", "unavailable"]:
 		column.add_child(
 			GameStatus.new(play, locale, reading_font if locale.language_code == "zh" else null)
@@ -114,8 +118,6 @@ func refresh():
 				for id in play.GAMES:
 					library.add_child(game_card(id))
 				column.add_child(library)
-				calendar_button = ClayButton.new(locale.t("calendar"), calendar)
-				column.add_child(calendar_button)
 		"offer", "waiting":
 			if stage == "offer":
 				option("joinRound", play.accept, true)
@@ -137,7 +139,6 @@ func refresh():
 				refresh_budget()
 		"done":
 			option("again", play.start.bind(play.game, play.mode, play.difficulty), true)
-			option("calendar", calendar)
 		_:
 			option("build_cancel", menu)
 
@@ -158,6 +159,7 @@ func select_game(id: String, backwards := false):
 	selected_game = id
 	change_page("select", backwards)
 	set_title(locale.t(id))
+	calendar_action.visible = false
 	if not setup:
 		setup = VBoxContainer.new()
 		setup.add_theme_constant_override("separation", 10)
@@ -291,6 +293,7 @@ func update_scores():
 func calendar():
 	change_page("calendar")
 	set_title(locale.t("calendar"))
+	calendar_action.visible = false
 	var picker = preload("res://ui/month_grid.gd").new(locale, play.history())
 	column.add_child(picker)
 	picker.selected.connect(report)
