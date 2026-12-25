@@ -184,7 +184,8 @@ static func wall(
 	kind: String,
 	pack: Node3D,
 	street := false,
-	facing := 1
+	facing := 1,
+	bedside := 0
 ):
 	var node := Node3D.new()
 	root.add_child(node)
@@ -295,6 +296,8 @@ static func wall(
 		ink.box(Vector3.UP * 2.22, Vector3(2, .09, .2), Color("#625443"))
 		if kind in ["art", "back"]:
 			ink.box(Vector3(0, 2.3, .18 if kind == "art" else -.18), Vector3(1, .08, .21), ROSE)
+	if bedside:
+		hang_calendar(node, bedside)
 	ink.bake(node)
 	# Cutaways scale the visible group only. Share meshes with an unscaled
 	# shadow-only sibling, including frames and wall-mounted decorations.
@@ -335,6 +338,7 @@ static func house(
 			dot.y = terrain.ground(dot).y
 			ink.oval(dot + Vector3.UP * .055, Vector3(.085, .04, .085), PawmateColors.PAPER, 8)
 		Plan.Outdoor.grid(ink, origin, terrain)
+	var calendars := {}
 	for id in plan:
 		if not id.contains(","):
 			continue
@@ -390,6 +394,18 @@ static func house(
 				else:
 					Paint.block(root, at, Vector3(2, 2, .16))
 				continue
+			var side := 0
+			if kind == "wall":
+				var offset := Vector2i.RIGHT if vertical else Vector2i.DOWN
+				for signum in [1, -1]:
+					var bed := Vector2i(int(fields[0]), int(fields[1]))
+					if signum < 0:
+						bed -= offset
+					if str(plan.get(Plan.key(bed.x, bed.y), "")).begins_with("bed"):
+						if not calendars.has(bed):
+							calendars[bed] = true
+							side = signum
+							break
 			var next := Vector2i(int(fields[0]), int(fields[1]))
 			var previous := next - (Vector2i.RIGHT if vertical else Vector2i.DOWN)
 			var facing := (
@@ -408,10 +424,36 @@ static func house(
 				kind,
 				pack,
 				street,
-				facing
+				facing,
+				side
 			)
 	ink.bake(root)
 	const Roof = preload("res://world/roof.gd")
 	if not storefront:
 		Roof.build(root, plan, terrain)
 	return root
+
+
+## The pivot stays on the floor for range checks. Only the visible wall
+## owns the target so shadow copies never open a second calendar.
+static func hang_calendar(wall_node: Node3D, side: int):
+	var anchor := Node3D.new()
+	anchor.name = "BedCalendar"
+	anchor.position = Vector3(-.49, 0, .13 * side)
+	anchor.rotation.y = PI if side < 0 else 0.0
+	wall_node.add_child(anchor)
+	var ink := Paint.new()
+	ink.box(Vector3(0, 1.43, 0), Vector3(.82, .84, .09), WOOD)
+	ink.box(Vector3(0, 1.43, .05), Vector3(.78, .8, .05), CREAM)
+	ink.box(Vector3(0, 1.74, .08), Vector3(.8, .2, .06), ROSE)
+	for x in [-.22, .22]:
+		ink.oval(Vector3(x, 1.84, .1), Vector3(.045, .1, .04), WOOD)
+	for row in 3:
+		for col in 4:
+			var marked := row == 1 and col == 2
+			ink.oval(
+				Vector3((col - 1.5) * .17, 1.52 - row * .17, .085),
+				Vector3(.06, .06, .018) if marked else Vector3(.035, .035, .014),
+				ROSE if marked else WOOD
+			)
+	ink.bake(anchor)

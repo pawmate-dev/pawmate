@@ -7,6 +7,7 @@
 extends SceneTree
 const Play = preload("res://core/play.gd")
 const Climate = preload("res://world/climate.gd")
+const Countdown = preload("res://ui/countdowns.gd")
 
 
 ## Deferred entry point so SceneTree is ready before nodes are added.
@@ -70,6 +71,8 @@ func check():
 	await check_snow(room)
 	await check_daylight(room, app)
 	await capture("entry")
+	await check_periods(app)
+	await check_countdowns(app)
 	tap_at(room.camera.unproject_position(room.mailbox.global_position + Vector3.UP * .8))
 	assert(app.modal_kind == "mailbox" and not room.active)
 	if DisplayServer.get_name() != "headless":
@@ -600,6 +603,54 @@ func check_cutaway(room):
 	assert(room.walls.any(func(wall): return wall.scale.y < .3))
 	for mesh in shadows:
 		assert(mesh.is_visible_in_tree() and mesh.global_transform == shadows[mesh])
+
+
+## Exercise a wall tap and leap day without touching the device's private file.
+func check_periods(app):
+	var room = app.room
+	var anchor = room.building.find_child("BedCalendar", true, false)
+	assert(anchor and not app.interactions.reachable(anchor))
+	var origin = room.player.position
+	var focus = room.focus
+	var yaw = room.yaw
+	room.player.position = Vector3(-3, 0, -5)
+	room.focus = Vector3(-3, 0, -6)
+	room.yaw = .8
+	room.adjust_camera()
+	var saved = app.state.period_starts
+	var locked = app.state.period_locked
+	var persistent = app.state.period_persistent
+	app.state.period_starts = {}
+	app.state.period_locked = true
+	app.interactions.select(
+		room.camera.unproject_position(anchor.global_position + Vector3.UP * 1.43)
+	)
+	assert(app.modal_kind == "periodCalendar" and not room.active)
+	var page = app.modal_card.get_child(0)
+	page.month = 2024 * 12 + 1
+	page.show_month(0)
+	var button = page.grid.get_child(-1)
+	assert(button.accessibility_name == "2024-02-29")
+	button.pressed.emit()
+	assert(page.covered.size() == 7 and button.primary)
+	page.show_month(1)
+	assert(page.cells["2024-03-06"].primary and not page.cells["2024-03-07"].primary)
+	page.cells["2024-03-06"].pressed.emit()
+	assert(page.covered.is_empty() and app.state.period_starts.is_empty())
+	page.show_month(-1)
+	page.grid.get_child(-1).pressed.emit()
+	assert(page.grid.get_child(-1).primary)
+	await capture("period-calendar")
+	page.grid.get_child(-1).pressed.emit()
+	assert(app.state.period_starts.is_empty())
+	app.close_modal()
+	app.state.period_starts = saved
+	app.state.period_locked = locked
+	app.state.period_persistent = persistent
+	room.player.position = origin
+	room.focus = focus
+	room.yaw = yaw
+	room.adjust_camera()
 
 
 ## Route screen taps through the real GUI and world gesture recognizers.
@@ -1203,3 +1254,60 @@ func check_difficulty_drag():
 	slider.snap.custom_step(.2)
 	assert(slider.offset == 1.)
 	viewport.queue_free()
+
+
+## Exercise the guest form without reading or writing any personal dates.
+func check_countdowns(app):
+	assert(Countdown.valid_date("2028-02-29"))
+	assert(not Countdown.valid_date("2027-02-29"))
+	assert(not Countdown.valid_date("2027-04-31"))
+	assert(not Countdown.valid_date("2027-13-01"))
+	assert(not Countdown.valid_date(""))
+	assert(Countdown.days_until("2027-01-01", "2026-12-31") == 1)
+	assert(Countdown.days_until("2028-02-28", "2028-03-01") == -2)
+	assert(Countdown.days_until("2027-05-20", "2027-05-20") == 0)
+	var previous = app.state.vault
+	var previous_days = app.state.guest_days
+	app.state.vault = preload("res://core/vault.gd").new()
+	app.state.guest_days = []
+	app.open_countdowns()
+	app.add_countdown()
+	var form = app.modal_card.get_child(0)
+	form.event_field.text = "  "
+	form.date_field.pressed.emit()
+	var picker = app.dialog
+	picker.year.select(2028)
+	picker.month.select(1)
+	picker.day.select(31)
+	picker.month.step_by(1)
+	assert(picker.day.value == 29)
+	picker.year.select(2100)
+	assert(picker.day.value == 28)
+	picker.year.select(2000)
+	assert(picker.day.maximum == 29)
+	picker.year.select(2028)
+	picker.day.select(29)
+	await process_frame
+	await process_frame
+	assert(picker.year.size.x >= 68 and picker.year.rows[3].size.x >= 68)
+	await capture("countdown-wheels")
+	picker.confirm()
+	assert(form.target == "2028-02-29")
+	form.open_picker()
+	assert(app.dialog.year.value == 2028 and app.dialog.day.value == 29)
+	app.dialog.month.step_by(1)
+	app.back()
+	assert(form.target == "2028-02-29" and not is_instance_valid(app.dialog))
+	form.submit()
+	assert(app.state.countdowns().is_empty())
+	form.event_field.text = "  Test  "
+	form.submit()
+	assert(app.modal_kind == "countdowns")
+	var entry: Dictionary = app.state.countdowns().front()
+	assert(entry.event == "Test" and entry.date == "2028-02-29" and entry.pending_id.length() == 32)
+	assert(app.toast_panel.visible)
+	app.toast_panel.hide()
+	await capture("countdowns")
+	app.back()
+	app.state.vault = previous
+	app.state.guest_days = previous_days

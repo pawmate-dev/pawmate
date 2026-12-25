@@ -12,6 +12,86 @@ const Assets = preload("res://world/assets.gd")
 const Room = preload("res://world/room.gd")
 
 
+## Drive offline changes through the same API as periodic synchronization.
+func verify_countdowns(alice, bob):
+	for session in [alice, bob]:
+		session.active = false
+		while session.days_busy:
+			await process_frame
+	assert(alice.countdowns().size() == 1 and alice.countdowns()[0].event == "Trip")
+	await poll_days(alice)
+	await poll_days(bob)
+	assert(bob.countdowns()[0].event == "Trip")
+	bob.change_day(bob.countdowns()[0], "Holiday", "2028-03-01")
+	await poll_days(bob)
+	alice.change_day(alice.countdowns()[0], "", "")
+	await poll_days(alice)
+	assert(alice.countdowns()[0].event == "Holiday")
+	alice.change_day(alice.countdowns()[0], "", "")
+	await poll_days(alice)
+	await poll_days(bob)
+	assert(bob.countdowns().is_empty())
+	alice.active = true
+	bob.active = true
+
+
+## Keep the background poller from racing deterministic assertions.
+func poll_days(session):
+	session.active = true
+	await session.sync_days()
+	session.active = false
+	assert(not session.days_failed and session.data.day_queue.is_empty())
+
+
+## Drive both devices manually, including simultaneous marks and a stale retry.
+func verify_periods(alice, bob):
+	for session in [alice, bob]:
+		session.active = false
+		while session.periods_busy:
+			await process_frame
+	var date := "2028-02-29"
+	alice.period_starts = {"2027-12-01": true}
+	assert(alice.visible_periods().is_empty())
+	alice.toggle_period(date)
+	bob.toggle_period(date)
+	var stale = alice.data.period_queue.duplicate(true)
+	await poll_periods(alice)
+	await poll_periods(bob)
+	assert(bob.visible_periods() == {date: true})
+	bob.toggle_period(date)
+	await poll_periods(bob)
+	alice.data.period_queue = stale
+	await poll_periods(alice)
+	assert(alice.visible_periods().is_empty() and alice.data.period_conflict)
+	alice.toggle_period(date)
+	await poll_periods(alice)
+	await poll_periods(bob)
+	assert(bob.visible_periods().has(date))
+	alice.share_local_periods()
+	await poll_periods(alice)
+	await poll_periods(bob)
+	assert(bob.visible_periods().has("2027-12-01") and bob.countdowns().is_empty())
+	alice.active = true
+	bob.active = true
+
+
+## Retry until a background poll releases the busy guard and state arrives.
+func sync_until(session, condition: Callable, timeout := 5000):
+	var deadline := Time.get_ticks_msec() + timeout
+	while not condition.call() and Time.get_ticks_msec() < deadline:
+		await session.sync()
+		await process_frame
+	assert(condition.call())
+
+
+## One queued operation is acknowledged in each request.
+func poll_periods(session):
+	session.active = true
+	await session.sync_periods()
+	session.active = false
+	assert(not session.periods_failed and session.data.period_queue.is_empty())
+
+
 ## Deferred entry point; reads the server address from user args.
 func _initialize():
 	check.call_deferred()
@@ -35,7 +115,13 @@ func check():
 		"pairing/invites", {"server_url": address, "profile": profile}
 	)
 	assert(invite is Dictionary)
+	# A guest date must survive creating an invitation and waiting for acceptance.
+	alice.guest_days = [{"event": "Private", "date": "2027-01-01"}]
+	alice.change_day({}, "Trip", "2028-02-29")
+	var pending_id: String = alice.guest_days.front().pending_id
 	alice.start(invite, "inviter")
+	assert(alice.guest_days.size() == 1 and alice.guest_days.front().event == "Private")
+	assert(alice.data.day_queue.front().id == pending_id)
 	var link := API.invitation(invite.invite_url)
 	assert(link.server == address)
 	profile.nickname = "Rabbit"
@@ -49,6 +135,8 @@ func check():
 		await session.sync()
 		assert(session.online)
 	assert(alice.data.pair_id == bob.data.pair_id)
+	await verify_countdowns(alice, bob)
+	await verify_periods(alice, bob)
 	var model = await alice.download_world()
 	var digest := API.digest(model)
 	var manifest := Assets.catalog(model)
@@ -127,11 +215,11 @@ func check():
 	alice.online = false
 	alice.enqueue({"text": "你好"})
 	assert(alice.vault.read().outbox.size() == 1)
-	await alice.sync()
+	await sync_until(alice, func(): return alice.data.outbox.is_empty())
 	while alice.sending:
 		await process_frame
 	assert(alice.data.outbox.is_empty())
-	await bob.sync()
+	await sync_until(bob, func(): return bob.data.history.size() >= 1)
 	assert(bob.data.history.size() == 1 and bob.data.unread == 1)
 	var read = await bob.api.request("chat/read", {"message_id": int(bob.data.history[0].id)})
 	assert(read.read_id == 1)
@@ -142,7 +230,7 @@ func check():
 	while alice.sending:
 		await process_frame
 	assert(alice.data.outbox.is_empty())
-	await bob.sync()
+	await sync_until(bob, func(): return bob.data.history.size() >= 3)
 	assert(bob.data.history.size() == 3 and bob.data.history[2].text == "after photo")
 	var photo: Dictionary = bob.data.history[1]
 	var view := ChatAttachmentView.new(
