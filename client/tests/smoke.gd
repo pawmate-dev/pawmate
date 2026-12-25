@@ -845,6 +845,11 @@ func verify_puzzles():
 				assert(puzzle.width == widths.get(key, [5, 7, 9])[difficulty])
 				match key:
 					"kings":
+						var districts := {}
+						for region in puzzle.regions:
+							districts[region] = districts.get(region, 0) + 1
+						assert(districts.size() == puzzle.width)
+						assert(not districts.values().has(1))
 						for y in puzzle.width:
 							var i: int = puzzle.solution[y] + y * puzzle.width
 							puzzle.play(i, i)

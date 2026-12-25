@@ -1,6 +1,7 @@
 """Reject non-playable tutorial fragments and compute missing replay moves."""
 
 import itertools
+from collections import Counter
 from functools import lru_cache
 
 
@@ -149,6 +150,10 @@ def replay(key, level):
             s = line.lower()
             if s.count("c") != w // 2 or "ccc" in s or "ooo" in s:
                 return False
+    if key == "Queens":
+        # Every colour district must contain at least two cells.
+        sizes = Counter(cells)
+        return len(sizes) == w and all(size >= 2 for size in sizes.values())
     if key == "Kami":
         board = cells.copy()
         for start, tint in rest[0]:

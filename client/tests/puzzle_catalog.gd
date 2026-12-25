@@ -55,6 +55,10 @@ func solve(id: String, board) -> bool:
 						break
 					board.play(i, i)
 		"kings":
+			var districts := {}
+			for region in board.regions:
+				districts[region] = districts.get(region, 0) + 1
+			assert(not districts.values().has(1))
 			for y in board.height:
 				var pos: int = y * board.width + board.solution[y]
 				board.play(pos, pos)

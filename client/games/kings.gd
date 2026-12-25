@@ -10,9 +10,13 @@ func load_level(record: Array):
 		solution.append(int(col))
 
 
+## Every district must hold at least two cells. Reserve one neighbour for each
+## seed before the growth phase so no district can be surrounded while still
+## a singleton; retry seeds if those reservations collide.
 func generate():
-	while solution.size() < width:
+	while true:
 		solution.clear()
+		regions.fill(0)
 		for y in width:
 			var options := []
 			for x in width:
@@ -21,23 +25,49 @@ func generate():
 			if not options:
 				break
 			solution.append(options[rng.randi_range(0, options.size() - 1)])
-	var frontier := []
-	for y in width:
-		var i: int = y * width + solution[y]
-		regions[i] = y + 1
-		frontier.append(i)
-	while frontier:
-		var k := rng.randi_range(0, frontier.size() - 1)
-		var i: int = frontier[k]
-		var start := rng.randi_range(0, 3)
-		frontier.remove_at(k)
-		for d in 4:
-			var j := neighbor(i, (start + d) % 4)
-			if j >= 0 and not regions[j]:
-				regions[j] = regions[i]
-				frontier.append(j)
-				frontier.append(i)
+		if solution.size() < width:
+			continue
+		var frontier := []
+		for y in width:
+			var i: int = y * width + solution[y]
+			regions[i] = y + 1
+		var complete := true
+		for y in width:
+			var i: int = y * width + solution[y]
+			var start := rng.randi_range(0, 3)
+			var grown := false
+			for d in 4:
+				var j := neighbor(i, (start + d) % 4)
+				if j >= 0 and not regions[j]:
+					regions[j] = y + 1
+					grown = true
+					break
+			if not grown:
+				complete = false
 				break
+		if not complete:
+			continue
+		for i in cell_count:
+			if regions[i] == 0:
+				continue
+			for d in 4:
+				var j := neighbor(i, d)
+				if j >= 0 and not regions[j]:
+					frontier.append(i)
+					break
+		while frontier:
+			var k := rng.randi_range(0, frontier.size() - 1)
+			var i: int = frontier[k]
+			var start := rng.randi_range(0, 3)
+			frontier.remove_at(k)
+			for d in 4:
+				var j := neighbor(i, (start + d) % 4)
+				if j >= 0 and not regions[j]:
+					regions[j] = regions[i]
+					frontier.append(j)
+					frontier.append(i)
+					break
+		return
 
 
 func play(a: int, _b: int):
