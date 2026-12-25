@@ -223,7 +223,7 @@ func mailbox_only():
 	bubble.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	bubble.position.y -= get_viewport().get_visible_rect().size.x * .36
 	if not demo and not state.data.has("me"):
-		state.data.me = [.55, 2.85] if state.data.role == "inviter" else [1.7, 2.85]
+		state.data.me = [.55, -1.15] if state.data.role == "inviter" else [1.7, -1.15]
 
 
 ## Handles Android keyboard insets, snackbar expiry and periodic room ticks/partner interpolation.

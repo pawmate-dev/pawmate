@@ -59,7 +59,7 @@ func capture():
 	root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 	root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	app.canvas.hide()
-	room.focus = Vector3(0, 1, 2)
+	room.focus = Vector3(0, 1, -2)
 	room.camera.size = 15
 	room.camera.position = room.focus + room.camera.basis.z * 40
 	await shot("garden")
@@ -77,7 +77,7 @@ func capture():
 	weather.publish(room, 0.)
 	weather.drops.visible = false
 	room.camera.size = 5
-	room.camera.position = Vector3(1, .85, 5.3) + room.camera.basis.z * 40
+	room.camera.position = Vector3(1, .85, 1.3) + room.camera.basis.z * 40
 	await shot("pair")
 	room.camera.size = 13
 	room.camera.position = Vector3(1, 0, 18) + room.camera.basis.z * 40
@@ -95,7 +95,7 @@ func capture():
 	room.daylight.set_time(10, 30)
 	room.camera.rotation_degrees = Vector3(-31, 11, 0)
 	room.camera.size = 12
-	room.camera.position = Vector3(0, 1.45, 2.1) + room.camera.basis.z * 40
+	room.camera.position = Vector3(0, 1.45, -1.9) + room.camera.basis.z * 40
 	weather.publish(room, 0.)
 	await shot("house")
 	room.daylight.set_time(21, 0)
@@ -104,15 +104,15 @@ func capture():
 	room.daylight.set_time(10, 30)
 	weather.publish(room, 0.)
 	room.camera.rotation_degrees = Vector3(-44, 30, 0)
-	room.player.position = Vector3(1.35, 0, 1.6)
+	room.player.position = Vector3(1.35, 0, -2.4)
 	room.update_cutaway()
 	room.camera.size = 10
-	room.camera.position = Vector3.ZERO + room.camera.basis.z * 40
+	room.camera.position = Vector3(0, 0, -4) + room.camera.basis.z * 40
 	await shot("inside")
 	room.camera.size = 6
-	room.camera.position = Vector3(2, .6, 0) + room.camera.basis.z * 40
+	room.camera.position = Vector3(2, .6, -4) + room.camera.basis.z * 40
 	await shot("living")
-	room.player.position = Vector3(.18, 0, 5.46)
+	room.player.position = Vector3(.18, 0, 1.46)
 	room.update_cutaway()
 	room.camera.rotation_degrees = Vector3(-58, 0, 0)
 	room.zoom = room.terrain.MIN_ZOOM
@@ -134,7 +134,7 @@ func capture():
 	room.camera.rotation_degrees = Vector3(-27, 17, 0)
 	room.camera.position = Vector3(0, 14, -35) + room.camera.basis.z * 300
 	await shot("bay")
-	room.focus = Vector3(0, 1, 3)
+	room.focus = Vector3(0, 1, -1)
 	room.zoom = 1.
 	weather.publish(room, 0.)
 	room.adjust_camera()

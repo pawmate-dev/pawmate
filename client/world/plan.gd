@@ -47,21 +47,24 @@ static func key(x: int, z: int, side := "f") -> String:
 ## Starting footprint and openings for an unedited couple.
 static func initial() -> Dictionary:
 	var plan := Outdoor.migrate({})
+	# Align the front wall with the shop fronts at z = 0 so the shared
+	# walkway runs in front of every door instead of through this house.
 	for x in range(-2, 2):
-		for z in range(-2, 2):
+		for z in range(-4, 0):
 			plan[key(x, z)] = "floor"
-		plan[key(x, -2, "h")] = "window" if x in [-1, 1] else "wall"
-		plan[key(x, 2, "h")] = "door" if x == 0 else "wall"
-		plan[key(-2, x, "v")] = "wall"
-		plan[key(2, x, "v")] = "window" if x == 0 else "wall"
-		plan[key(0, x, "v")] = "door" if x == 0 else "wall"
-	plan["-1,2,h"] = "window"
-	plan["-2,-2,f"] = "bed0"
-	plan["-1,-2,f"] = "pot0"
-	plan["0,-2,f"] = "sofa0"
-	plan["1,-1,f"] = "table0"
-	plan["-2,-2,h"] = "art"
-	plan["-2,1,f"] = "pot0"
+		plan[key(x, -4, "h")] = "window" if x in [-1, 1] else "wall"
+		plan[key(x, 0, "h")] = "door" if x == 0 else "wall"
+	for z in range(-4, 0):
+		plan[key(-2, z, "v")] = "wall"
+		plan[key(2, z, "v")] = "window" if z == -2 else "wall"
+		plan[key(0, z, "v")] = "door" if z == -2 else "wall"
+	plan["-1,0,h"] = "window"
+	plan["-2,-4,f"] = "bed0"
+	plan["-1,-4,f"] = "pot0"
+	plan["0,-4,f"] = "sofa0"
+	plan["1,-3,f"] = "table0"
+	plan["-2,-4,h"] = "art"
+	plan["-2,-1,f"] = "pot0"
 	return plan
 
 

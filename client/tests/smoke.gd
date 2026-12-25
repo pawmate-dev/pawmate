@@ -107,14 +107,14 @@ func check():
 	assert(app.modal.frozen.texture != null and app.modal.frozen.material == null)
 	assert(app.modal.find_children("*", "BackBufferCopy", true, false).is_empty())
 	assert(app.modal.backdrop.color.is_equal_approx(PawmateColors.GAME_SCRIM))
-	assert(app.modal_card.color.is_equal_approx(PawmateColors.PAPER))
+	assert(app.modal_card.get_theme_stylebox("panel") is StyleBoxEmpty)
 	var games = app.modal_card.get_child(0)
 	await check_game_grid(app)
 	var library = games.library
 	games.select_game("pipes")
 	await process_frame
 	await process_frame
-	assert(app.modal_card.color.is_equal_approx(PawmateColors.PAPER))
+	assert(app.modal_card.get_theme_stylebox("panel") is StyleBoxEmpty)
 	assert(app.modal.frozen.texture != null and app.modal.frozen.material == null)
 	assert(games.tutorial.cards[2].get_child_count() == 1)
 	games.tutorial.jump(2)
@@ -123,6 +123,7 @@ func check():
 	assert(games.title == app.l10n.t("pipes"))
 	app.play.start("pipes", "solo")
 	assert(games.board_view.puzzle.cell_count == 25)
+	assert(games.board_view.get_parent() == games.column)
 	games.menu()
 	assert(games.library == library and library.visible)
 	app.play.start("shikaku", "solo")
@@ -167,8 +168,8 @@ func check():
 	assert(room.editing)
 	app.builder_panel.finish(false)
 	app.toast_panel.hide()
-	room.player.position = Vector3(.55, 0, 2.85)
-	room.partner.position = Vector3(1.7, 0, 2.85)
+	room.player.position = Vector3(.55, 0, -1.15)
+	room.partner.position = Vector3(1.7, 0, -1.15)
 	room.partner_target = room.partner.position
 	room.zoom = 1
 	room.yaw = PI / 6
@@ -207,7 +208,7 @@ func check():
 	)
 	app.builder_panel.place(Vector3(-1, 0, 7))
 	assert(app.builder_panel.hint.text == app.l10n.t("outsidePlot"))
-	app.builder_panel.place(Vector3(5, 0, 3))
+	app.builder_panel.place(Vector3(5, 0, -1))
 	assert(room.roof.get_aabb().size.x > width and not room.roof.visible)
 	app.builder_panel.undo()
 	assert(is_equal_approx(room.roof.get_aabb().size.x, width))
@@ -215,11 +216,11 @@ func check():
 	for down in [true, false]:
 		var tap := InputEventScreenTouch.new()
 		tap.pressed = down
-		tap.position = room.camera.unproject_position(Vector3(3, 0, 3))
+		tap.position = room.camera.unproject_position(Vector3(3, 0, -1))
 		root.push_input(tap, true)
-	assert(room.plan["1,1,f"] == "pot0")
+	assert(room.plan["1,-1,f"] == "pot0")
 	app.builder_panel.undo()
-	assert(room.plan["1,1,f"] == "floor")
+	assert(room.plan["1,-1,f"] == "floor")
 	app.builder_panel.finish(false)
 	room.zoom = .35
 	room.adjust_camera()
@@ -243,9 +244,9 @@ func check():
 	room.adjust_camera()
 	await physics_frame
 	assert(
-		not room.player.test_move(Transform3D(Basis.IDENTITY, Vector3(1, 0, 3)), Vector3(0, 0, 2))
+		not room.player.test_move(Transform3D(Basis.IDENTITY, Vector3(1, 0, -1)), Vector3(0, 0, 2))
 	)
-	assert(room.player.test_move(Transform3D(Basis.IDENTITY, Vector3(-1, 0, 3)), Vector3(0, 0, 2)))
+	assert(room.player.test_move(Transform3D(Basis.IDENTITY, Vector3(-1, 0, -1)), Vector3(0, 0, 2)))
 	room.touch(0, Vector2(70, 700), true)
 	room.drag(0, Vector2(120, 700))
 	var start: Vector3 = room.player.position
@@ -376,10 +377,10 @@ func check_cutaway(room):
 				assert(mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
 				shadows[mesh] = mesh.global_transform
 	assert(shadows.size() >= room.walls.size() and not shadows.is_empty())
-	room.player.position = Vector3(1, 0, 5.35)
+	room.player.position = Vector3(1, 0, 1.35)
 	room.adjust_camera()
 	assert(room.roof.visible)
-	room.focus = Vector3(0, .6, -1)
+	room.focus = Vector3(0, .6, -4)
 	room.adjust_camera()
 	assert(room.roof.visible)
 	room.focus = room.center
@@ -413,7 +414,7 @@ func tap_at(point: Vector2):
 func check_furniture(app):
 	var room = app.room
 	var origin: Vector3 = room.player.position
-	room.player.position = Vector3(2.5, 0, .4)
+	room.player.position = Vector3(2.5, 0, -3.6)
 	room.adjust_camera()
 	for entry in app.interactions.targets:
 		if entry.node.get_meta("furnishing", "") == "table":
@@ -682,12 +683,12 @@ func check_partner_motion(room):
 	var facing: float = room.partner.rotation.y
 	# These valid front-door contacts used to jump to (-4.5, -4.5).
 	for point in [
-		Vector3(.67, 0, 4), Vector3(1.33, 0, 4), Vector3(1.6, 0, 4.435), Vector3(.63, 0, 4.31)
+		Vector3(.67, 0, 0), Vector3(1.33, 0, 0), Vector3(1.6, 0, .435), Vector3(.63, 0, .31)
 	]:
 		room.receive_partner(point, 0.)
 		assert(room.partner_target.is_equal_approx(point))
 		assert(room.safe_point(point).is_equal_approx(point))
-	var blocked := Vector3(.16, 0, 4)
+	var blocked := Vector3(.16, 0, 0)
 	var recovered: Vector3 = room.safe_point(blocked)
 	assert(recovered != blocked and recovered.distance_to(blocked) <= .51)
 	room.partner.position = Vector3(-2, 0, 6)

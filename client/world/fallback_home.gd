@@ -48,8 +48,8 @@ static func build(pack: Node3D = null) -> Node3D:
 	root.name = "Island"
 	root.set_meta("island", true)
 	preload("res://world/island.gd").new().build(root, pack)
-	character(root, "Inviter", Vector3(.55, 0, 2.85), ROSE, pack)
-	character(root, "Invitee", Vector3(1.7, 0, 2.85), Color("#6cbfc6"), pack)
+	character(root, "Inviter", Vector3(.55, 0, -1.15), ROSE, pack)
+	character(root, "Invitee", Vector3(1.7, 0, -1.15), Color("#6cbfc6"), pack)
 	return root
 
 
