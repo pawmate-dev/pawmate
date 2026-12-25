@@ -3,6 +3,7 @@
 extends ClayScaffold
 const Catalog = preload("res://games/catalog.gd")
 const GameStatus = preload("res://ui/design/components/game_status.gd")
+const WinOverlay = preload("res://ui/design/components/win_overlay.gd")
 var play
 var library: GridContainer
 var calendar_action: Button
@@ -22,6 +23,9 @@ var close_page: Callable
 var stage := ""
 var report_list: VBoxContainer
 var selected_day := Time.get_date_string_from_system()
+var win_overlay
+var celebrating := false
+var celebrated_round := -1
 
 
 func _init(app):
@@ -59,6 +63,8 @@ func option(key: String, action: Callable, main := false):
 ## Keep the two reusable screens mounted, including their scroll positions.
 ## A round owns a fresh board and is released when its slide completes.
 func change_page(next: String, backwards := false):
+	if celebrating:
+		_cancel_celebration()
 	stage = next
 	var keep := next in ["idle", "select"]
 	if saved_pages.has(next):
@@ -101,6 +107,14 @@ func refresh():
 		board_view.refresh()
 		refresh_budget()
 		return
+	if (
+		play.phase == "done"
+		and play.result in ["complete", "win"]
+		and celebrated_round != play.number
+	):
+		celebrated_round = play.number
+		start_celebration()
+		return
 	change_page(play.phase, play.phase == "idle")
 	set_title(locale.t("games" if stage == "idle" else play.game))
 	calendar_action.visible = stage in ["idle", "done"]
@@ -141,6 +155,52 @@ func refresh():
 			option("again", play.start.bind(play.game, play.mode, play.difficulty), true)
 		_:
 			option("build_cancel", menu)
+
+
+## Freeze the solved board under a blurred Win celebration, then reveal the
+## result page once the title and confetti finish. Every language shows "Win".
+func start_celebration():
+	celebrating = true
+	if is_instance_valid(board_view):
+		board_view.process_mode = Node.PROCESS_MODE_DISABLED
+		board_view.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+		board_view.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+	var host := get_parent()
+	if not is_instance_valid(host):
+		_finish_celebration()
+		return
+	win_overlay = WinOverlay.new(reduced, play.number)
+	win_overlay.finished.connect(_finish_celebration)
+	host.add_child(win_overlay)
+	if not host is Container:
+		win_overlay.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		win_overlay.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		win_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+func _finish_celebration():
+	if not celebrating:
+		return
+	celebrating = false
+	if is_instance_valid(win_overlay):
+		win_overlay.queue_free()
+	win_overlay = null
+	refresh()
+
+
+func _cancel_celebration():
+	if not celebrating:
+		return
+	celebrating = false
+	if is_instance_valid(win_overlay):
+		if win_overlay.finished.is_connected(_finish_celebration):
+			win_overlay.finished.disconnect(_finish_celebration)
+		win_overlay.queue_free()
+	win_overlay = null
+
+
+func _exit_tree():
+	_cancel_celebration()
 
 
 ## A failed puzzle stays visible. Restarting consumes the same ordered

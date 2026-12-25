@@ -245,6 +245,28 @@ func check():
 	arrows_board.reduced = true
 	assert(is_zero_approx(arrows_board.blocked_travel(stamp - .1)))
 	games.menu()
+	# Winning every game pauses the board behind a blurred English "Win" and
+	# confetti, regardless of the active locale, then opens the result page.
+	app.play.start("kings", "solo")
+	await process_frame
+	var kings_board = games.board_view
+	for row in kings_board.puzzle.solution.size():
+		var cell: int = row * kings_board.puzzle.width + kings_board.puzzle.solution[row]
+		app.play.move(cell, cell)
+	assert(games.stage == "playing" and games.celebrating)
+	assert(kings_board.process_mode == Node.PROCESS_MODE_DISABLED)
+	await process_frame
+	var win_overlay = app.modal_card.find_child("WinOverlay", true, false)
+	assert(win_overlay != null)
+	assert(win_overlay.find_children("*", "BackBufferCopy", true, false).size() == 1)
+	assert(win_overlay.title.text == "Win")
+	assert(win_overlay.get_global_rect().is_equal_approx(games.get_global_rect()))
+	win_overlay.dismiss()
+	await process_frame
+	await process_frame
+	assert(not games.celebrating and games.stage == "done")
+	assert(app.modal_card.find_child("WinOverlay", true, false) == null)
+	games.menu()
 	games.calendar()
 	var picker = games.find_child("MonthPicker", true, false)
 	assert(picker.find_children("*", "ScrollContainer", true, false).is_empty())
