@@ -20,7 +20,7 @@ var difficulty := 0
 var selected_game := ""
 var close_page: Callable
 var stage := ""
-var summary: Label
+var report_list: VBoxContainer
 var selected_day := Time.get_date_string_from_system()
 
 
@@ -295,36 +295,99 @@ func calendar():
 	set_title(locale.t("calendar"))
 	calendar_action.visible = false
 	var picker = preload("res://ui/month_grid.gd").new(locale, play.history())
+	picker.name = "MonthPicker"
 	column.add_child(picker)
 	picker.selected.connect(report)
-	var streak := 0
-	var today := Time.get_unix_time_from_datetime_dict(Time.get_date_dict_from_system())
-	if not play.history().has(Time.get_date_string_from_unix_time(today)):
-		today -= 86400
-	while play.history().has(Time.get_date_string_from_unix_time(today - streak * 86400)):
-		streak += 1
-	var streak_label := add_text(locale.t("playStreak") % streak)
-	streak_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	summary = add_text("")
+	report_list = VBoxContainer.new()
+	report_list.add_theme_constant_override("separation", 12)
+	column.add_child(report_list)
 	report(Time.get_date_string_from_system())
 
 
+## Compact per-game rows: name and rounds above a horizontal rounds bar.
 func report(day: String):
 	selected_day = day
+	if not is_instance_valid(report_list):
+		return
+	for child in report_list.get_children():
+		report_list.remove_child(child)
+		child.queue_free()
+	var heading := Label.new()
+	heading.text = day
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_font_override("font", reading_font)
+	heading.add_theme_color_override("font_color", PawmateColors.SOFT_BROWN)
+	report_list.add_child(heading)
 	var records: Dictionary = play.history().get(day, {})
-	summary.text = day
-	if not records:
-		summary.text += "\n" + locale.t("noRounds")
+	if records.is_empty():
+		var empty := Label.new()
+		empty.text = locale.t("noRounds")
+		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		empty.add_theme_font_override("font", reading_font)
+		empty.add_theme_color_override("font_color", PawmateColors.INK)
+		report_list.add_child(empty)
+		return
+	var rows: Array = []
+	var most := 1
 	for key in records:
-		var stats = records[key]
-		var parts = key.split("_")
-		var best := "%.2f s" % (stats.best / 1000.) if stats.best else "—"
-		summary.text += (
-			"\n"
-			+ (locale.t("partnerScore") + " · " if parts.size() > 2 else "")
-			+ locale.t(parts[0])
-			+ " · "
-			+ locale.t(parts[1])
-			+ "\n"
-			+ locale.t("roundStats") % [stats.plays, best, stats.wins, stats.losses]
-		)
+		var stats: Dictionary = records[key]
+		rows.append([key, stats])
+		most = maxi(most, int(stats.plays))
+	rows.sort_custom(func(a, b): return int(a[1].plays) > int(b[1].plays))
+	for entry in rows:
+		report_list.add_child(report_row(entry[0], entry[1], most))
+
+
+func rounds_label(count: int) -> String:
+	return (
+		locale.t("calendarRoundOne")
+		if count == 1
+		else locale.format("calendarRounds", {"n": count})
+	)
+
+
+func report_row(key: String, stats: Dictionary, most: int) -> Control:
+	var parts := key.split("_")
+	var partner: bool = parts.size() > 2
+	var name_text := (
+		(locale.t("partnerScore") + " · " if partner else "")
+		+ locale.t(parts[0])
+		+ " · "
+		+ locale.t(parts[1])
+	)
+	var best := "%.2f s" % (stats.best / 1000.) if stats.best else "—"
+	var detail := locale.t("roundStats") % [stats.plays, best, stats.wins, stats.losses]
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 5)
+	column.tooltip_text = name_text + " · " + detail
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 8)
+	column.add_child(line)
+	var name_label := Label.new()
+	name_label.text = name_text
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_label.add_theme_font_override("font", reading_font)
+	name_label.add_theme_color_override("font_color", PawmateColors.INK)
+	name_label.clip_text = true
+	name_label.tooltip_text = name_text
+	line.add_child(name_label)
+	var count_label := Label.new()
+	count_label.text = rounds_label(int(stats.plays))
+	count_label.add_theme_font_override("font", PawmateTheme.font(700))
+	count_label.add_theme_color_override("font_color", PawmateColors.INK)
+	line.add_child(count_label)
+	var bar := ProgressBar.new()
+	bar.name = "RoundsBar"
+	bar.show_percentage = false
+	bar.min_value = 0.
+	bar.max_value = float(most)
+	bar.value = float(stats.plays)
+	bar.custom_minimum_size.y = 10
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.add_theme_stylebox_override("background", PawmateColors.surface(PawmateColors.WELL, 5, 0))
+	bar.add_theme_stylebox_override("fill", PawmateColors.surface(PawmateColors.FOCUS, 5, 0))
+	bar.accessibility_name = name_text + " " + count_label.text + " · " + detail
+	bar.tooltip_text = bar.accessibility_name
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(bar)
+	return column

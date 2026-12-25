@@ -19,6 +19,8 @@ const CODEPOINTS := {
 	"content_paste": 0xe192,
 	"arrow_back": 0xe092,
 	"calendar_month_outlined": 0xf051f,
+	"chevron_left": 0xe15e,
+	"chevron_right": 0xe15f,
 	"info_outline": 0xe33d,
 	"logout": 0xe3b3,
 	"add_to_queue": 0xe05f,
