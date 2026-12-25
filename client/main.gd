@@ -860,7 +860,9 @@ func show_world(data: Dictionary, snapshot: Dictionary):
 
 ## Period dates use their own paired calendar, separate from countdowns and chat.
 func open_period_calendar():
-	_open_modal_page(func(): return preload("res://ui/period_calendar.gd").new(self), "periodCalendar")
+	_open_modal_page(
+		func(): return preload("res://ui/period_calendar.gd").new(self), "periodCalendar"
+	)
 
 
 ## Keep the list on the modal stack while the user chooses a date.

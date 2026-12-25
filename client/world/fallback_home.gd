@@ -235,7 +235,9 @@ static func house(
 							calendars[bed] = true
 							side = signum
 							break
-			wall(root, p + (Vector3.BACK if vertical else Vector3.RIGHT), vertical, kind, pack, side)
+			wall(
+				root, p + (Vector3.BACK if vertical else Vector3.RIGHT), vertical, kind, pack, side
+			)
 	ink.bake(root)
 	preload("res://world/roof.gd").build(root, plan, terrain)
 	return root

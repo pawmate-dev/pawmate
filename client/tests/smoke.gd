@@ -371,7 +371,9 @@ func check_periods(app):
 	var persistent = app.state.period_persistent
 	app.state.period_starts = {}
 	app.state.period_locked = true
-	app.interactions.select(room.camera.unproject_position(anchor.global_position + Vector3.UP * 1.43))
+	app.interactions.select(
+		room.camera.unproject_position(anchor.global_position + Vector3.UP * 1.43)
+	)
 	assert(app.modal_kind == "periodCalendar" and not room.active)
 	var page = app.modal_card.get_child(0)
 	page.month = 2024 * 12 + 1
