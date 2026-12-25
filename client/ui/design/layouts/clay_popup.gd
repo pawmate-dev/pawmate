@@ -175,8 +175,6 @@ func _resize_surface():
 ## Reserve space around the panel on phones and limit line length on tablets.
 func fit_card(card: Control, page: String, keyboard: int):
 	kind = page
-	if opaque:
-		card.set_meta("game_popup", self)
 	margin = MarginContainer.new()
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	surface.add_child(margin)
@@ -212,17 +210,6 @@ func layout():
 	margin.add_theme_constant_override("margin_right", side)
 	margin.add_theme_constant_override("margin_top", vertical)
 	margin.add_theme_constant_override("margin_bottom", vertical + inset)
-
-
-## A navigation button can reuse the existing popup without taking
-## another island snapshot. Keep the original trigger for final dismissal.
-func unfold_from(button: Button):
-	if still or closing or not is_inside_tree():
-		return
-	var center := button.get_global_rect().get_center()
-	warp.set_shader_parameter("origin", center / get_viewport_rect().size)
-	set_fraction(0.)
-	animate(1.)
 
 
 ## Bypass the offscreen pass when settled. Switching the render mode keeps

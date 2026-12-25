@@ -10,7 +10,9 @@ var setup: VBoxContainer
 var tutorial: Control
 var reading_font: Font
 var locale: AppLocalizations
-var column := VBoxContainer.new()
+var pages := preload("res://ui/design/layouts/page_slide.gd").new()
+var saved_pages := {}
+var column: VBoxContainer
 var board_view: Control
 var budget: Label
 var reduced: bool
@@ -27,19 +29,13 @@ func _init(app):
 	reduced = app.reduced_motion
 	locale = app.l10n
 	close_page = app.close_modal
-	super(locale.t("games"), ClayScaffold.scroll_body(column, [8, 0, 8, 12]), [], go_back)
+	super(locale.t("games"), pages, [], go_back)
 	reading_font = PawmateTheme.font(400)
 	if locale.language_code == "zh":
 		reading_font = Catalog.face("NotoSansSC-Medium", reading_font)
 		heading.add_theme_font_override("font", reading_font)
 	play.changed.connect(refresh)
 	play.session.scores_changed.connect(update_scores)
-	column.add_theme_constant_override("separation", 10)
-	# Reserve the scrollbar gutter even when hidden. Otherwise the extra width
-	# makes the four rows taller and toggles overflow indefinitely at some heights.
-	(body as ScrollContainer).vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE
-	body.get_child(0).size_flags_vertical = Control.SIZE_EXPAND_FILL
-	column.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	refresh()
 
 
@@ -57,14 +53,26 @@ func option(key: String, action: Callable, main := false):
 	column.add_child(ClayButton.new(locale.t(key), action, main))
 
 
-func clear():
-	column.alignment = BoxContainer.ALIGNMENT_BEGIN
-	for child in column.get_children():
-		if child == library or child == calendar_button or child == setup:
-			child.hide()
-			continue
-		column.remove_child(child)
-		child.queue_free()
+## Keep the two reusable screens mounted, including their scroll positions.
+## A round owns a fresh board and is released when its slide completes.
+func change_page(next: String, backwards := false):
+	stage = next
+	var keep := next in ["idle", "select"]
+	if saved_pages.has(next):
+		body = saved_pages[next]
+		column = body.get_child(0).get_child(0)
+	else:
+		column = VBoxContainer.new()
+		body = ClayScaffold.scroll_body(column, [8, 0, 8, 12])
+		column.add_theme_constant_override("separation", 10)
+		# Reserve the scrollbar gutter even when hidden. Otherwise the extra width
+		# makes the four rows taller and toggles overflow indefinitely at some heights.
+		(body as ScrollContainer).vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE
+		body.get_child(0).size_flags_vertical = Control.SIZE_EXPAND_FILL
+		column.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		if keep:
+			saved_pages[next] = body
+	pages.show_page(body, backwards, reduced, keep)
 	board_view = null
 	budget = null
 
@@ -75,7 +83,7 @@ func go_back():
 		close_page.call()
 	elif stage in ["playing", "done", "waiting", "unavailable"]:
 		play.leave()
-		select_game(play.game)
+		select_game(play.game, true)
 	else:
 		menu()
 
@@ -90,8 +98,7 @@ func refresh():
 		board_view.refresh()
 		refresh_budget()
 		return
-	stage = play.phase
-	clear()
+	change_page(play.phase, play.phase == "idle")
 	set_title(locale.t("games" if stage == "idle" else play.game))
 	if stage in ["offer", "waiting", "done", "unavailable"]:
 		column.add_child(
@@ -109,8 +116,6 @@ func refresh():
 				column.add_child(library)
 				calendar_button = ClayButton.new(locale.t("calendar"), calendar)
 				column.add_child(calendar_button)
-			library.show()
-			calendar_button.show()
 		"offer", "waiting":
 			if stage == "offer":
 				option("joinRound", play.accept, true)
@@ -149,17 +154,15 @@ func refresh_budget():
 
 
 ## Reuse the setup controls while swapping the game-specific examples.
-func select_game(id: String):
-	stage = "select"
+func select_game(id: String, backwards := false):
 	selected_game = id
-	clear()
+	change_page("select", backwards)
 	set_title(locale.t(id))
 	if not setup:
 		setup = VBoxContainer.new()
 		setup.add_theme_constant_override("separation", 10)
 		column.add_child(setup)
 		build_options()
-	setup.show()
 	if tutorial and str(tutorial.name) == id:
 		tutorial.jump(0, false)
 		return
@@ -211,21 +214,10 @@ func begin_mode(mode: String):
 	play.start(selected_game, mode, difficulty)
 
 
-## Selection runs first. The cached button still holds its on-screen
-## rectangle, including the scroll offset, after the page changes.
-func expand_from(button: Button):
-	if reduced or not is_inside_tree():
-		return
-	var popup := get_parent().get_meta("game_popup", null) as ClayPopup
-	if popup:
-		popup.unfold_from(button)
-
-
 ## A puzzle badge and a native name share the same focusable card.
 func game_card(id: String) -> Button:
 	var title := locale.t(id)
 	var button := ClayButton.new(title, select_game.bind(id), false, "", true)
-	button.pressed.connect(expand_from.bind(button))
 	button.tooltip_text = title
 	button.custom_minimum_size = Vector2(0, 134)
 	var symbol := ClayIcon.new(id, true, 1, true)
@@ -281,7 +273,6 @@ func mode_button(mode: String, symbol: String) -> Button:
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stack.add_child(label)
 	var button := ClayIconButton.new(title_text, stack, begin_mode.bind(mode))
-	button.pressed.connect(expand_from.bind(button))
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var fit := func():
 		button.custom_minimum_size = (stack.get_combined_minimum_size() + Vector2(0, 8)).max(
@@ -298,8 +289,7 @@ func update_scores():
 
 
 func calendar():
-	clear()
-	stage = "calendar"
+	change_page("calendar")
 	set_title(locale.t("calendar"))
 	var picker = preload("res://ui/month_grid.gd").new(locale, play.history())
 	column.add_child(picker)

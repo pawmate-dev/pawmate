@@ -189,7 +189,10 @@ func back():
 	elif is_instance_valid(dialog):
 		close_dialog()
 	elif is_instance_valid(modal):
-		close_modal()
+		if modal_kind == "games":
+			modal_card.get_child(0).go_back()
+		else:
+			close_modal()
 	elif mode == "room" and room and room.editing:
 		builder_panel.finish(false)
 	elif is_instance_valid(interactions) and interactions.target:

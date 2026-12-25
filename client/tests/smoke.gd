@@ -114,13 +114,16 @@ func check():
 	await check_game_grid(app)
 	var library = games.library
 	var tile: Button = library.get_child(3)
-	var center := tile.get_global_rect().get_center() / root.get_visible_rect().size
+	var origin: Vector2 = app.modal.origin
 	var was_still: bool = app.modal.still
 	app.modal.still = false
 	games.reduced = false
 	tile.pressed.emit()
-	assert(app.modal.warp.get_shader_parameter("origin").is_equal_approx(center))
-	assert(app.modal.composite.material == app.modal.warp)
+	assert(app.modal.warp.get_shader_parameter("origin").is_equal_approx(origin))
+	assert(app.modal.composite.material == null)
+	games.pages.motion.custom_step(.1)
+	assert(games.body.position.x > 0 and games.pages.previous.position.x < 0)
+	games.pages.motion.custom_step(.3)
 	assert(games.body.scale == Vector2.ONE)
 	app.modal.settle()
 	app.modal.still = was_still
@@ -176,7 +179,12 @@ func check():
 	await capture("puzzle")
 	games.menu()
 	games.calendar()
+	games.pages.motion.custom_step(.3)
 	await capture("calendar")
+	app.back()
+	assert(games.stage == "idle" and root.disable_3d)
+	games.pages.motion.custom_step(.1)
+	assert(games.body.position.x < 0 and games.pages.previous.position.x > 0)
 	app.back()
 	await process_frame
 	assert(not root.disable_3d)
@@ -952,7 +960,9 @@ func check_difficulty_drag():
 	var viewport := SubViewport.new()
 	viewport.size = Vector2i(218, 233)
 	root.add_child(viewport)
-	var slider := preload("res://ui/difficulty_slider.gd").new(AppLocalizations.load_locale("zh"), 0)
+	var slider := preload("res://ui/difficulty_slider.gd").new(
+		AppLocalizations.load_locale("zh"), 0
+	)
 	slider.size = viewport.size
 	viewport.add_child(slider)
 	var press := InputEventMouseButton.new()
