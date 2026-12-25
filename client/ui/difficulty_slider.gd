@@ -1,5 +1,5 @@
-## The slider owns the three real values. Only the captions scroll between
-## positions, so an immediate tap on Play always uses the visible stop.
+## While held, the native slider reports the exact pointer position. Release
+## commits an integer difficulty immediately, then settles the artwork.
 extends HSlider
 
 const LEVELS := ["difficultyEasy", "difficultyMedium", "difficultyHard"]
@@ -11,7 +11,8 @@ const DIAMETER := 128.
 const C = preload("res://ui/design/theme/colors.gd")
 var labels: Array[Label] = []
 var reduced: bool
-var scroll: Tween
+var snap: Tween
+var held := false
 var offset := 0.
 var unit := 1.
 var font: FontVariation
@@ -44,6 +45,9 @@ func _init(locale: AppLocalizations, level: int, still := false):
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		add_child(label)
 		labels.append(label)
+	drag_started.connect(begin_drag)
+	drag_ended.connect(end_drag)
+	visibility_changed.connect(cancel_hidden_drag)
 	value_changed.connect(describe)
 	resized.connect(fit)
 	describe(value)
@@ -85,19 +89,47 @@ func _has_point(point: Vector2) -> bool:
 	)
 
 
-## Capture the displayed offset on reversal. The thumb and expression
-## change atomically, without generating in-between value_changed events.
+## Keep keyboard and accessibility increments discrete outside a drag.
+func begin_drag():
+	held = true
+	step = 0.
+	if snap:
+		snap.kill()
+
+
+## Re-enable one-stop increments only after rounding. A new touch can
+## interrupt the visual settle without delaying a tap on a mode button.
+func end_drag(_changed := false):
+	held = false
+	step = 1.
+	value = roundf(value)
+	if not is_equal_approx(offset, value) and (not snap or not snap.is_running()):
+		describe(value)
+
+
+## Cached setup pages may disappear before Godot receives a release.
+func cancel_hidden_drag():
+	if not is_visible_in_tree():
+		if snap:
+			snap.kill()
+		end_drag()
+		position_labels(value)
+
+
+## No tween follows a held pointer. The face, track and captions all use
+## the same fractional offset, even if reduced motion is enabled.
 func describe(level: float):
-	accessibility_name = labels[int(level)].text
-	tooltip_text = accessibility_name
-	queue_redraw()
-	if scroll:
-		scroll.kill()
-	if reduced or not is_visible_in_tree():
+	var title := labels[roundi(level)].text
+	if accessibility_name != title:
+		accessibility_name = title
+		tooltip_text = title
+	if snap:
+		snap.kill()
+	if held or reduced or not is_visible_in_tree() or is_equal_approx(offset, level):
 		position_labels(level)
 		return
-	scroll = create_tween()
-	scroll.tween_method(position_labels, offset, level, .16).set_trans(Tween.TRANS_SINE).set_ease(
+	snap = create_tween()
+	snap.tween_method(position_labels, offset, level, .15).set_trans(Tween.TRANS_CUBIC).set_ease(
 		Tween.EASE_OUT
 	)
 
@@ -105,6 +137,7 @@ func describe(level: float):
 ## The recording rolls each word vertically and compresses its far edge.
 func position_labels(current: float):
 	offset = current
+	queue_redraw()
 	for index in labels.size():
 		var label := labels[index]
 		var distance := index - current
@@ -119,18 +152,20 @@ func position_labels(current: float):
 
 ## White rim, charcoal well, flat coloured fill and concentric thumb.
 func _draw():
-	var index := int(value)
-	var pigment: Color = C.DIFFICULTY[index]
+	var lower := mini(1, floori(offset))
+	var weight := offset - lower
+	var pigment: Color = C.DIFFICULTY[lower].lerp(C.DIFFICULTY[lower + 1], weight)
+	var core: Color = C.DIFFICULTY_CORE[lower].lerp(C.DIFFICULTY_CORE[lower + 1], weight)
 	draw_set_transform(Vector2(size.x * .5, 460. * unit), 0., Vector2.ONE * unit)
-	var x := (index - 1) * 183.
+	var x := (offset - 1) * 183.
 	capsule(-158., 158., 51., C.DIAL_WHITE)
 	capsule(-155., 155., 34., C.DIAL_TRACK)
-	if index > 0:
+	if x > -155.:
 		capsule(-155., minf(x, 155.), 34., pigment)
 	draw_circle(Vector2(x, 0), 64., C.DIAL_WHITE, true, -1., true)
-	draw_circle(Vector2(x, 0), 33.5, C.DIFFICULTY_CORE[index], true, -1., true)
+	draw_circle(Vector2(x, 0), 33.5, core, true, -1., true)
 	draw_set_transform(Vector2(size.x * .5, 117. * unit), 0., Vector2.ONE * unit)
-	draw_face(index, pigment)
+	draw_face(pigment)
 
 
 func capsule(left: float, right: float, radius: float, tint: Color):
@@ -140,49 +175,47 @@ func capsule(left: float, right: float, radius: float, tint: Color):
 
 
 ## Concentric rings and the hard face's two rounded ears share an outline.
-func draw_face(index: int, pigment: Color):
+func draw_face(pigment: Color):
+	var horns := maxf(0., offset - 1.)
 	for layer in 2:
 		var ink := C.DIAL_WHITE if layer == 0 else C.DIAL_INK
 		draw_circle(Vector2.ZERO, 112. if layer == 0 else 89.5, ink, true, -1., true)
-		if index == 2:
+		if horns > 0.:
 			for side in [-1., 1.]:
-				var ear := Vector2(95. * side, -70.)
+				var ear := Vector2(65. * side, -32.).lerp(Vector2(95. * side, -70.), horns)
 				var radius := 47. if layer == 0 else 24.
 				draw_line(ear, Vector2(65. * side, -32.), ink, radius * 2., true)
 				draw_circle(ear, radius, ink, true, -1., true)
 	draw_circle(Vector2.ZERO, 67., pigment, true, -1., true)
 	for side in [-1., 1.]:
-		draw_eye(side, index, pigment)
+		draw_eye(side, pigment)
 	var mouth := PackedVector2Array()
 	for i in 21:
-		var angle := deg_to_rad([-39., -24., -6.][index] + i * 2.55)
+		var angle := deg_to_rad(-39. + 15. * offset + 3. * horns + i * 2.55)
 		mouth.append(Vector2(sin(angle), cos(angle)) * 49.)
 	draw_polyline(mouth, C.DIAL_INK, 16., true)
 
 
 ## Clip the two circular eyes with a cheek or an angled lid. The glint
 ## sits under the lid, so the hardest stop has only a sliver of white.
-func draw_eye(side: float, index: int, pigment: Color):
+func draw_eye(side: float, pigment: Color):
+	var frown := minf(offset, 1.)
+	var tilt := maxf(0., offset - 1.)
 	var eye := Vector2(32.5 * side, 0.)
 	draw_circle(eye, 24.5, C.DIAL_INK, true, -1., true)
 	draw_circle(
-		eye + Vector2(7. if index == 0 else 0., -10. if index == 0 else -8.),
-		6.7,
-		C.DIAL_WHITE,
-		true,
-		-1.,
-		true
+		eye + Vector2(7. * (1. - frown), -10. + 2. * frown), 6.7, C.DIAL_WHITE, true, -1., true
 	)
-	if index == 0:
+	if frown < 1.:
 		var cheek := PackedVector2Array()
 		for x in range(-18, 19):
-			cheek.append(eye + Vector2(x, 14. + .024 * x * x))
+			cheek.append(eye + Vector2(x, 14. + 11. * frown + .024 * x * x * (1. - frown)))
 		cheek.append(eye + Vector2(18., 27.))
 		cheek.append(eye + Vector2(-18., 27.))
 		draw_colored_polygon(cheek, pigment)
-	else:
-		var outer := -16. if index == 1 else -19.
-		var inner := -6. if index == 1 else 4.
+	if frown > 0.:
+		var outer := lerpf(-26., -16., frown) - 3. * tilt
+		var inner := lerpf(-26., -6., frown) + 10. * tilt
 		draw_colored_polygon(
 			PackedVector2Array(
 				[

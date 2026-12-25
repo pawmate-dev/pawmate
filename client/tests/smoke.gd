@@ -139,6 +139,7 @@ func check():
 	assert(is_equal_approx(games.tutorial.offset, 2.))
 	await process_frame
 	assert(games.tutorial.cards[2].get_child_count() == 2)
+	check_difficulty_drag()
 	var slider: HSlider = games.setup.find_children("*", "HSlider", true, false)[0]
 	slider.value = .72
 	assert(slider.value == 1. and games.difficulty == 1)
@@ -944,3 +945,32 @@ func check_partial_dismissal():
 	popup.motion.custom_step(.25)
 	await process_frame
 	assert(not root.disable_3d)
+
+
+## Exercise native grabber input, including a release between stops.
+func check_difficulty_drag():
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(218, 233)
+	root.add_child(viewport)
+	var slider := preload("res://ui/difficulty_slider.gd").new(AppLocalizations.load_locale("zh"), 0)
+	slider.size = viewport.size
+	viewport.add_child(slider)
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = Vector2(28, 204)
+	viewport.push_input(press, true)
+	var drag := InputEventMouseMotion.new()
+	drag.button_mask = MOUSE_BUTTON_MASK_LEFT
+	for x in [60, 85]:
+		drag.position = Vector2(x, 204)
+		viewport.push_input(drag, true)
+		assert(is_equal_approx(slider.value, (x - 28.) / 162. * 2.))
+		assert(is_equal_approx(slider.offset, slider.value))
+	press.position = drag.position
+	press.pressed = false
+	viewport.push_input(press, true)
+	assert(slider.value == 1. and slider.step == 1.)
+	slider.snap.custom_step(.2)
+	assert(slider.offset == 1.)
+	viewport.queue_free()

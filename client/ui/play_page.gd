@@ -174,10 +174,10 @@ func select_game(id: String):
 	setup.move_child(tutorial, 0)
 
 
-## The range itself is stepped, including touch, keyboard and restored selections.
+## The difficulty used for play is always the nearest tier, even during a drag.
 func build_options():
 	var slider := preload("res://ui/difficulty_slider.gd").new(locale, difficulty, reduced)
-	slider.value_changed.connect(func(level): difficulty = int(level))
+	slider.value_changed.connect(func(level): difficulty = roundi(level))
 	var rail := CenterContainer.new()
 	setup.add_child(rail)
 	rail.add_child(slider)
