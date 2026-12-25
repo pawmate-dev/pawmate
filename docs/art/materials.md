@@ -1,12 +1,12 @@
-# 材质与光照
+# Materials and Lighting
 
-|来源|实现|检查点|
+|Source|Implementation|Checkpoint|
 |---|---|---|
-|Blender 顶点色|assets.gd 与 clay.gdshader|导入颜色按线性解释，兼容渲染器只转换一次。保留带贴图的自定义材质|
-|程序网格|sculpt.gd 的 Finish 枚举|UV2.x 标识木、铺装、布、金属、灯、岸石、草、滴水。新增类别同时检查着色器中的编号|
-|家具与角色|finish_slot|桌子、软装、盆器、角色、石头分别处理，编号与 Finish 独立|
-|地表与植物|meadow 与 plant|按坡度混入岩色，近景笔触随像素足迹淡出。风只移动树冠与细枝|
-|窗户|pane.gdshader|独立透光层，避免透明玻璃进入整墙阴影|
-|水|water.gd 与 water.gdshader|水深、碎光、浪花和倒影共用岸线，检查高潮栈桥与低潮礁石|
+|Blender vertex colors|assets.gd and clay.gdshader|Imported colors are interpreted as linear, and the Compatibility renderer converts only once. Keep custom materials with textures|
+|Procedural meshes|Finish enum in sculpt.gd|UV2.x identifies wood, paving, cloth, metal, lamps, shore rock, grass, and drips. When adding categories, also check the IDs in shaders|
+|Furniture and characters|finish_slot|Tables, soft furnishings, planters, characters, and stones are handled separately; their IDs are independent of Finish|
+|Ground and plants|meadow and plant|Blend rock color by slope; close-up brushwork fades with pixel footprint. Wind moves only canopies and twigs|
+|Windows|pane.gdshader|Separate translucent layer, keeping transparent glass out of whole-wall shadows|
+|Water|water.gd and water.gdshader|Depth, glints, foam, and reflections share the shoreline; check the pier at high tide and reefs at low tide|
 
-保留分层暗面和日照面，以屋檐投影、窗框接缝和轮廓色分离相邻物件。夜间灯光局部提亮，避免整座岛发黄。检查晴天、太阳雨和夜间的同一机位。
+Keep layered shadow and sunlit faces, separating neighboring objects with eave shadows, window-frame seams, and rim colors. Night lighting brightens locally and avoids tinting the whole island yellow. Check the same camera position in sunny weather, sunshowers, and at night.

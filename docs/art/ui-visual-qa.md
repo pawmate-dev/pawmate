@@ -1,13 +1,13 @@
-# 界面验收与组件示例
+# Interface QA and Component Examples
 
-[离线图集](../../build/screenshots/archipelago/index.html) 的家园界面和游戏桌两节用原生页面展示共享组件。运行方法见 [截图步骤](visual-qa.md)。
+The home interface and game table sections of the [offline gallery](../../build/screenshots/archipelago/index.html) present shared components in native pages. See [screenshot steps](visual-qa.md) for how to run it.
 
-|流程|截图|结果|
+|Flow|Screenshots|Result|
 |---|---|---|
-|建造与设置|phone、build、settings、pairing|保留右上角入口，时间与天气选择可见，配对表单可独立滚动|
-|会话|chat、messages|空白页显示输入提示，长中文消息在气泡内换行，未输入时发送控件禁用|
-|邀请|invitation、waiting、unavailable|展示头像、难度、加入或取消，与棋盘错误分开。邀请和等待使用本地样本|
-|游戏过程|games、tutorial、board、result|王冠从教程到落子、结算可复现，手机视口完整显示棋盘|
-|其他游戏|shikaku、pipes、atoms|三种棋盘共用木色托盘和回合信息，数字与线条保留独立辨识|
+|Building and settings|phone, build, settings, pairing|Top-right actions are preserved, time and weather choices are visible, and the pairing form scrolls independently|
+|Sessions|chat, messages|The blank page shows an input hint, long Chinese messages wrap inside bubbles, and the send control is disabled when empty|
+|Invitation|invitation, waiting, unavailable|Shows avatars, difficulty, join or cancel, separate from board errors. Invitation and waiting use local samples|
+|Game flow|games, tutorial, board, result|Kings is reproducible from tutorial to moves and result; the board fits fully in the phone viewport|
+|Other games|shikaku, pipes, atoms|All three boards share the wooden tray and turn info, while numbers and lines keep independent cues|
 
-按重构文档暂评 87/100。一致性 23/25，排版 18/20，材质与图标 13/15，操作反馈 13/15，双人体验 8/10，移动端 7/10，复用 5/5。尚未确认达到 90 分目标。缺口包括真机大字号和横竖比例覆盖、真实双机等待与断线恢复、不同设备的棋盘操作延迟。图集只展示现有页面，当前客户端没有独立相册和日记页面。
+Provisional score against the refactor document: 87/100. Consistency 23/25, typography 18/20, materials and icons 13/15, interaction feedback 13/15, two-player experience 8/10, mobile 7/10, reuse 5/5. The 90-point target has not yet been confirmed. Gaps include large-text and aspect-ratio coverage on real devices, real two-device waiting and disconnect recovery, and board input latency across devices. The gallery shows only existing pages; the current client has no separate album or diary pages.

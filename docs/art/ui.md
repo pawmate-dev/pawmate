@@ -1,10 +1,10 @@
-# 岛上的界面
+# Interface on the Island
 
-保留 Godot Control、右上角快捷入口、暂停场景上的弹窗与原有返回栈。页面像摊开的浅色手账。把视觉重心留给伴侣、消息、棋盘和当前操作。
+Keep Godot Control nodes, top-right quick actions, modals over a paused scene, and the existing back stack. Pages should feel like an open, pale notebook. Leave visual focus to the partner, messages, board, and current action.
 
-- 标题使用圆润的展示字形，正文使用含中文回退的系统无衬线字体。服务器地址与代码应允许选择和复制。
-- 工具图标与默认头像由 clay_icon.gd 在原生控件中绘制。使用平面线稿、浅色块和细边框。用户照片优先于默认头像。文字、徽标数字、报错和操作提示单独渲染。图标按钮提供本地化语义名称。
-- 所有产品文案同步维护 client/ui/en.json 和 zh.json。简体中文末尾省略句末标点。字号增大时优先换行、纵向滚动。
-- 聊天消息靠左右位置、浅色气泡和回执区分。游戏状态用参与者头像、模式、难度、状态文字和可执行操作表达。
+- Titles use rounded display lettering; body text uses a system sans-serif font with Chinese fallback. Server addresses and codes must be selectable and copyable.
+- Tool icons and default avatars are drawn by clay_icon.gd inside native controls, using flat line art, pale fills, and thin borders. User photos take priority over default avatars. Text, badge counts, errors, and action hints are rendered separately. Icon buttons provide localized semantic names.
+- Maintain all product copy in both client/ui/en.json and zh.json. Simplified Chinese omits terminal punctuation. When font size increases, prefer wrapping and vertical scrolling.
+- Chat messages are distinguished by left/right position, pale bubbles, and receipts. Game state is expressed with participant avatars, mode, difficulty, status text, and available actions.
 
-[组件表](ui-design-system.md) · [色彩与尺寸](design-tokens.md) · [游戏](game-art-direction.md) · [截图验收](ui-visual-qa.md)
+[Component table](ui-design-system.md) · [Colors and sizes](design-tokens.md) · [Games](game-art-direction.md) · [Screenshot QA](ui-visual-qa.md)

@@ -1,12 +1,12 @@
-# 一张共同的游戏桌
+# One Shared Game Table
 
-家园交互由 world/interactions.gd 注册，小游戏入口进入 play_page.gd。沿用同一层弹窗，避免进入对局后丢失返回路径。棋盘上方保留模式和难度，结束时显示结果和用时，双人状态补充头像。
+Home interactions are registered by world/interactions.gd, and minigame entries lead to play_page.gd. Reuse the same modal layer so that entering a match never loses the way back. Keep mode and difficulty above the board, show the result and elapsed time at the end, and add avatars to the two-player status.
 
-|游戏|视线落点|辅助辨识|
+|Game|Focal point|Secondary cues|
 |---|---|---|
-|王冠|带釉边的冠形棋子|区域边界、冠形和标记|
-|数方|分区内的数字|闭合边框与面积|
-|水管|槽内水路|管口方向与连通关系|
-|原子|标有数量的节点|单线和双线|
+|Kings|Crown-shaped pieces with glazed rims|Region borders, crown shapes, and marks|
+|Shikaku|Numbers inside regions|Closed borders and area|
+|Pipes|Waterways inside grooves|Pipe opening directions and connectivity|
+|Atoms|Nodes labeled with counts|Single and double lines|
 
-以王冠为完整示例，依次检查选难度、邀请、等待、对局、结算和再玩一次。合作与竞速沿用现有同时操作规则。当前断线会转到不可用状态，不展示虚假的重连进度。双端需要使用一致的游戏规则与邀请格式，旧版本混合对局未经验证。
+Use Kings as the complete example: check difficulty selection, invitation, waiting, play, result, and play again in order. Co-op and race follow the existing simultaneous-play rules. A current disconnect transitions to an unavailable state without showing fake reconnection progress. Both clients need matching game rules and invitation formats; mixed-version matches have not been verified.

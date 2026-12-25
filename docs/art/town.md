@@ -1,22 +1,22 @@
-# 南湾小镇
+# South Bay Town
 
-沿自家门前的横街走到店门两米内，点悬浮店铺按钮。进入室内时只有当前店铺揭顶。住家的建造规则保持不变。
+Walk along the cross street in front of your house to within two metres of a shop door, then tap the floating shop button. When entering a shop interior, only the current shop's roof lifts. Building rules for the residence stay unchanged.
 
-|场所|用途|默认位置|
+|Place|Purpose|Default position|
 |---|---|---|
-|潮见食堂|选一份双人餐，食材合并进共享清单|西 17 米|
-|海风超市|添加食材，点待买项可标记已买|东 17 米|
-|海岬健身房|一分钟训练计时|西 27 米|
-|港口事务所|25 分钟专注计时|东 27 米|
+|Shiomi Diner|Choose a meal for two; ingredients merge into the shared list|West 17 metres|
+|Sea Breeze Market|Add ingredients; tap items to mark them bought|East 17 metres|
+|Cape Gym|One-minute training timer|West 27 metres|
+|Harbor Office|25-minute focus timer|East 27 metres|
 
-计时在设备本轮运行中跨弹窗保留，关闭应用后重置。清单按六种食材记录待买状态，不记录数量或付款。
+Timers persist across modals during the current run of the app and reset after the app closes. The list records bought state for six ingredients, without quantities or payment.
 
-## 装修和搬迁
+## Furnishing and Relocation
 
-在店铺选择「布置店内」，用现有工具放置、替换、旋转或擦除两侧家具。中央通道、门窗和外墙固定。编辑器支持撤回、取消与保存。选择「整栋搬迁」后选空地并确认，原地腾空。六个规划地块分布在住宅东西两侧，最外两块距原点 37 米。
+Choose "Arrange Shop Interior" at a shop and use existing tools to place, replace, rotate, or erase furniture on both sides. The central aisle, doors, windows, and exterior walls are fixed. The editor supports undo, cancel, and save. After choosing "Relocate Building", select an empty lot and confirm; the original lot is cleared. Six planned lots sit on both the east and west sides of the residence; the outermost two are 37 metres from the origin.
 
-旧存档优先保留原有地板和道路，占用的地块会跳过。可用地块不足四个时只生成能容纳的店铺，腾出地块后重新生成。默认地块基于本次资源包的滨海平地，替换地形时要核对地基和入口。
+Old saves prefer to keep existing floors and roads, and occupied lots are skipped. When fewer than four lots are available, only as many shops as fit are generated; regenerate after freeing lots. Default lots are based on the current asset package's coastal flats, so verify foundations and entrances when replacing terrain.
 
-## 双人更新
+## Two-Player Updates
 
-服务端与两个客户端应一起更新并使用同一版岛屿资源。沿用家园版本号和离线冲突处理。town 是四个互异的地块编号，town:店号:格号 索引内部家具，groceries 是六个二进制字符。旧版服务端无法接收这些新增字段。测试覆盖非法位置、重复占地、过道阻塞、旧建筑避让、双人同步和离线冲突。
+The server and both clients should be updated together and use the same island assets. Reuse the home version number and offline conflict handling. town is four distinct lot IDs, town:shop:cell indexes interior furniture, and groceries is six binary characters. Older servers cannot accept these new fields. Tests cover invalid positions, duplicate occupancy, blocked aisles, avoidance of old buildings, two-player sync, and offline conflicts.

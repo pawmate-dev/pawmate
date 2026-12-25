@@ -1,31 +1,31 @@
-# 地形、水位和天气
+# Terrain, Water Level, and Weather
 
-形态参照[日本环境省对伊势志摩沿岸的说明](https://www.env.go.jp/nature/nationalparks/list/ise-shima/feature/)，让开敞岩岸、海湾低地与山岭在短距离内交替。岛形为原创程序地形，保留旧地图的内湖、湖心岛、南部住宅和码头。没有导入日本测绘数据，也没有模拟地质演化。
+The landforms reference [the Japanese Ministry of the Environment's description of the Ise-Shima coast](https://www.env.go.jp/nature/nationalparks/list/ise-shima/feature/), alternating open rocky shores, low bays, and mountain ridges within a short distance. The island shape is original procedural terrain, preserving the inland lake, lake island, southern residence, and pier from the old map. No Japanese survey data was imported, and no geological evolution is simulated.
 
-## 本版生成值
+## Generated values for this version
 
-从默认 world.pwi 的 512 条射线读取，每条含内外半径与 97 个高度。对相邻射线做三角形面积差，扣除内湖后主岛水平投影约 0.325 平方公里，不含湖心岛、潮间带和人工构筑物。
+Read from 512 rays in the default world.pwi, each with inner and outer radii and 97 heights. Summing triangle area differences between adjacent rays and excluding the inland lake gives a main-island horizontal projection of about 0.325 square kilometers, not counting the lake island, intertidal zone, or built structures.
 
-|位置|米制参数|
+|Location|Metric parameter|
 |---|---|
-|住宅|原点周围 22 米保留平地，向外到 81 米渐入丘陵|
-|南码头|岸线穿过 z = 15，码头附近海床每米下沉 0.38 米|
-|主岛|六组斜向山体叠加山沟、低丘与岸坡，最高采样点 111.41 米|
-|外岸|草地边缘采样值 0 至 3.67 米，临海陡坡还会向内抬升|
-|海面|平均高度 −0.66 米，四项潮汐振幅之和 0.32 米，另有短周期波浪|
+|Residence|Keep flat ground within 22 metres of the origin, blending into hills out to 81 metres|
+|South pier|The shoreline crosses z = 15; the seabed drops 0.38 metres per metre near the pier|
+|Main island|Six oblique mountain groups are layered with gullies, low hills, and coastal slopes; the highest sampled point is 111.41 metres|
+|Outer shore|Grassland edges sample from 0 to 3.67 metres, and steep seaside slopes rise further inward|
+|Sea surface|Average height −0.66 metres, four tidal amplitudes summing to 0.32 metres, plus short-period waves|
 
-高度使用游戏基准，地表顶点比站立点低 8 厘米。主岛按实际岸线弦长选取径向网格，脚底高度沿渲染三角面求交。湖心岛另用同一解析函数采样网格和行走高度，保留半径 24.6 米的活动范围，外伸沙嘴属于岸景。新旧地形高度有差异，联机双方应加载同一资源包。
+Heights use the game datum, and surface vertices sit 8 centimetres below standing height. The main island's radial mesh is selected by actual shoreline chord length, and foot height is found by intersecting rendered triangles. The lake island uses the same analytic function to sample its mesh and walking height, retaining an activity radius of 24.6 metres, with the projecting sandbar treated as shore scenery. Old and new terrain heights differ, so both players in an online session should load the same asset package.
 
-## 环境状态
+## Environment state
 
-climate.gd 负责天气与湿度，daylight.gd 负责日光、天空和灯光。共享着色参数见 atmosphere.gdshaderinc。降雨停止后湿度逐渐衰减。缩远时在 0.14 和 0.18 两个倍率切换树木模型，避免反复切换。减少动态效果时冻结共享动画时钟。
+climate.gd handles weather and humidity; daylight.gd handles sunlight, sky, and lighting. Shared shading parameters live in atmosphere.gdshaderinc. Humidity decays gradually after rain stops. When zooming out, tree models switch at factors 0.14 and 0.18 to avoid repeated switching. Reduced-motion mode freezes the shared animation clock.
 
-调试构建在设置的「家园预览 · 调试」中可分别指定小时和天气，选择「跟随系统」恢复。调试选时产生相对系统时间的秒偏移，光照、天气与潮位共用这个偏移。海潮在 UTC 时间轴上每秒更新，游戏与现实等速。选择跟随系统会清除偏移。预览不写入共享存档。截图程序用固定潮位，另有同机位的涨退潮对照。湖泊独立于海潮。港口反射使用局部贴图，水面和雨纹属于视觉近似。
+Debug builds can set the hour and weather separately in Settings under "Home Preview · Debug"; choosing "Follow System" restores them. A debug time selection produces a second offset relative to system time, shared by lighting, weather, and tide. The ocean tide updates every second on the UTC timeline, at the same rate as reality. Choosing follow-system clears the offset. Previews are not written to shared saves. The screenshot tool uses a fixed tide, with separate low- and high-tide comparisons from the same camera position. The lake is independent of ocean tide. Harbor reflections use a local texture; water and rain patterns are visual approximations.
 
-春夏晴天近景会出现庭院蝴蝶，夏夜切换为七只批量绘制的萤火虫。编辑、进屋、降雨和远景时隐藏。移动设备内存不超过 6 GiB、内存信息未知或逻辑核心不超过 4 个时，粒子数量降至常规的 55%，树木切换阈值变为 0.21 和 0.27。阈值为初始配置，仍需真机测量。
+On sunny spring and summer days, courtyard butterflies appear in close views; summer nights switch to seven batched fireflies. They hide while editing, indoors, during rain, and in long views. On mobile devices with 6 GiB of memory or less, unknown memory information, or no more than 4 logical cores, particle counts drop to 55% of normal, and tree-switch thresholds become 0.21 and 0.27. These thresholds are initial settings and still need on-device measurement.
 
-## 沙滩与原生林
+## Beaches and Native Forest
 
-[日本港湾协会海滩设计资料第 2 页](https://www.phaj.or.jp/book/20240415/1/07/p1430-1431.pdf#page=2) 中，宫崎、新潟、金泽和酒田的前滩坡度数据主要分布在 0.06 至 0.15。普通沙岸取 0.066 至 0.102，随方位渐变，最外一排剖面延伸至 18 米。静水位变动 0.6 米时，平直沙岸的岸线水平移动约 5.9 至 9.1 米。该值是剖面推算，游戏没有实时泥沙输运。步行范围固定到相对岸缘下降 0.60 米处，高潮时允许浅涉，避开逐浪碰撞抖动。
+[Page 2 of the Japan Port Association beach design material](https://www.phaj.or.jp/book/20240415/1/07/p1430-1431.pdf#page=2) shows foreshore slope data for Miyazaki, Niigata, Kanazawa, and Sakata mostly between 0.06 and 0.15. Ordinary sandy shores use 0.066 to 0.102, varying by bearing, with the outermost profile row extending to 18 metres. When the still-water level changes by 0.6 metres, a straight sandy shoreline shifts horizontally by about 5.9 to 9.1 metres. That value is derived from the profile; the game has no real-time sediment transport. Walking range is fixed at 0.60 metres below the relative shore edge, allowing shallow wading at high tide while avoiding wave-by-wave collision jitter.
 
-[九州森林管理局对绫町照叶林的介绍](https://www.rinya.maff.go.jp/kyusyu/aya/syouyoujyurin.html) 描述了深绿常绿阔叶树为主、树高约 20 至 30 米的混交林。岛上保留不同树龄与林下层，以六米间隔加稳定偏移，形成一片约 1.74 公顷的椭圆保护区。树冠按分枝成簇建模，树种和高度是美术近似。小径两侧各留约 2.4 米种植缓冲带，行走时前景树冠让开视线，树干碰撞保持不变。保护区通过建造工具限制新建设，已有存档没有被强制清除。
+[The Kyushu Regional Forest Office's description of the Aya Town lucidophyllous forest](https://www.rinya.maff.go.jp/kyusyu/aya/syouyoujyurin.html) describes a mixed forest dominated by deep-green evergreen broadleaf trees about 20 to 30 metres tall. The island keeps trees of varied ages and understory, spaced at six metres with stable offsets, forming an oval reserve of about 1.74 hectares. Canopies are modeled as clusters of branches; species and heights are artistic approximations. Leave a planting buffer of about 2.4 metres on each side of paths. While walking, foreground canopies clear the sight line while trunk collision stays unchanged. The reserve restricts new construction through build tools; existing saves are not forcibly cleared.

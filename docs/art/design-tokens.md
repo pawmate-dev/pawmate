@@ -1,15 +1,15 @@
-# 设计变量
+# Design Tokens
 
-唯一取值来源为 client/ui/design/theme/colors.gd。以下是本次日间界面的复核基准。
+The single source of values is client/ui/design/theme/colors.gd. The table below is the review baseline for the current daytime interface.
 
-|用途|变量|色值|
+|Use|Token|Value|
 |---|---|---|
-|页面与卡片|PAPER、CARD|#f6f1e7、#fffcf5|
-|正文与次要信息|INK、SOFT_BROWN|#35463f、#58655d|
-|主操作与焦点|PRIMARY、FOCUS|#8bcfc7、#286357|
-|输入槽与错误|WELL、ERROR|#ede8dc、#a13932|
-|木棋托与阳光|WOOD、SUNLIGHT|#c9a27c、#ffe2a8|
+|Pages and cards|PAPER, CARD|#f6f1e7, #fffcf5|
+|Body text and secondary information|INK, SOFT_BROWN|#35463f, #58655d|
+|Primary actions and focus|PRIMARY, FOCUS|#8bcfc7, #286357|
+|Input wells and errors|WELL, ERROR|#ede8dc, #a13932|
+|Wooden boards and sunlight|WOOD, SUNLIGHT|#c9a27c, #ffe2a8|
 
-按 sRGB 相对亮度计算，INK 在 CARD、PAPER、PRIMARY 上的对比度分别为 9.76、8.89、5.64。SOFT_BROWN 在 PRIMARY 上只有 3.45，主操作正文使用 INK。错误色在 PAPER 上为 5.93。
+Using sRGB relative luminance, INK has contrast ratios of 9.76, 8.89, and 5.64 on CARD, PAPER, and PRIMARY respectively. SOFT_BROWN reaches only 3.45 on PRIMARY, so primary action text uses INK. ERROR reaches 5.93 on PAPER.
 
-间隔优先使用 4、8、12、16、24、32 逻辑像素。独立点击目标至少 44 × 44，焦点环 2 像素，细边框 1 像素，常规圆角不超过 7 像素，按下用填色变化表示。动效应能中断且遵守减少动态效果设置。
+Prefer spacing steps of 4, 8, 12, 16, 24, and 32 logical pixels. Standalone tap targets must be at least 44 × 44, focus rings are 2 pixels, fine borders are 1 pixel, standard corner radii do not exceed 7 pixels, and press states are shown with a fill change. Motion should be interruptible and respect reduced-motion settings.

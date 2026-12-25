@@ -1,12 +1,12 @@
-# 从山脊到小港
+# From the Ridgeline to the Little Harbor
 
-Pawmate 是两个人居住的日式海岛。以项目参考图和已确认的港口预览为准。俯视能读出山脊、谷底、岬角与低地，回到步行视角能认出自家屋顶、红色信箱与防波堤灯塔。用大块冷暖明暗塑形，收住高光。避免厚重的黏土边缘、糖果色塑料和满屏黑描边。
+Pawmate is a Japanese-style island where two people live. Follow the project reference images and the approved harbor preview. From above, you should be able to read the ridges, valley floor, capes, and lowlands; back at walking eye level, you should recognize your own roof, the red mailbox, and the breakwater lighthouse. Shape the scene with broad warm and cool light and shadow masses, and keep highlights restrained. Avoid heavy clay rims, candy-colored plastic, and black outlines everywhere.
 
-- 远景用蓝绿海、深绿林带和浅色谷地组织画面。港口落在两侧山嘴之间，坡脚留出建造用地。
-- 中景用蓝灰瓦、浅墙、细木骨架、雨棚和排水设施说明房屋结构。保留屋顶随平面编辑、进屋剖切和全高投影。
-- 近景用成对杯子、枕头、窗台花、布帘与人物眼神表达生活。花草和小物退到通行线两侧。
-- 页面用瓷白、亚麻、海玻璃和深绿墨色。文字和输入始终使用原生控件，独立于场景天气。
+- For long views, organize the picture with a blue-green sea, deep green forest belts, and pale valley floors. The harbor sits between two headlands, leaving buildable land at the foot of the slopes.
+- For midground views, explain house construction with blue-grey roof tiles, pale walls, slender timber framing, awnings, and drainage details. Preserve roofs that follow footprint edits, cutaways when entering the house, and full-height shadows.
+- For close views, express daily life with paired cups, pillows, windowsill flowers, curtains, and the characters' eyes. Keep flowers, grass, and small objects to either side of the walking line.
+- Use porcelain white, linen, sea glass, and deep green ink across pages. Text and input always use native controls, independent of scene weather.
 
-## 维护入口
+## Maintenance entry points
 
-[小镇](town.md) · [地形与天气](environment.md) · [材质](materials.md) · [资产构建](asset-pipeline.md) · [画面验收](visual-qa.md) · [界面](ui.md)
+[Town](town.md) · [Terrain and weather](environment.md) · [Materials](materials.md) · [Asset build](asset-pipeline.md) · [Visual QA](visual-qa.md) · [Interface](ui.md)
