@@ -1,5 +1,6 @@
 ## Trace one continuous path through every cell, visiting numbered waypoints
-## in order. Reversing over visited cells trims the path like a real pen.
+## in order. Stepping back onto the previous cell retracts the tip; other
+## occupied cells reject the touch so a long path can never be cut short.
 extends "res://games/puzzle.gd"
 var path: Array[int] = []
 var solution: Array[int] = []
@@ -131,9 +132,7 @@ func play(_a: int, b: int):
 		return
 	var index := path.find(b)
 	if index >= 0:
-		if index == path.size() - 1:
-			return
-		while path.size() > index + 1:
+		if index == path.size() - 2:
 			_pop()
 		return
 	if can_extend(b):

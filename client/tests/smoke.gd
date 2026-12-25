@@ -872,6 +872,19 @@ func verify_puzzles():
 							assert(puzzle.can_clear(cell))
 							puzzle.play(cell, cell)
 					"snap":
+						if number == 1 and difficulty == 0:
+							var probe = plugin.new(number, difficulty)
+							var a: int = probe.solution[0]
+							var b: int = probe.solution[1]
+							var c: int = probe.solution[2]
+							probe.play(a, a)
+							probe.play(a, b)
+							probe.play(b, c)
+							var before: Array = probe.path.duplicate()
+							probe.play(c, a)
+							assert(probe.path == before)
+							probe.play(c, b)
+							assert(probe.path == [a, b])
 						for index in puzzle.solution.size():
 							var cell: int = puzzle.solution[index]
 							puzzle.play(puzzle.solution[index - 1] if index > 0 else cell, cell)

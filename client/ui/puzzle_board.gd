@@ -224,7 +224,8 @@ func snap_touch(target: int):
 	if target == path.back():
 		return
 	if target in path:
-		moved.emit(path.back(), target)
+		if path.size() >= 2 and target == path[path.size() - 2]:
+			moved.emit(path.back(), target)
 		return
 	if puzzle.can_extend(target):
 		moved.emit(path.back(), target)
