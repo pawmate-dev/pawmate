@@ -26,9 +26,13 @@ demo:
 apk:
     tools/client android
 
-# Build a Linux desktop export (override preset/output with arguments).
+# Build a Linux desktop release (override preset/output with arguments).
 desktop preset="Linux" output="pawmate.x86_64":
     tools/client desktop "{{preset}}" "{{output}}"
+
+# Build the offline Linux debug client with time and weather controls.
+desktop-debug:
+    tools/client desktop-debug
 
 # Format all maintained source languages in place.
 format: format-shell format-gdscript format-go format-python

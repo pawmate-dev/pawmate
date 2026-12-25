@@ -38,7 +38,7 @@
             ]);
           } ''
             cd ${templates}/share/godot/export_templates
-            for binary in */linux_release.x86_64; do
+            for binary in */linux_{debug,release}.x86_64; do
               dest="$out/share/godot/export_templates/$binary"
               install -Dm755 "$binary" "$dest"
               patchelf --set-interpreter "${pkgs.stdenv.cc.bintools.dynamicLinker}" \
