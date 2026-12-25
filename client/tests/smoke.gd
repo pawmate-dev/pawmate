@@ -110,6 +110,14 @@ func check():
 	var page_skin := app.modal_card.get_theme_stylebox("panel") as StyleBoxFlat
 	assert(page_skin and page_skin.bg_color.is_equal_approx(PawmateColors.PAPER))
 	var games = app.modal_card.get_child(0)
+	# The origin remains stationary at every scale, even on interrupted entry.
+	var popup = app.modal
+	var anchor: Vector2 = popup.origin * popup.size
+	popup.set_fraction(.28)
+	assert(popup.surface.scale.x > 0. and popup.surface.scale.x < 1.)
+	assert((popup.surface.get_transform() * anchor).is_equal_approx(anchor))
+	popup.settle()
+	assert(popup.surface.scale == Vector2.ONE)
 	await check_game_grid(app)
 	var library = games.library
 	games.select_game("pipes")
@@ -898,4 +906,17 @@ func check_game_grid(app):
 		assert(grid.size.x == width)
 		if height in [680, 820]:
 			assert((page.body as ScrollContainer).get_v_scroll_bar().visible == (height == 680))
+	page.reduced = false
+	var button: Button = grid.get_child(1)
+	var anchor := button.get_global_rect().get_center()
+	button.pressed.emit()
+	assert(page.stage == "select" and page.reveal)
+	page.reveal.custom_step(.08)
+	assert(page.body.scale.x < 1.)
+	assert((page.body.get_global_transform() * page.body.pivot_offset).is_equal_approx(anchor))
+	page.menu()
+	assert(page.body.scale == Vector2.ONE and not page.reveal)
+	page.reduced = true
+	button.pressed.emit()
+	assert(not page.reveal and page.body.scale == Vector2.ONE)
 	page.free()

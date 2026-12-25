@@ -6,7 +6,7 @@ extends Control
 
 var surface := ColorRect.new()
 var backdrop := ColorRect.new()
-var frozen := TextureRect.new()
+var frozen: TextureRect
 var warp := ShaderMaterial.new()
 var blur := ShaderMaterial.new()
 var motion: Tween
@@ -31,19 +31,19 @@ func _init(point: Vector2, reduced: bool, game_page := false):
 	opaque = game_page
 	if opaque:
 		# One static blurred photo of the island replaces every live copy.
-		still = true
+		frozen = TextureRect.new()
 		frozen.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		frozen.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		frozen.stretch_mode = TextureRect.STRETCH_SCALE
 		frozen.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		add_child(frozen)
+		frozen.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 		backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		backdrop.color = PawmateColors.GAME_SCRIM
 		add_child(backdrop)
 		add_child(surface)
 	else:
 		build_glass()
-	frozen.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	backdrop.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	surface.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	surface.color = Color.TRANSPARENT
@@ -173,6 +173,8 @@ func _notification(what: int):
 
 func _resize_surface():
 	surface.size = size
+	if opaque:
+		surface.pivot_offset = size * origin
 
 
 ## Reserve space around the panel on phones and limit line length on tablets.
@@ -217,10 +219,22 @@ func layout():
 	margin.add_theme_constant_override("margin_bottom", vertical + inset)
 
 
+## Transform only the foreground. Keeping the pivot at the actual press
+## leaves that point stationary during both entry and interrupted dismissal.
+## The small nonzero scale keeps Godot input transforms invertible.
+static func reveal_panel(panel: Control, progress: float):
+	var travel := 1. - pow(1. - progress, 3.)
+	panel.scale = Vector2.ONE * lerpf(.015, 1., travel)
+	panel.modulate.a = smoothstep(0., .38, progress)
+
+
 ## Input hits native, unwarped controls only once the opening is complete.
 func set_fraction(value: float):
 	fraction = value
-	if not opaque:
+	if opaque:
+		reveal_panel(surface, value)
+		backdrop.modulate.a = smoothstep(0., .8, value)
+	else:
 		warp.set_shader_parameter("progress", value)
 		blur.set_shader_parameter("amount", value)
 	# CanvasGroup breaks Control inheritance. Disable the surface separately

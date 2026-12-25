@@ -18,6 +18,7 @@ var difficulty := 0
 var selected_game := ""
 var close_page: Callable
 var stage := ""
+var reveal: Tween
 var summary: Label
 var selected_day := Time.get_date_string_from_system()
 
@@ -58,6 +59,10 @@ func option(key: String, action: Callable, main := false):
 
 
 func clear():
+	if reveal:
+		reveal.kill()
+		ClayPopup.reveal_panel(body, 1.)
+		reveal = null
 	column.alignment = BoxContainer.ALIGNMENT_BEGIN
 	for child in column.get_children():
 		if child == library or child == calendar_button or child == setup:
@@ -211,10 +216,24 @@ func begin_mode(mode: String):
 	play.start(selected_game, mode, difficulty)
 
 
+## Run after the button's action has swapped the page. The cached trigger
+## still holds its last rect, including the library scroll displacement.
+func expand_from(button: Button):
+	if reduced or not is_inside_tree():
+		return
+	body.pivot_offset = (
+		body.get_global_transform().affine_inverse() * button.get_global_rect().get_center()
+	)
+	ClayPopup.reveal_panel(body, 0.)
+	reveal = create_tween()
+	reveal.tween_method(func(progress): ClayPopup.reveal_panel(body, progress), 0., 1., .24)
+
+
 ## A puzzle badge and a native name share the same focusable card.
 func game_card(id: String) -> Button:
 	var title := locale.t(id)
 	var button := ClayButton.new(title, select_game.bind(id), false, "", true)
+	button.pressed.connect(expand_from.bind(button))
 	button.tooltip_text = title
 	button.custom_minimum_size = Vector2(0, 134)
 	var symbol := ClayIcon.new(id, true, 1, true)
@@ -270,6 +289,7 @@ func mode_button(mode: String, symbol: String) -> Button:
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stack.add_child(label)
 	var button := ClayIconButton.new(title_text, stack, begin_mode.bind(mode))
+	button.pressed.connect(expand_from.bind(button))
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var fit := func():
 		button.custom_minimum_size = (stack.get_combined_minimum_size() + Vector2(0, 8)).max(
