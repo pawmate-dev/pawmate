@@ -192,6 +192,29 @@ func check():
 	if pair[0] == pair[1]:
 		board.keyboard_pick(pair[1])
 	assert(app.play.board.values[pair[0]] != 0)
+	# A one-clue rectangle with the wrong area stays on the board, marked
+	# invalid until the player removes or replaces it.
+	var shikaku = app.play.board
+	var clue_cell := -1
+	var wrong_end := -1
+	for candidate_clue in shikaku.clues:
+		if shikaku.clues[candidate_clue] == 2 or shikaku.values[candidate_clue]:
+			continue
+		for d in 4:
+			var j: int = shikaku.neighbor(candidate_clue, d)
+			if j >= 0 and not shikaku.values[j] and not shikaku.clues.has(j):
+				clue_cell = candidate_clue
+				wrong_end = j
+				break
+		if clue_cell >= 0:
+			break
+	assert(clue_cell >= 0)
+	shikaku.play(clue_cell, wrong_end)
+	assert(shikaku.values[clue_cell] != 0)
+	assert(shikaku.invalid.has(shikaku.values[clue_cell]))
+	assert(not shikaku.solved())
+	shikaku.play(clue_cell, clue_cell)
+	assert(shikaku.values[clue_cell] == 0 and shikaku.invalid.is_empty())
 	games.menu()
 	app.play.start("pipes", "solo")
 	await capture("puzzle")

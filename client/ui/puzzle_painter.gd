@@ -37,13 +37,17 @@ func draw_shikaku():
 		elif key > 0:
 			var rect := cell_rect(i)
 			patches[key] = patches[key].merge(rect) if patches.has(key) else rect
+	# Inset every patch so neighbouring rectangles keep a clear paper gap.
+	var inset := step * .055
 	for key in patches:
 		var rect: Rect2 = patches[key]
 		var pulse := sin(PI * fraction(changed_at.get(key - 1, -1.), .667))
 		var fill: Color = Palette.PATCHES[puzzle.regions[key - 1] - 1]
+		if puzzle.invalid.has(key):
+			fill = Color(fill, .32)
 		draw_style_box(
-			style(fill.lightened(.102 * pulse), step * .09),
-			rect.grow(minf(rect.size.x, rect.size.y) * .025 * pulse)
+			style(fill.lightened(.102 * pulse), step * .14),
+			rect.grow(-inset + minf(rect.size.x, rect.size.y) * .025 * pulse)
 		)
 	for i in puzzle.clues:
 		number(center(i), str(puzzle.clues[i]), Palette.PUZZLE_INK, roundi(step * .46))

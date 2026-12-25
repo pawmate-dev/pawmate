@@ -2,6 +2,9 @@
 ## matching clue per patch, even if it differs from the generated solution.
 extends "res://games/puzzle.gd"
 var solution := []
+## Rectangles with one clue but the wrong area remain on the board so the
+## player can see and revise them; the renderer draws them translucent.
+var invalid := {}
 
 
 ## Keep clue placement independent of the accepted rectangle partition.
@@ -53,6 +56,7 @@ func play(a: int, b: int):
 			if values[i] == old:
 				values[i] = 0
 				regions[i] = 0
+		invalid.erase(old)
 		return
 	var cells := []
 	var clue := -1
@@ -66,7 +70,7 @@ func play(a: int, b: int):
 					return
 				clue = i
 			cells.append(i)
-	if clues.get(clue) != cells.size():
+	if clue < 0:
 		return
 	var colors := [1, 2, 3, 4, 5, 6, 7, 8]
 	for i in cells:
@@ -77,7 +81,9 @@ func play(a: int, b: int):
 	for i in cells:
 		values[i] = clue + 1
 		regions[i] = colors.front() if colors else 1
+	if clues.get(clue) != cells.size():
+		invalid[clue + 1] = true
 
 
 func solved() -> bool:
-	return 0 not in values
+	return 0 not in values and invalid.is_empty()
