@@ -236,9 +236,9 @@ func check():
 	var arrows_puzzle = arrows_board.puzzle
 	arrows_board.reduced = false
 	var blocked_tip := -1
-	for tip in arrows_puzzle.paths:
-		if not arrows_puzzle.can_clear(tip):
-			blocked_tip = tip
+	for i in arrows_puzzle.cell_count:
+		if arrows_puzzle.values[i] and not arrows_puzzle.can_clear(i):
+			blocked_tip = arrows_puzzle.heads.get(i, i)
 			break
 	assert(blocked_tip >= 0)
 	assert(arrows_puzzle.blocked_distance(blocked_tip) >= 1)
