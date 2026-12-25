@@ -38,6 +38,14 @@ func check():
 	app.back()
 	app.bundled_world = true
 	app.apply_locale("zh")
+	# Chinese text uses the bundled LXGW WenKai fallback, not a system font.
+	var themed: FontVariation = PawmateTheme.font(400)
+	var latin := themed.base_font as FontFile
+	assert(latin != null and latin.fallbacks.size() == 1)
+	var chinese := latin.fallbacks[0] as FontVariation
+	assert(chinese != null)
+	var wenkai := chinese.base_font as FontFile
+	assert(wenkai != null and wenkai.resource_path.ends_with("LXGWWenKai-Regular.ttf"))
 	assert(app.demo and app.state.data.is_empty())
 	var room = app.room
 	var seen := {}

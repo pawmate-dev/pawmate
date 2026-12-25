@@ -4,27 +4,32 @@ class_name PawmateTheme
 extends RefCounted
 
 static var _fonts: Dictionary = {}
+static var _cjk_font: FontFile
 static var _icon_font: FontFile
 
 
-## Implements the ported Flutter behavior for this widget/helper with matching geometry and state rules.
-static func _cjk_fallback() -> SystemFont:
-	var fallback := SystemFont.new()
-	fallback.font_names = PackedStringArray(
-		[
-			"Noto Sans CJK SC",
-			"Noto Sans SC",
-			"PingFang SC",
-			"Microsoft YaHei",
-			"WenQuanYi Micro Hei",
-			"Droid Sans Fallback",
-			"sans-serif",
-		]
-	)
-	return fallback
+## Bundled LXGW WenKai gives Chinese copy a warm handwritten reading voice;
+## the system list stays as a final fallback for rare symbols and emoji.
+static func _cjk_fallback() -> FontFile:
+	if _cjk_font == null:
+		_cjk_font = load("res://assets/fonts/LXGWWenKai-Regular.ttf")
+		var fallback := SystemFont.new()
+		fallback.font_names = PackedStringArray(
+			[
+				"Noto Sans CJK SC",
+				"Noto Sans SC",
+				"PingFang SC",
+				"Microsoft YaHei",
+				"WenQuanYi Micro Hei",
+				"Droid Sans Fallback",
+				"sans-serif",
+			]
+		)
+		_cjk_font.fallbacks = [fallback]
+	return _cjk_font
 
 
-## Caches Roboto + emboldened CJK fallback FontVariations so medium/bold Chinese text matches Flutter weights.
+## Caches Roboto + emboldened LXGW WenKai fallback FontVariations so medium/bold Chinese text keeps its weight.
 static func font(weight := 400) -> Font:
 	var key := "bold" if weight >= 600 else ("medium" if weight >= 500 else "regular")
 	if not _fonts.has(key):

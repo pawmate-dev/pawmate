@@ -38,9 +38,6 @@ func _init(app):
 	)
 	super(locale.t("games"), pages, [calendar_action], go_back)
 	reading_font = PawmateTheme.font(400)
-	if locale.language_code == "zh":
-		reading_font = Catalog.face("NotoSansSC-Medium", reading_font)
-		heading.add_theme_font_override("font", reading_font)
 	play.changed.connect(refresh)
 	play.session.scores_changed.connect(update_scores)
 	refresh()
@@ -303,8 +300,12 @@ func game_card(id: String) -> Button:
 		skin.border_width_bottom = 2 if state == "pressed" else 6
 		button.add_theme_stylebox_override(state, skin)
 	label.add_theme_color_override("font_color", PawmateColors.INK)
-	var face := "NotoSansSC-Medium" if locale.language_code == "zh" else "Newsreader_24pt-Medium"
-	label.add_theme_font_override("font", Catalog.face(face, PawmateTheme.font(700)))
+	if locale.language_code == "zh":
+		label.add_theme_font_override("font", PawmateTheme.font(500))
+	else:
+		label.add_theme_font_override(
+			"font", Catalog.face("Newsreader_24pt-Medium", PawmateTheme.font(700))
+		)
 	button.resized.connect(layout_tile.bind(button, symbol, label))
 	return button
 
