@@ -56,14 +56,14 @@ func _foreground() -> Color:
 	return PawmateColors.SOFT_BROWN if disabled else PawmateColors.INK
 
 
-func _apply_style():
-	var fill := PawmateColors.ROSE if primary else PawmateColors.CARD
+func _apply_style(accent := PawmateColors.ROSE, foreground := _foreground()):
+	var fill := accent if primary else PawmateColors.CARD
 	add_theme_stylebox_override("normal", PawmateColors.surface(fill))
 	add_theme_stylebox_override("hover", PawmateColors.surface(fill.lightened(.08)))
 	add_theme_stylebox_override("pressed", PawmateColors.surface(fill.darkened(.045), 21, 1))
 	add_theme_stylebox_override("disabled", PawmateColors.surface(PawmateColors.MINT_PAPER, 21, 1))
 	add_theme_stylebox_override("focus", PawmateColors.focus_ring(21))
-	_label.add_theme_color_override("font_color", _foreground())
+	_label.add_theme_color_override("font_color", foreground)
 
 
 ## Updates the localized label, accessibility name and tooltip together.

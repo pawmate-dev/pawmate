@@ -845,6 +845,7 @@ func show_world(data: Dictionary, snapshot: Dictionary):
 	interactions = preload("res://world/interactions.gd").new()
 	room.add_child(interactions)
 	var actions := {"mailbox": login, "build_open": builder_panel.open}
+	actions.periodCalendar = open_period_calendar
 	for key in interactions.STANDING:
 		actions[key] = open_games if key == "games" else interact.bind(key)
 	interactions.mount(room, page_root, l10n, actions)
@@ -855,6 +856,13 @@ func show_world(data: Dictionary, snapshot: Dictionary):
 	stick.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	stick.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	refresh()
+
+
+## Period dates use their own paired calendar, separate from countdowns and chat.
+func open_period_calendar():
+	_open_modal_page(
+		func(): return preload("res://ui/period_calendar.gd").new(self), "periodCalendar"
+	)
 
 
 ## Keep the list on the modal stack while the user chooses a date.

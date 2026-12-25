@@ -13,6 +13,7 @@ signal plan_changed
 signal plan_conflict
 signal scores_changed
 signal days_changed
+signal periods_changed
 signal day_conflict
 signal plan_pending
 signal changed
@@ -25,6 +26,13 @@ const API = preload("res://core/api.gd")
 var api := API.new()
 var realtime := preload("res://core/realtime.gd").new()
 var vault := preload("res://core/vault.gd").new()
+## Guest records stay separate until explicitly copied into this pairing.
+const PERIOD_FILE := "user://periods.paw"
+var period_starts := {}
+var period_persistent := false
+var period_locked := false
+var periods_busy := false
+var periods_failed := false
 var data := {}
 # Concurrency and lifecycle flags. Requests are serialized per pipeline
 # to keep cursor/read-id updates ordered.
@@ -196,10 +204,126 @@ func _ready():
 	poll.start()
 
 
+## Never overwrite a previously saved file when its key is unavailable.
+func load_periods():
+	var saved = vault.read(PERIOD_FILE)
+	period_locked = FileAccess.file_exists(PERIOD_FILE) and not saved is Dictionary
+	period_persistent = not period_locked and vault.key.size() == 32
+	if saved is Dictionary:
+		period_starts = saved
+
+
+## Pending toggles build on the last acknowledged version of each civil date.
+func period_versions() -> Dictionary:
+	var versions: Dictionary = data.get("period_versions", {}).duplicate()
+	for change in data.get("period_queue", []):
+		versions[change.date] = int(change.version) + 1
+	return versions
+
+
+## Never show another pairing's cached dates in guest mode.
+func visible_periods() -> Dictionary:
+	if not paired_days():
+		return period_starts
+	var versions := period_versions()
+	var marked := {}
+	for date in versions:
+		if int(versions[date]) % 2 == 1:
+			marked[date] = true
+	return marked
+
+
+## Save before sending so an interrupted request can be replayed safely.
+func toggle_period(date: String):
+	if paired_days():
+		var version := int(period_versions().get(date, 0))
+		data.get_or_add("period_queue", []).append({"date": date, "version": version})
+		data.period_conflict = false
+		save()
+		periods_changed.emit()
+		sync_periods()
+		return
+	if not period_starts.erase(date):
+		period_starts[date] = true
+	period_persistent = not period_locked and vault.write(period_starts, PERIOD_FILE)
+	periods_changed.emit()
+
+
+## Copy legacy dates only on explicit request. Keep the guest file intact.
+func share_local_periods():
+	if not paired_days():
+		return
+	var versions := period_versions()
+	for date in period_starts:
+		var version := int(versions.get(date, 0))
+		if version % 2 == 0:
+			data.get_or_add("period_queue", []).append({"date": date, "version": version})
+	data.period_imported = true
+	save()
+	periods_changed.emit()
+	sync_periods()
+
+
+## A response belongs to one session only. On conflict discard dependent
+## toggles for that date while preserving offline changes to other days.
+func sync_periods():
+	if periods_busy or not paired_days() or not active or not online or api.revoked:
+		return
+	periods_busy = true
+	var snapshot := data
+	var queue: Array = data.get_or_add("period_queue", [])
+	var payload := {"revision": int(data.get("period_revision", 0))}
+	if not queue.is_empty():
+		payload.change = queue.front()
+	var result = await api.request("periods/sync", payload)
+	periods_busy = false
+	if not is_same(snapshot, data):
+		return
+	var failed := periods_failed
+	periods_failed = not (
+		result is Dictionary
+		and result.has("revision")
+		and (
+			result.get("versions") is Dictionary
+			or (not payload.has("change") and result.revision == payload.revision)
+		)
+	)
+	var first := not data.has("period_checked")
+	data.period_checked = true
+	if not periods_failed and result.get("versions") is Dictionary:
+		data.period_versions = result.versions
+		data.period_revision = int(result.revision)
+		if payload.has("change"):
+			queue.pop_front()
+			if result.get("conflict", false):
+				data.period_queue = queue.filter(func(op): return op.date != payload.change.date)
+				data.period_conflict = true
+		save()
+		periods_changed.emit()
+	elif failed != periods_failed or first:
+		periods_changed.emit()
+
+
+## The calendar distinguishes a server acknowledgement from an offline edit.
+func period_status() -> String:
+	if not paired_days():
+		return "periodLocal" if period_persistent else "periodTemporary"
+	if data.get("period_conflict", false):
+		return "periodConflict"
+	# A live request can succeed even on devices without a local vault.
+	var pending: bool = not data.get("period_queue", []).is_empty()
+	if periods_failed or not online or api.revoked:
+		return "periodVolatile" if pending and not persistent else "periodOffline"
+	if pending:
+		return "periodChecking"
+	return "periodShared" if data.has("period_checked") else "periodChecking"
+
+
 ## Unlocks the platform-backed key and loads the encrypted session, if
 ## any. `persistent` tells the UI whether writes are actually durable.
 func restore():
 	vault.unlock()
+	load_periods()
 	var events = vault.read(GUEST_DAYS)
 	if events is Array:
 		guest_days = events
@@ -226,6 +350,7 @@ func start(credentials: Dictionary, role: String):
 	api.token = credentials.get("access_token", credentials.get(role + "_token", ""))
 	api.revoked = false
 	days_failed = false
+	periods_failed = false
 	data = {
 		"role": role,
 		"server": api.server,
@@ -294,6 +419,7 @@ func sync():
 				item.failed = false
 		flush()
 		sync_days()
+		sync_periods()
 	if was_online != online or api.revoked:
 		connection.emit()
 	busy = false
