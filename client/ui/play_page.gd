@@ -174,20 +174,10 @@ func select_game(id: String):
 	setup.move_child(tutorial, 0)
 
 
-## The slider travels continuously. Only launching the round needs a tier.
+## The range itself is stepped, including touch, keyboard and restored selections.
 func build_options():
-	var slider := preload("res://ui/difficulty_slider.gd").new(locale, difficulty)
-	var level := Label.new()
-	level.add_theme_font_override("font", reading_font)
-	level.add_theme_color_override("font_color", PawmateColors.INK)
-	level.text = slider.accessibility_name
-	level.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	setup.add_child(level)
-	slider.value_changed.connect(
-		func(value):
-			level.text = slider.accessibility_name
-			difficulty = roundi(value)
-	)
+	var slider := preload("res://ui/difficulty_slider.gd").new(locale, difficulty, reduced)
+	slider.value_changed.connect(func(level): difficulty = int(level))
 	var rail := HBoxContainer.new()
 	rail.add_theme_constant_override("separation", 0)
 	setup.add_child(rail)

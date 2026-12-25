@@ -43,8 +43,12 @@ const PUZZLE_PAPER := Color("#f7f3ef")
 const PUZZLE_BLUE := Color("#82a3d4")
 const PUZZLE_RED := Color("#e76c71")
 const PUZZLE_GOLD := Color("#fbc182")
-const DIFFICULTY_ORANGE := Color("#efa66c")
-const DIFFICULTY_RED := Color("#db6262")
+## Sampled from the three resting frames of the supplied difficulty control.
+const DIFFICULTY := [Color("#2fb640"), Color("#fda705"), Color("#fd5f57")]
+const DIFFICULTY_CORE := [Color("#279034"), Color("#c98503"), Color("#cb4c47")]
+const DIAL_INK := Color.BLACK
+const DIAL_WHITE := Color.WHITE
+const DIAL_TRACK := Color("#696969")
 const PUZZLE_LILAC := Color("#d8b7e0")
 const PUZZLE_GREEN := Color("#9ecd9a")
 const PUZZLE_PURPLE := Color("#c4bbf5")

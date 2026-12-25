@@ -1,125 +1,196 @@
-## A continuous native slider with a drawn face. The game still starts
-## with one of three localized difficulties, selected by the nearest level.
+## The slider owns the three real values. Only the captions scroll between
+## positions, so an immediate tap on Play always uses the visible stop.
 extends HSlider
 
-const THUMB := 50
-const KEYBOARD_INCREMENT := .25
-const LEVELS := ["difficultyEasy", "difficultyHard", "difficultyExtreme"]
-var strings: AppLocalizations
-static var hit_texture: Texture2D
+const LEVELS := ["difficultyEasy", "difficultyMedium", "difficultyHard"]
+## Measurements from the 720 px recording, centred at x=360. The thumb
+## travels 366 px and overhangs the white rail at both ends.
+const WIDTH := 494.
+const HEIGHT := 526.
+const DIAMETER := 128.
+const C = preload("res://ui/design/theme/colors.gd")
+var labels: Array[Label] = []
+var reduced: bool
+var scroll: Tween
+var offset := 0.
+var unit := 1.
+var font: FontVariation
 
 
-func _init(locale: AppLocalizations, level: int):
-	strings = locale
+func _init(locale: AppLocalizations, level: int, still := false):
+	reduced = still
 	min_value = 0
 	max_value = 2
-	step = 0.
-	custom_minimum_size.y = THUMB
+	step = 1
+	scrollable = false
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	value = level
-	# The transparent native grabber keeps the pointer and keyboard travel
-	# aligned with the painted face, including at the two ends of the track.
-	if not hit_texture:
-		hit_texture = ImageTexture.create_from_image(
-			Image.create(THUMB, THUMB, false, Image.FORMAT_RGBA8)
-		)
+	offset = value
 	var empty := StyleBoxEmpty.new()
 	for part in ["slider", "grabber_area", "grabber_area_highlight"]:
 		add_theme_stylebox_override(part, empty)
-	for icon in ["grabber", "grabber_highlight", "grabber_disabled"]:
-		add_theme_icon_override(icon, hit_texture)
-	add_theme_stylebox_override("focus", PawmateColors.focus_ring(16))
+	add_theme_stylebox_override("focus", C.focus_ring(16))
+	font = FontVariation.new()
+	font.base_font = preload("res://assets/fonts/Roboto-Bold.ttf")
+	font.variation_embolden = .79
+	font.fallbacks = [PawmateTheme.font(700)]
+	for index in LEVELS.size():
+		var label := Label.new()
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label.text = locale.t(LEVELS[index]).to_upper()
+		label.add_theme_font_override("font", font)
+		label.add_theme_color_override("font_color", C.DIFFICULTY[index])
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		add_child(label)
+		labels.append(label)
 	value_changed.connect(describe)
-	resized.connect(queue_redraw)
+	resized.connect(fit)
 	describe(value)
 
 
-## Keep spoken and visible difficulty labels in sync with the round choice.
-func describe(level: float):
-	accessibility_name = strings.t(LEVELS[roundi(level)])
-	tooltip_text = accessibility_name
+## A parent may have assigned its size before the control entered the tree.
+func _ready():
+	fit()
+
+
+## The native grabber is transparent but sized to the drawn white ring.
+## This keeps Godot pointer hit testing and the end stops aligned on resize.
+func fit():
+	if size.x < 1.:
+		return
+	unit = size.x / WIDTH
+	font.spacing_glyph = roundi(5. * unit)
+	custom_minimum_size.y = ceilf(HEIGHT * unit)
+	var diameter := maxi(1, roundi(DIAMETER * unit))
+	if get_theme_icon("grabber").get_width() != diameter or not has_theme_icon_override("grabber"):
+		var hit := ImageTexture.create_from_image(
+			Image.create(diameter, 1, false, Image.FORMAT_RGBA8)
+		)
+		for part in ["grabber", "grabber_highlight", "grabber_disabled"]:
+			add_theme_icon_override(part, hit)
+	for label in labels:
+		label.add_theme_font_size_override("font_size", maxi(16, roundi(80 * unit)))
+		label.size = Vector2(size.x, 108 * unit)
+		label.pivot_offset = label.size * .5
+	position_labels(offset)
 	queue_redraw()
 
 
-## A zero range step keeps the pointer continuous. Give keyboard users
-## a regular increment through the same range.
-func _gui_input(event: InputEvent):
-	if event.is_action_pressed("ui_left", true):
-		value -= KEYBOARD_INCREMENT
-	elif event.is_action_pressed("ui_right", true):
-		value += KEYBOARD_INCREMENT
-	else:
-		return
-	accept_event()
-
-
-## Use one value for the solid fill and the face. The track never needs
-## a gradient texture, and changing directions immediately reverses the morph.
-func _draw():
-	var left := Vector2(THUMB * .5, size.y * .5)
-	var right := Vector2(size.x - left.x, left.y)
-	var at := left.lerp(right, value * .5)
-	var serious := minf(value, 1.)
-	var devil := maxf(0., value - 1.)
-	var tint := PawmateColors.MINT.lerp(PawmateColors.DIFFICULTY_ORANGE, serious).lerp(
-		PawmateColors.DIFFICULTY_RED, devil
+## Let vertical gestures on the expression and text scroll the outer page.
+func _has_point(point: Vector2) -> bool:
+	return (
+		Rect2(Vector2.ZERO, size).has_point(point)
+		and point.y >= size.y - maxf(44., DIAMETER * unit)
 	)
 
-	capsule(left, right, 10., PawmateColors.BORDER)
-	capsule(left, right, 8., PawmateColors.WELL)
-	capsule(left, at, 8., tint.darkened(.14))
-	draw_face(at, tint, serious, devil)
+
+## Capture the displayed offset on reversal. The thumb and expression
+## change atomically, without generating in-between value_changed events.
+func describe(level: float):
+	accessibility_name = labels[int(level)].text
+	tooltip_text = accessibility_name
+	queue_redraw()
+	if scroll:
+		scroll.kill()
+	if reduced or not is_visible_in_tree():
+		position_labels(level)
+		return
+	scroll = create_tween()
+	scroll.tween_method(position_labels, offset, level, .16).set_trans(Tween.TRANS_SINE).set_ease(
+		Tween.EASE_OUT
+	)
 
 
-## Stroke a rounded track segment with an even pigment from end to end.
-func capsule(left: Vector2, right: Vector2, radius: float, tint: Color):
-	if left != right:
-		draw_line(left, right, tint, radius * 2., true)
-	draw_circle(left, radius, tint, true, -1., true)
-	draw_circle(right, radius, tint, true, -1., true)
-
-
-## Keep the same facial features across the range. Eyes narrow and tilt,
-## the smile settles and curls back into a smirk, and the horns grow out.
-func draw_face(at: Vector2, tint: Color, serious: float, devil: float):
-	var ink := PawmateColors.INK
-	for side in [-1., 1.]:
-		if devil > 0.:
-			var base := at + Vector2(side * 11., -13.)
-			var tip := base + Vector2(side * 8., -9.) * devil
-			capsule(base, tip, 3.2 * devil, ink)
-			capsule(base, tip, 1.9 * devil, tint.darkened(.19))
-
-	draw_circle(at, 21., ink, true, -1., true)
-	draw_circle(at, 20., PawmateColors.PORCELAIN, true, -1., true)
-	draw_circle(at, 17.5, tint, true, -1., true)
-	for side in [-1., 1.]:
-		var eye := at + Vector2(side * 6.7, -3.)
-		draw_set_transform(
-			eye, -side * (.16 * serious + .3 * devil), Vector2(1., 1. - .3 * serious)
-		)
-		draw_circle(Vector2.ZERO, 3.65, ink, true, -1., true)
-		draw_circle(Vector2(-.9, -1.), 1.2, PawmateColors.PORCELAIN, true, -1., true)
-		draw_set_transform(Vector2.ZERO)
-		if serious < 1.:
-			var blush := Color(PawmateColors.TERRACOTTA, .55 * (1. - serious))
-			draw_circle(at + Vector2(side * 10., 3.4), 2., blush, true, -1., true)
-		if serious > 0.:
-			var brow := eye - Vector2(0., 4.9)
-			draw_line(
-				brow + Vector2(side * 2.7, -devil) * serious,
-				brow + Vector2(-side * 2.7, 1.4 + devil) * serious,
-				ink,
-				1.8 * serious,
-				true
+## The recording rolls each word vertically and compresses its far edge.
+func position_labels(current: float):
+	offset = current
+	for index in labels.size():
+		var label := labels[index]
+		var distance := index - current
+		label.visible = absf(distance) < 1.
+		if label.visible:
+			label.position = (
+				Vector2(size.x * .5, (320. + 135. * distance) * unit) - label.pivot_offset
 			)
+			label.scale = Vector2(1., 1. - .65 * absf(distance))
+			label.modulate.a = 1. - absf(distance)
 
+
+## White rim, charcoal well, flat coloured fill and concentric thumb.
+func _draw():
+	var index := int(value)
+	var pigment: Color = C.DIFFICULTY[index]
+	draw_set_transform(Vector2(size.x * .5, 460. * unit), 0., Vector2.ONE * unit)
+	var x := (index - 1) * 183.
+	capsule(-158., 158., 51., C.DIAL_WHITE)
+	capsule(-155., 155., 34., C.DIAL_TRACK)
+	if index > 0:
+		capsule(-155., minf(x, 155.), 34., pigment)
+	draw_circle(Vector2(x, 0), 64., C.DIAL_WHITE, true, -1., true)
+	draw_circle(Vector2(x, 0), 33.5, C.DIFFICULTY_CORE[index], true, -1., true)
+	draw_set_transform(Vector2(size.x * .5, 117. * unit), 0., Vector2.ONE * unit)
+	draw_face(index, pigment)
+
+
+func capsule(left: float, right: float, radius: float, tint: Color):
+	draw_line(Vector2(left, 0), Vector2(right, 0), tint, radius * 2., true)
+	for x in [left, right]:
+		draw_circle(Vector2(x, 0), radius, tint, true, -1., true)
+
+
+## Concentric rings and the hard face's two rounded ears share an outline.
+func draw_face(index: int, pigment: Color):
+	for layer in 2:
+		var ink := C.DIAL_WHITE if layer == 0 else C.DIAL_INK
+		draw_circle(Vector2.ZERO, 112. if layer == 0 else 89.5, ink, true, -1., true)
+		if index == 2:
+			for side in [-1., 1.]:
+				var ear := Vector2(95. * side, -70.)
+				var radius := 47. if layer == 0 else 24.
+				draw_line(ear, Vector2(65. * side, -32.), ink, radius * 2., true)
+				draw_circle(ear, radius, ink, true, -1., true)
+	draw_circle(Vector2.ZERO, 67., pigment, true, -1., true)
+	for side in [-1., 1.]:
+		draw_eye(side, index, pigment)
 	var mouth := PackedVector2Array()
-	var curve := lerpf(4.4 * (1. - serious), 2.8, devil)
-	for i in 13:
-		var t := i / 12.
-		var tilt := (t - .5) * -4.4 * devil
-		mouth.append(at + Vector2(lerpf(-5.8, 5.8, t), 5.5 + sin(t * PI) * curve + tilt))
-	draw_polyline(mouth, ink, 2.4, true)
-	for end in [mouth[0], mouth[-1]]:
-		draw_circle(end, 1.2, ink, true, -1., true)
+	for i in 21:
+		var angle := deg_to_rad([-39., -24., -6.][index] + i * 2.55)
+		mouth.append(Vector2(sin(angle), cos(angle)) * 49.)
+	draw_polyline(mouth, C.DIAL_INK, 16., true)
+
+
+## Clip the two circular eyes with a cheek or an angled lid. The glint
+## sits under the lid, so the hardest stop has only a sliver of white.
+func draw_eye(side: float, index: int, pigment: Color):
+	var eye := Vector2(32.5 * side, 0.)
+	draw_circle(eye, 24.5, C.DIAL_INK, true, -1., true)
+	draw_circle(
+		eye + Vector2(7. if index == 0 else 0., -10. if index == 0 else -8.),
+		6.7,
+		C.DIAL_WHITE,
+		true,
+		-1.,
+		true
+	)
+	if index == 0:
+		var cheek := PackedVector2Array()
+		for x in range(-18, 19):
+			cheek.append(eye + Vector2(x, 14. + .024 * x * x))
+		cheek.append(eye + Vector2(18., 27.))
+		cheek.append(eye + Vector2(-18., 27.))
+		draw_colored_polygon(cheek, pigment)
+	else:
+		var outer := -16. if index == 1 else -19.
+		var inner := -6. if index == 1 else 4.
+		draw_colored_polygon(
+			PackedVector2Array(
+				[
+					Vector2(6. * side, inner),
+					Vector2(57. * side, outer),
+					Vector2(49. * side, -28.),
+					Vector2(6. * side, -28.)
+				]
+			),
+			pigment
+		)

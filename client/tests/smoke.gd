@@ -130,7 +130,11 @@ func check():
 	assert(games.tutorial.cards[2].get_child_count() == 2)
 	var slider: HSlider = games.setup.find_children("*", "HSlider", true, false)[0]
 	slider.value = .72
-	assert(is_equal_approx(slider.value, .72) and games.difficulty == 1)
+	assert(slider.value == 1. and games.difficulty == 1)
+	for stop in [0., .49, .51, 1.49, 1.51, 2.]:
+		slider.value = stop
+		assert(slider.value == roundf(stop) and games.difficulty == roundi(stop))
+	slider.value = 1
 	assert(games.title == app.l10n.t("pipes"))
 	app.play.start("pipes", "solo")
 	assert(games.board_view.puzzle.cell_count == 25)
