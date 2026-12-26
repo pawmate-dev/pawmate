@@ -52,3 +52,6 @@ __pycache__/
 
 .temp/
 /client/demo_games.paw
+
+# Local mise overrides
+/mise.local.toml

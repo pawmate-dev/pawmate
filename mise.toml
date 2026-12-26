@@ -1,0 +1,32 @@
+# Cross-platform toolchain for Windows developers who do not use Nix.
+# Run `mise trust && mise install` once, then `mise run import` / `mise run server`.
+# The Bash entry points in `tools/client` and `justfile` still need Git Bash or WSL.
+
+[tools]
+go = "1.26"
+python = "3.14"
+uv = "0.14.0"
+godot = "4.7.2-stable"
+just = "1.59.0"
+shfmt = "3.15.0"
+shellcheck = "0.11.0"
+golangci-lint = "2.16.0"
+ruff = "0.17.4"
+"pypi:gdtoolkit" = "4.5.0"
+"pypi:clang-format" = "21.1.8"
+
+[tasks.import]
+description = "Import Godot client resources"
+run = "godot --headless --path client --import --quit"
+
+[tasks.server]
+description = "Run the Go server on http://localhost:8080"
+run = "go -C server run ./cmd/pawmate-server"
+
+[tasks.server-test]
+description = "Run Go server tests"
+run = "go -C server test ./..."
+
+[tasks.smoke]
+description = "Run the headless Godot smoke test"
+run = "godot --headless --path client --script tests/smoke.gd"
